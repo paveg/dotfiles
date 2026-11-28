@@ -549,7 +549,7 @@ Hand-made files that no repository holds, such as a homelab kubeconfig, are kept
   - Otherwise it checks once that `op` is installed and `op whoami` succeeds, and writes each missing file from `op document get "<title>" --vault Dotfiles` on stdout (`op.exe` on `wsl` cannot open a Linux path) into a `mktemp` file beside the target and hard-links it into place with `ln -T`, then removes the temporary file, under `umask 077`, so the file is 0600 and the directories it makes are 0700. Unlike `mv`, `ln` fails on a target that exists, so one that appeared while `op` fetched, or that an earlier line with the same path put there, is kept and the step warns with the title. An EXIT trap removes the temporary file.
   - A path that is absolute or contains `..` is refused. Any failure warns with the title, never the contents, and the step still exits 0, so the switch goes on and the next one tries again.
 - On macOS the step does nothing until `/usr/local/bin/op` exists, which needs `programs._1password` (PAV-72); until then it warns once per switch when a file is missing.
-- The item ID field in `op document create`'s reply is **Unverified** (docs/verification.md); the store script reads `uuid`, then `id`. It reads the titles in the vault with `jq -r '.[].title'` of `op item list`, whose items carry a `title` key (measured).
+- The item ID field in `op document create`'s reply is **Unverified** (docs/verification.md); the store script reads `uuid`, then `id`. It reads the titles in the vault with `jq -r '.[].title'` of `op item list`, where the one stored document showed its `title` key (measured once).
 
 ### Packages
 
