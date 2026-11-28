@@ -155,6 +155,10 @@ if runs per-user; then
       nix/darwin.nix 'programs._1password.enable = true;' \
       $'programs._1password.enable = true;\n  programs._1password.package = pkgs.hello;'
 
+    expect_caught activate-installs-op 'the module is disabled and the same install runs after home-manager activates, so the first switch renders before op exists' \
+      nix/darwin.nix 'programs._1password.enable = true;' \
+      $'programs._1password.enable = false;\n  system.activationScripts.postActivation.text = pkgs.lib.mkAfter \'\'\n    install -o root -g wheel -m0555 -D \\\n      ${pkgs.lib.getExe pkgs._1password-cli} /usr/local/bin/op\n  \'\';'
+
     expect_caught launchd-ORCA_TELEMETRY_DISABLED 'GUI apps never get ORCA_TELEMETRY_DISABLED' \
       nix/darwin.nix $'    ORCA_TELEMETRY_DISABLED = "1";\n' ''
 

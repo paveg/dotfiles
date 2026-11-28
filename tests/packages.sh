@@ -274,13 +274,16 @@ else
     is agent-launchd-restart "RunAtLoad=true SuccessfulExit=false" \
       "RunAtLoad=$(plutil -extract RunAtLoad raw -o - "$plist" 2>&1) SuccessfulExit=$(plutil -extract KeepAlive.SuccessfulExit raw -o - "$plist" 2>&1)"
     # The module's install line, which nix-darwin's activate runs as root: the
-    # profile's CLI, at the path the render and restore steps name.
+    # profile's CLI, at the path the render and restore steps name, and before
+    # home-manager's activation runs those steps.
     install_op=$(grep -A1 '^install .* -D' "$system/activate" | tr -d '\\\n')
     install_op_pattern='^install -o root -g wheel -m0555 -D +/nix/store/[^/]+-1password-cli-[^/]+/bin/op /usr/local/bin/op$'
-    if [[ $install_op =~ $install_op_pattern ]]; then
+    install_op_line=$(grep -n -m1 '^install .* -D' "$system/activate" | cut -d: -f1)
+    home_manager_line=$(grep -n -m1 '^echo Activating home-manager configuration' "$system/activate" | cut -d: -f1)
+    if [[ $install_op =~ $install_op_pattern ]] && ((${install_op_line:-0} > 0 && ${install_op_line:-0} < ${home_manager_line:-0})); then
       ok activate-installs-op
     else
-      fail activate-installs-op "$system/activate installs '$install_op'"
+      fail activate-installs-op "$system/activate installs '$install_op' on line ${install_op_line:-none}, home-manager activates on line ${home_manager_line:-none}"
     fi
     path_profile=$system/etc/profiles/per-user/$user
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
