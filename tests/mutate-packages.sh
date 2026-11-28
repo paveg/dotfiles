@@ -76,21 +76,24 @@ if runs common; then
     nix/packages.nix $'    atuin\n  ]\n' $'    atuin\n    nodejs\n  ]\n'
 
   expect_caught 'unfree-admitted build-profile' 'the unfree allowance no longer names claude-code' \
-    flake.nix '[ "claude-code" ]' '[ ]'
+    flake.nix '[ "claude-code" "1password-cli" ]' '[ "1password-cli" ]'
 
   expect_caught 'unfree-allow-unfree unfree-admitted' 'every unfree package is allowed' \
-    flake.nix 'allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ];' \
+    flake.nix 'allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ];' \
     'allowUnfree = true;'
 
+  expect_caught 'unfree-admitted' 'the unfree allowance no longer names 1password-cli' \
+    flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" ]'
+
   expect_caught 'unfree-admitted' 'the unfree predicate admits a second name' \
-    flake.nix '[ "claude-code" ]' '[ "claude-code" "unrar" ]'
+    flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "unrar" ]'
 
   expect_caught 'unfree-admitted' 'the unfree predicate admits anything it is asked about' \
-    flake.nix 'pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ]' 'pkg: true'
+    flake.nix 'pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ]' 'pkg: true'
 
   expect_caught 'unfree-admitted' 'the unfree predicate matches a prefix of the name' \
-    flake.nix 'builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ]' \
-    'nixpkgs.lib.hasPrefix "claude-code" (nixpkgs.lib.getName pkg)'
+    flake.nix 'builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ]' \
+    'builtins.any (name: nixpkgs.lib.hasPrefix name (nixpkgs.lib.getName pkg)) [ "claude-code" "1password-cli" ]'
 
   expect_caught 'real-dir-.config/zsh real-dir-.config/mise real-dir-.config/atuin' \
     'the zsh directory is linked as a whole' \
@@ -144,6 +147,13 @@ if runs per-user; then
   else
     expect_caught 'per-user-git per-user-claude' 'the packages never reach the per-user profile' \
       nix/darwin.nix $'    useUserPackages = true;\n' ''
+
+    expect_caught activate-installs-op 'the 1Password CLI module is disabled, so /usr/local/bin/op is never installed' \
+      nix/darwin.nix 'programs._1password.enable = true;' 'programs._1password.enable = false;'
+
+    expect_caught activate-installs-op 'the module installs another package as op' \
+      nix/darwin.nix 'programs._1password.enable = true;' \
+      $'programs._1password.enable = true;\n  programs._1password.package = pkgs.hello;'
 
     expect_caught launchd-ORCA_TELEMETRY_DISABLED 'GUI apps never get ORCA_TELEMETRY_DISABLED' \
       nix/darwin.nix $'    ORCA_TELEMETRY_DISABLED = "1";\n' ''
@@ -223,7 +233,9 @@ if runs per-host; then
         nix/vaults.nix 'then "/usr/local/bin/op" else' 'then "op" else'
     fi
 
-    expect_caught activation-ghtkn-render "$host calls the other OS's op" \
+    other_os_checks=activation-ghtkn-render
+    [[ $host == wsl ]] && other_os_checks+=' activate-no-op-install'
+    expect_caught "$other_os_checks" "$host calls the other OS's op" \
       nix/vaults.nix 'then "/usr/local/bin/op" else "op.exe"' 'then "op.exe" else "/usr/local/bin/op"'
 
     expect_caught activation-ghtkn-render "$host renders a file ghtkn does not read" \

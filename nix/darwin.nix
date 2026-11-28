@@ -41,6 +41,9 @@ in
     ${pkgs.lib.getExe agents.claude-settings} managed ${host.profile} /Users/${host.user} ${pkgs.lib.escapeShellArg managedSettings}
   '';
 
+  # Installs op at /usr/local/bin/op, the path nix/vaults.nix gives the render and restore steps.
+  programs._1password.enable = true;
+
   # $ZDOTDIR/.zshrc runs the one compinit, after it has put each profile's
   # completions on fpath, and sets its own prompt.
   programs.zsh = {

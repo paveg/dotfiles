@@ -90,7 +90,7 @@ expect_caught "non-commercial-$h-zsh-abbr unfree-$h-zsh-abbr" \
 expect_caught "non-commercial-$h-zsh-abbr !unfree-$h-zsh-abbr !non-redistributable-$h-zsh-abbr" \
   'zsh-abbr is installed and allowed by name' \
   nix/packages.nix "$last_package" "$(with_package zsh-abbr)" \
-  flake.nix '[ "claude-code" ]' '[ "claude-code" "zsh-abbr" ]'
+  flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "zsh-abbr" ]'
 
 expect_caught "unfree-$h-unrar !non-redistributable-$h-unrar" \
   'an unfree package that is not allowed by name is installed' \
@@ -108,7 +108,7 @@ expect_caught "non-redistributable-$h-jq !unfree-$h-jq" \
 
 expect_caught "unfree-$h-claude-code non-redistributable-$h-claude-code" \
   'the unfree allowance in flake.nix no longer names claude-code' \
-  flake.nix '[ "claude-code" ]' '[ ]'
+  flake.nix '[ "claude-code" "1password-cli" ]' '[ "1password-cli" ]'
 
 expect_caught "non-commercial-$h-jq !unfree-$h-jq" \
   'a compound OR licence has a non-commercial alternative' \
@@ -119,7 +119,7 @@ expect_caught "non-commercial-$h-jq !unfree-$h-jq" \
   'a licence says non-commercial only in its full name, allowed by name' \
   nix/packages.nix $'    jq\n' \
   $'    (jq.overrideAttrs (old: { meta = old.meta // { license = lib.licenses.inria-compcert; }; }))\n' \
-  flake.nix '[ "claude-code" ]' '[ "claude-code" "jq" ]'
+  flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "jq" ]'
 
 expect_caught "non-commercial-$h-jq !unfree-$h-jq !non-redistributable-$h-jq" \
   'a hand-written free licence says non-commercial only in its full name' \
@@ -145,13 +145,13 @@ expect_caught "non-commercial-$h-jq !unfree-$h-jq" \
   'a licence is the bare string CC-BY-NC-4.0, allowed by name' \
   nix/packages.nix $'    jq\n' \
   $'    (jq.overrideAttrs (old: { meta = old.meta // { license = "CC-BY-NC-4.0"; }; }))\n' \
-  flake.nix '[ "claude-code" ]' '[ "claude-code" "jq" ]'
+  flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "jq" ]'
 
 expect_caught "non-commercial-$h-jq !unfree-$h-jq" \
   'a licence has NC in its short name only, allowed by name' \
   nix/packages.nix $'    jq\n' \
   $'    (jq.overrideAttrs (old: { meta = old.meta // { license = lib.licenses.ocamlpro_nc; }; }))\n' \
-  flake.nix '[ "claude-code" ]' '[ "claude-code" "jq" ]'
+  flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "jq" ]'
 
 expect_caught "unfree-$h-jq non-redistributable-$h-jq" \
   'a WITH licence has an unfree base' \
@@ -162,7 +162,7 @@ expect_caught "non-commercial-$h-jq !unfree-$h-jq" \
   'a WITH licence has a non-commercial base, allowed by name' \
   nix/packages.nix $'    jq\n' \
   $'    (jq.overrideAttrs (old: { meta = old.meta // { license = lib.licenses.WITH lib.licenses.cc-by-nc-40 lib.licenses.classpathException20; }; }))\n' \
-  flake.nix '[ "claude-code" ]' '[ "claude-code" "jq" ]'
+  flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "jq" ]'
 
 expect_caught "non-commercial-$h-jq unfree-$h-jq non-redistributable-$h-jq" \
   'a PLUS licence has a non-commercial base' \
@@ -301,6 +301,19 @@ if [[ $host != wsl ]]; then
   expect_caught "unfree-$h-unrar" \
     'an unfree system package that is not allowed by name' \
     nix/darwin.nix $'  nix.enable = false;\n' $'  nix.enable = false;\n  environment.systemPackages = [ pkgs.unrar ];\n'
+
+  expect_caught "unfree-$h-1password-cli non-redistributable-$h-1password-cli" \
+    'the unfree allowance in flake.nix no longer names 1password-cli, which a nix-darwin module installs' \
+    flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" ]'
+
+  expect_caught "unfree-$h-unrar" \
+    'a nix-darwin module installs an unfree package that is not allowed by name' \
+    nix/darwin.nix 'programs._1password.enable = true;' \
+    $'programs._1password.enable = true;\n  programs._1password.package = pkgs.unrar;'
+
+  expect_clean '^module +1password-cli +unfree +ok \(unfree, allowed by name\)$' \
+    'the 1Password CLI module is enabled, so its package is a row' \
+    nix/darwin.nix 'programs._1password.enable = true;' 'programs._1password.enable = true;'
 
   expect_caught "unfree-$h-corefonts" \
     'an unfree font that is not allowed by name' \
