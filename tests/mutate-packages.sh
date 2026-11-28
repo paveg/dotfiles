@@ -76,21 +76,24 @@ if runs common; then
     nix/packages.nix $'    atuin\n  ]\n' $'    atuin\n    nodejs\n  ]\n'
 
   expect_caught 'unfree-admitted build-profile' 'the unfree allowance no longer names claude-code' \
-    flake.nix '[ "claude-code" ]' '[ ]'
+    flake.nix '[ "claude-code" "1password-cli" ]' '[ "1password-cli" ]'
 
   expect_caught 'unfree-allow-unfree unfree-admitted' 'every unfree package is allowed' \
-    flake.nix 'allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ];' \
+    flake.nix 'allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ];' \
     'allowUnfree = true;'
 
+  expect_caught 'unfree-admitted' 'the unfree allowance no longer names 1password-cli' \
+    flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" ]'
+
   expect_caught 'unfree-admitted' 'the unfree predicate admits a second name' \
-    flake.nix '[ "claude-code" ]' '[ "claude-code" "unrar" ]'
+    flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "unrar" ]'
 
   expect_caught 'unfree-admitted' 'the unfree predicate admits anything it is asked about' \
-    flake.nix 'pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ]' 'pkg: true'
+    flake.nix 'pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ]' 'pkg: true'
 
   expect_caught 'unfree-admitted' 'the unfree predicate matches a prefix of the name' \
-    flake.nix 'builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ]' \
-    'nixpkgs.lib.hasPrefix "claude-code" (nixpkgs.lib.getName pkg)'
+    flake.nix 'builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ]' \
+    'builtins.any (name: nixpkgs.lib.hasPrefix name (nixpkgs.lib.getName pkg)) [ "claude-code" "1password-cli" ]'
 
   expect_caught 'real-dir-.config/zsh real-dir-.config/mise real-dir-.config/atuin' \
     'the zsh directory is linked as a whole' \
@@ -144,6 +147,17 @@ if runs per-user; then
   else
     expect_caught 'per-user-git per-user-claude' 'the packages never reach the per-user profile' \
       nix/darwin.nix $'    useUserPackages = true;\n' ''
+
+    expect_caught activate-installs-op 'the 1Password CLI module is disabled, so /usr/local/bin/op is never installed' \
+      nix/darwin.nix 'programs._1password.enable = true;' 'programs._1password.enable = false;'
+
+    expect_caught activate-installs-op 'the module installs another package as op' \
+      nix/darwin.nix 'programs._1password.enable = true;' \
+      $'programs._1password.enable = true;\n  programs._1password.package = pkgs.hello;'
+
+    expect_caught activate-installs-op 'the module is disabled and the same install runs after home-manager activates, so the first switch renders before op exists' \
+      nix/darwin.nix 'programs._1password.enable = true;' \
+      $'programs._1password.enable = false;\n  system.activationScripts.postActivation.text = pkgs.lib.mkAfter \'\'\n    install -o root -g wheel -m0555 -D \\\n      ${pkgs.lib.getExe pkgs._1password-cli} /usr/local/bin/op\n  \'\';'
 
     expect_caught launchd-ORCA_TELEMETRY_DISABLED 'GUI apps never get ORCA_TELEMETRY_DISABLED' \
       nix/darwin.nix $'    ORCA_TELEMETRY_DISABLED = "1";\n' ''
@@ -211,19 +225,33 @@ if runs per-host; then
 
     expect_caught activation-no-ghtkn-render 'work-mac renders the personal ghtkn.yaml over its link' \
       nix/vaults.nix 'home.activation.ghtknConfig = lib.mkIf personal (' 'home.activation.ghtknConfig = lib.mkIf true ('
+
+    expect_caught activation-no-op-documents-restore 'work-mac restores the personal 1Password documents' \
+      nix/vaults.nix 'home.activation.opDocuments = lib.mkIf personal (' 'home.activation.opDocuments = lib.mkIf true ('
   else
     expect_caught 'activation-ghtkn-render activation-ghtkn-template' "$host never renders ghtkn.yaml" \
       nix/vaults.nix 'home.activation.ghtknConfig = lib.mkIf personal (' 'home.activation.ghtknConfig = lib.mkIf false ('
+
+    expect_caught activation-op-documents-restore "$host never restores the 1Password documents" \
+      nix/vaults.nix 'home.activation.opDocuments = lib.mkIf personal (' 'home.activation.opDocuments = lib.mkIf false ('
+
+    expect_caught activation-op-documents-restore "$host's restore step looks op up by name" \
+      nix/vaults.nix '${lib.escapeShellArg config.home.homeDirectory} ${op}' '${lib.escapeShellArg config.home.homeDirectory} op'
+
+    expect_caught activation-op-documents-restore "$host restores into another directory than its home" \
+      nix/vaults.nix '${lib.escapeShellArg config.home.homeDirectory} ${op}' '${lib.escapeShellArg config.xdg.configHome} ${op}'
 
     if [[ $host == wsl ]]; then
       expect_caught activation-keeps-switch-path 'wsl empties the activation PATH, so the render step finds no op.exe' \
         nix/vaults.nix $'  home.emptyActivationPath = lib.mkIf (personal && !isDarwin) false;\n' ''
     else
-      expect_caught activation-ghtkn-render "$host looks op up on a PATH that nix-darwin's activation does not give it" \
+      expect_caught 'activation-ghtkn-render activation-op-documents-restore' "$host looks op up on a PATH that nix-darwin's activation does not give it" \
         nix/vaults.nix 'then "/usr/local/bin/op" else' 'then "op" else'
     fi
 
-    expect_caught activation-ghtkn-render "$host calls the other OS's op" \
+    other_os_checks='activation-ghtkn-render activation-op-documents-restore'
+    [[ $host == wsl ]] && other_os_checks+=' activate-no-op-install'
+    expect_caught "$other_os_checks" "$host calls the other OS's op" \
       nix/vaults.nix 'then "/usr/local/bin/op" else "op.exe"' 'then "op.exe" else "/usr/local/bin/op"'
 
     expect_caught activation-ghtkn-render "$host renders a file ghtkn does not read" \

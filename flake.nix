@@ -20,7 +20,7 @@
       # nix/packages.nix because the macOS modules bring unfree packages of
       # their own.
       nixpkgsConfig = {
-        allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ];
+        allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ];
       };
       darwinHost =
         name:

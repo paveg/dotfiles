@@ -293,7 +293,9 @@ in
 lib.concatMapStrings (line: line + "\n") (
   map (nixRow "home") home.home.packages
   ++ lib.optionals isDarwin (
-    map (nixRow "system") system.environment.systemPackages ++ map (nixRow "font") system.fonts.packages
+    map (nixRow "system") system.environment.systemPackages
+    ++ map (nixRow "font") system.fonts.packages
+    ++ lib.optional system.programs._1password.enable (nixRow "module" system.programs._1password.package)
   )
   ++ lib.concatLists (lib.mapAttrsToList (source: map (outsideRow source)) installs)
   ++ lib.optionals (host == "wsl") (map (name: unreadRow "winget" name "unparsed") unparsedWinget)

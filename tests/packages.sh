@@ -8,8 +8,9 @@
 # tests/ghtkn.sh checks and brings gh's zsh completion, ~/.config/ghtkn is a
 # real directory whose files come from the checkout on personal hosts and from
 # the work profile on work-mac, only personal hosts run the ghtkn.yaml render
-# step that tests/ghtkn.sh checks, with /usr/local/bin/op on macOS and op.exe
-# from the switch's PATH on wsl, the
+# step that tests/ghtkn.sh checks, with /usr/local/bin/op on macOS, where the
+# switch installs it, and op.exe from the switch's PATH on wsl, which installs
+# no op, the
 # ghtkn agent runs the profile's ghtkn from launchd on macOS and systemd on
 # wsl and is restarted only after a failure, the ssh config is a store copy on
 # macOS
@@ -61,9 +62,9 @@ hm_packages=(home-configuration-reference-manpage hm-session-vars.sh)
 if [[ $host == wsl ]]; then
   hm_packages+=(dummy-xdg-mime-dirs1 dummy-xdg-mime-dirs2 man-db shared-mime-info)
 fi
-# Unfree packages are admitted by name. claude-code is the only one the set
-# needs today; the 1Password CLI change moves 1password-cli (the lib.getName of _1password-cli) here.
-unfree_admitted=(claude-code)
+# Unfree packages are admitted by name: claude-code, and the 1Password CLI that
+# nix-darwin's programs._1password installs (lib.getName of _1password-cli).
+unfree_admitted=(claude-code 1password-cli)
 # A prefix of an admitted name and that name with a suffix are in here, so a
 # predicate that matches on anything less than the whole name is refused.
 unfree_refused=(claude claude-code-x cursor raycast unrar vscode)
@@ -242,6 +243,8 @@ if [[ $host == wsl ]]; then
     fail build-generation "$(brief "$work_dir/generation.err")"
   else
     is generation-home-path "$profile" "$(readlink "$generation/home-path" 2>"$work_dir/readlink.err")"
+    # wsl calls op.exe on the Windows side and installs no op of its own.
+    is activate-no-op-install "" "$(grep -E '1password-cli|/usr/local/bin/op' "$generation/activate" 2>&1 | tr '\n' ' ')"
   fi
   path_profile=$profile
 else
@@ -270,6 +273,18 @@ else
     is agent-launchd-command "$(readlink "$profile/bin/ghtkn") agent start" "$(tr '\n' ' ' <<<"$agent_args" | sed 's/ $//')"
     is agent-launchd-restart "RunAtLoad=true SuccessfulExit=false" \
       "RunAtLoad=$(plutil -extract RunAtLoad raw -o - "$plist" 2>&1) SuccessfulExit=$(plutil -extract KeepAlive.SuccessfulExit raw -o - "$plist" 2>&1)"
+    # The module's install line, which nix-darwin's activate runs as root: the
+    # profile's CLI, at the path the render and restore steps name, and before
+    # home-manager's activation runs those steps.
+    install_op=$(grep -A1 '^install .* -D' "$system/activate" | tr -d '\\\n')
+    install_op_pattern='^install -o root -g wheel -m0555 -D +/nix/store/[^/]+-1password-cli-[^/]+/bin/op /usr/local/bin/op$'
+    install_op_line=$(grep -n -m1 '^install .* -D' "$system/activate" | cut -d: -f1)
+    home_manager_line=$(grep -n -m1 '^echo Activating home-manager configuration' "$system/activate" | cut -d: -f1)
+    if [[ $install_op =~ $install_op_pattern ]] && ((${install_op_line:-0} > 0 && ${install_op_line:-0} < ${home_manager_line:-0})); then
+      ok activate-installs-op
+    else
+      fail activate-installs-op "$system/activate installs '$install_op' on line ${install_op_line:-none}, home-manager activates on line ${home_manager_line:-none}"
+    fi
     path_profile=$system/etc/profiles/per-user/$user
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
     # generated /etc/zshrc, read before it, does neither. The header proves the
@@ -319,8 +334,13 @@ render_line=$("${nix_bin[@]}" --option eval-cache false eval --raw "path:$repo_d
   --apply "c: let a = ($hm_expr).home.activation; in if a ? ghtknConfig then a.ghtknConfig.data else \"none\"" \
   2>"$work_dir/render-line.err")
 read -r -a render_words <<<"$(tr '\n' ' ' <<<"$render_line")"
+restore_line=$("${nix_bin[@]}" --option eval-cache false eval --raw "path:$repo_dir#$root_attr" \
+  --apply "c: let a = ($hm_expr).home.activation; in if a ? opDocuments then a.opDocuments.data else \"none\"" \
+  2>"$work_dir/restore-line.err")
+read -r -a restore_words <<<"$(tr '\n' ' ' <<<"$restore_line")"
 if [[ $host == work-mac ]]; then
   is activation-no-ghtkn-render none "${render_words[*]-}"
+  is activation-no-op-documents-restore none "${restore_words[*]-}"
 else
   # macOS names op by path: nix-darwin activates under `env -i` with a PATH
   # that lacks /usr/local/bin. wsl finds op.exe on the switch's PATH.
@@ -331,6 +351,10 @@ else
   is activation-ghtkn-render \
     "run ${render_bin:-no render step built}/bin/ghtkn-render <template> $home_dir/.config/ghtkn/ghtkn.yaml $op_cmd" \
     "${render_words[0]-} ${render_words[1]-} <template> ${render_words[3]-} ${render_words[4]-}${render_words[5]+ ${render_words[*]:5}}"
+  restore_bin=$(build_attr "packages.$nix_system.op-documents-restore" restore)
+  is activation-op-documents-restore \
+    "run ${restore_bin:-no restore step built}/bin/op-documents-restore <manifest> $home_dir $op_cmd" \
+    "${restore_words[0]-} ${restore_words[1]-} <manifest> ${restore_words[3]-} ${restore_words[4]-}${restore_words[5]+ ${restore_words[*]:5}}"
   if [[ $template_arg == /nix/store/* ]] && cmp -s "$template_arg" "$repo_dir/home/.config/ghtkn/ghtkn.personal.yaml.tpl"; then
     ok activation-ghtkn-template
   else
