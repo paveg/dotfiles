@@ -179,6 +179,16 @@ expect_caught 'store-refuses-bad-lines' 'the store accepts an absolute path' \
 expect_caught 'store-refuses-bad-lines' 'the store accepts a path with ..' \
   "$store" ' || $path == *..* ' ' '
 
+expect_caught 'store-refuses-duplicate-title store-refuses-duplicate-title-of-skipped' 'the store creates a title listed twice twice' \
+  "$store" '[[ $seen_titles == ' '[[ x == '
+
+expect_caught 'store-refuses-duplicate-title store-refuses-duplicate-title-of-skipped' 'the store forgets the titles it has seen' \
+  "$store" 'seen_titles+=$title' 'seen_titles+='
+
+expect_caught store-refuses-duplicate-title 'the store does not count a duplicate title as a failure' \
+  "$store" $'    failures=$((failures + 1))\n    continue\n  fi\n  seen_titles+=' $'    continue\n  fi\n  seen_titles+='
+
+
 expect_caught store-matches-title-only 'the store matches a title against every string of the listing' \
   "$store" "jq -r '.[].title'" "jq -r '..|strings'"
 

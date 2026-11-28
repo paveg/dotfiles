@@ -15,8 +15,8 @@
 # on to the next line, also when it is killed in the middle of a fetch; it
 # refuses an absolute path or one with `..`, and ignores comments and blank
 # lines. Store skips a title that an item of the vault has in its title field,
-# whatever its other fields read, reports a missing file, creates the rest with
-# the title, vault and tag it was told, prints the item ID, never a file's
+# whatever its other fields read, refuses a title listed twice, reports a
+# missing file, creates the rest with the title, vault and tag it was told, prints the item ID, never a file's
 # contents or op's reply, and fails when any line did not end as stored or
 # skipped. The committed manifest is well formed and is what both read.
 # Usage: tests/op-documents.sh [repo-dir]   (default: this checkout)
@@ -341,6 +341,19 @@ write_manifest "$home/../manifest" "title\ttitle.txt" "dotfiles\tdotfiles.txt" "
 store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1
 is store-matches-title-only "0 stored: title stubid|stored: dotfiles stubid|stored: Dotfiles stubid|stored: id stubid|stored: quoted \"title\" stubid" \
   "$(rc) $(out | tr '\n' '|' | sed 's/|$//')"
+
+# A title listed twice is stored once and the second line is refused, even when
+# the vault already has it.
+home=$(new_case store-duplicate-title)
+echo one >"$home/one.txt"
+echo two >"$home/two.txt"
+write_manifest "$home/../manifest" "same\tone.txt" "same\ttwo.txt" "other\ttwo.txt"
+store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1
+is store-refuses-duplicate-title "1 'stored: same stubid|refused: same|stored: other stubid' 2" \
+  "$(rc) '$(out | tr '\n' '|' | sed 's/|$//')' $(grep -c 'document create' "$op_log")"
+store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1 STUB_OP_TITLES=same
+is store-refuses-duplicate-title-of-skipped "1 'skip: same|refused: same|stored: other stubid'" \
+  "$(rc) '$(out | tr '\n' '|' | sed 's/|$//')'"
 
 home=$(new_case store-missing)
 write_manifest "$home/../manifest" "$title\tcfg/homelab.yaml" "other\tother.txt"
