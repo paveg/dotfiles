@@ -134,6 +134,7 @@ Repositories live at `~/repos/github.com/<owner>/<repo>`, managed with ghq (`ghq
 │   ├── licenses.nix          # licences nixpkgs cannot give: generated derivations, installs from outside Nix
 │   ├── ssh_config            # ~/.ssh/config on macOS, copied into the store, not linked
 │   ├── ghtkn.nix             # builds of the gh wrapper (gh.sh) and the ghtkn.yaml render step (ghtkn-render.sh)
+│   ├── op-documents.nix      # build of the step that restores 1Password documents (op-documents-restore.sh)
 │   └── vaults.nix            # 1Password, Keeper, ghtkn wiring (today ghtkn only)
 ├── home/
 │   ├── .zshenv               # sets ZDOTDIR and sources the real one
@@ -142,6 +143,7 @@ Repositories live at `~/repos/github.com/<owner>/<repo>`, managed with ghq (`ghq
 │   ├── .config/mise/config.toml  # global settings and runtime defaults; refuses the asdf backend
 │   ├── .config/git/{config,ignore,personal.gitconfig,darwin.gitconfig,wsl.gitconfig}
 │   ├── .config/ghtkn/{ghtkn.personal.yaml.tpl,gh-app.personal}
+│   ├── .config/dots/op-documents.personal.tsv  # the hand-made files kept in 1Password documents
 │   ├── .config/1Password/ssh/agent.toml
 │   ├── .config/{nvim,ghostty}/
 │   ├── .config/karabiner/        # linked as a directory; automatic_backups/ ignored
@@ -151,7 +153,7 @@ Repositories live at `~/repos/github.com/<owner>/<repo>`, managed with ghq (`ghq
 │   └── .local/bin/
 ├── profiles/work.example/    # shape of the work profile, placeholder values, no company values, used by CI (claude/settings.work.json, git/, ghtkn/ and env/static.env so far)
 ├── tests/
-├── scripts/{bootstrap.sh,work-sync.sh,unattended-setup.sh,pre-wipe-inventory.sh}
+├── scripts/{bootstrap.sh,work-sync.sh,unattended-setup.sh,pre-wipe-inventory.sh,op-documents-store.sh}
 ├── templates/{tlaplus,lean}/  # flake templates for formal-methods projects
 ├── spec/                     # TLA+ models and check.sh (TLC plus one mutant per property)
 ├── docs/
@@ -536,6 +538,18 @@ See [ADR 0004](adr/0004-github-auth-ghtkn.md).
   - The template's reference is `op://Dotfiles/ghtkn/client_id`, which the personal GitHub App's item has to match when it is created (Rollout step 1). The item is in a vault of its own rather than Personal, because a 1Password service account can read only custom vaults (see Unattended setup).
 - The ghtkn agent runs from `launchd.user.agents` on macOS, which nix-darwin copies into `~/Library/LaunchAgents/org.nixos.ghtkn-agent.plist`, and as the systemd user service `ghtkn-agent` on WSL2 (**Unverified** on WSL2). Both run the profile's own `ghtkn agent start` and restart it only after a failure (`KeepAlive.SuccessfulExit = false`, `Restart=on-failure`), because `ghtkn agent stop` exits 0. The agent starts locked, and ghtkn reads the passphrase only from a terminal, never from an environment variable or a pipe (`pkg/agent/tty/passphrase.go`), so every agent start, a reboot or a switch that upgrades ghtkn included, needs `ghtkn agent unlock --enable-refresh` typed at a terminal: class 2 from Orca's terminal. On WSL2 the service gets `XDG_RUNTIME_DIR` from systemd, and ghtkn puts its socket there before `XDG_CACHE_HOME`, so a client started without `XDG_RUNTIME_DIR` (`env -i zsh -c`) looks for a socket the agent does not listen on (**Unverified**).
 - Never set `GITHUB_TOKEN`, `AQUA_GITHUB_TOKEN`, or `AQUA_KEYRING_ENABLED`: aqua then ignores ghtkn. Never run `gh auth login`. The `GH_TOKEN` pass-through exists only for a caller that already holds a short-lived token (for example CI).
+
+### 1Password documents
+
+Hand-made files that no repository holds, such as a homelab kubeconfig, are kept in the `Dotfiles` vault as 1Password documents, listed in `home/.config/dots/op-documents.personal.tsv`: one line per file, a title and a path under `$HOME` separated by a tab, with `#` comments and blank lines ignored. Both halves read that one file.
+
+- Before a wipe, the owner runs `scripts/op-documents-store.sh`. For each line it prints `skip: <title>` when the vault already has an item with that title, `missing: <title>` when the file is not under `$HOME`, and otherwise creates the document (`--tags dotfiles`) and prints `stored: <title> <item id>`. It never prints a file's contents or op's reply, and exits non-zero when any line was missing, refused, or failed.
+- On a personal host the switch runs `nix/op-documents-restore.sh` (built in `nix/op-documents.nix`, called from `nix/vaults.nix` after `writeBoundary`) as `op-documents-restore <manifest> $HOME <op>`, with the same `op` as the render step above:
+  - A target that exists, whether a file, a directory or a link to either, is skipped without a word and never overwritten. A dangling link counts as absent, as in `ghtkn-render`: `mv` replaces the link itself and never writes through it. With no target missing it calls no `op` at all.
+  - Otherwise it checks once that `op` is installed and `op whoami` succeeds, and writes each missing file from `op document get "<title>" --vault Dotfiles` on stdout (`op.exe` on `wsl` cannot open a Linux path) into a `mktemp` file beside the target and `mv -T`s it into place, under `umask 077`, so the file is 0600 and the directories it makes are 0700. An EXIT trap removes the temporary file.
+  - A path that is absolute or contains `..` is refused. Any failure warns with the title, never the contents, and the step still exits 0, so the switch goes on and the next one tries again.
+- On macOS the step does nothing until `/usr/local/bin/op` exists, which needs `programs._1password` (PAV-72); until then it warns once per switch when a file is missing.
+- The item ID field in `op document create`'s reply and the JSON of `op item list` are **Unverified** (docs/verification.md); the store script reads `uuid`, then `id`, and `"title"` by its quoted value.
 
 ### Packages
 
