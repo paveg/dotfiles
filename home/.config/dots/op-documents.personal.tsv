@@ -1,0 +1,3 @@
+# 1Password documents kept in the Dotfiles vault and put back by the next switch on a personal host.
+# <1Password title>	<path under HOME>
+homelab kubeconfig	.kube/homelab.yaml
