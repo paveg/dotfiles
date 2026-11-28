@@ -35,8 +35,8 @@ mutate_baseline 'the files as committed' "$repo_dir/tests/op-documents.sh"
 restore=nix/op-documents-restore.sh
 store=scripts/op-documents-store.sh
 
-expect_caught 'restore-existing-signed-in-calls-no-op restore-existing-file-untouched restore-existing-link-untouched' \
-  'the restore writes over a target that exists' \
+expect_caught 'restore-existing-signed-in-calls-no-op restore-existing-signed-out-calls-no-op' \
+  'the restore counts a target that exists as missing' \
   "$restore" '  if [[ ! -e $home/$path ]]; then' '  if true; then'
 
 expect_caught restore-dangling-link-replaced 'the restore counts a dangling link as a file that exists' \
@@ -94,7 +94,7 @@ expect_caught restore-get-failed-leaves-no-temp 'a placed or failed file leaves 
   "$restore" $'  rm -f -- "$tmp"\n  tmp=\ndone' $'  tmp=\ndone'
 
 expect_caught restore-get-failed-names-title 'a failed fetch says nothing' \
-  "$restore" $'    warn "\'$title\' could not be fetched, so it is not restored"\n' ''
+  "$restore" $'    warn "\'$title\' could not be fetched, so it is not restored"\n' $'    :\n'
 
 expect_caught restore-continues-after-failures 'a failed fetch stops the lines after it' \
   "$restore" $'    warn "\'$title\' could not be fetched, so it is not restored"\n' $'    warn "\'$title\' could not be fetched, so it is not restored"\n    break\n'
