@@ -12,8 +12,7 @@ let
   workProfile = name: config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.config/dots-work/ghtkn/${name}";
   personal = host.profile == "personal";
   isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
-  # By path on macOS: nix-darwin activates under `env -i` with a PATH that
-  # lacks /usr/local/bin, the one place the app integration accepts op.
+  # By path on macOS: nix-darwin's activation PATH lacks /usr/local/bin, where its 1Password module installs op.
   op = if isDarwin then "/usr/local/bin/op" else "op.exe";
 in
 {
