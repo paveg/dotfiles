@@ -7,8 +7,9 @@
 # Restore puts back each manifest line whose target is missing, as a file only
 # its owner can read in a directory only its owner can enter, from the document
 # the stub prints on stdout, and never touches a target that exists, whatever
-# it is, calling op not at all when none is missing; a dangling link counts as
-# absent and is replaced, never written through. It warns and exits 0 when op is
+# it is, calling op not at all when none is missing, nor one that appears while
+# op fetches or that an earlier line of the manifest put there; a dangling link
+# counts as absent and is replaced, never written through. It warns and exits 0 when op is
 # missing or signed out, writing nothing, and when a directory, a temporary
 # file or a document cannot be had, leaving no partial file and going on to the
 # next line, also when it is killed in the middle of a fetch; it refuses an
@@ -61,7 +62,8 @@ store_script=$repo_dir/scripts/op-documents-store.sh
 # The stub logs each call on one line. whoami and `item list` succeed only with
 # STUB_OP_SIGNED_IN set. `document get` prints contents-of-<title>; for the
 # title in STUB_OP_GET_FAILS it prints part of that and fails, and for the one
-# in STUB_OP_GET_HANGS it prints part, creates STUB_OP_READY, and sleeps.
+# in STUB_OP_GET_HANGS it prints part, creates STUB_OP_READY, and sleeps; with
+# STUB_OP_GET_CREATES set it first writes user-edit to that path.
 # `item list` names each title of STUB_OP_TITLES, one per line. `document
 # create` fails with STUB_OP_CREATE_FAILS, and otherwise replies with the vault's
 # ID ahead of the item's and the file's contents, as a reply that echoes fields.
@@ -86,6 +88,7 @@ document)
       : >"$STUB_OP_READY"
       exec sleep 20
     fi
+    [ -z "${STUB_OP_GET_CREATES-}" ] || echo user-edit >"$STUB_OP_GET_CREATES"
     printf 'contents-of-%s' "$3"
     ;;
   create)
@@ -205,6 +208,20 @@ dangling_kind=regular
 [[ -L $home/cfg.yaml ]] && dangling_kind=link
 is restore-dangling-link-replaced "0 contents-of-$title regular" "$(rc) $(cat "$home/cfg.yaml" 2>&1) $dangling_kind"
 is restore-dangling-link-not-followed "none" "$([[ -e $home/nowhere ]] && echo created || echo none)"
+
+# A target that appears while op fetches, or that an earlier line of the same
+# manifest put there, is kept with a warning naming the title; no temporary file
+# is left.
+home=$(new_case restore-appears)
+write_manifest "$home/../manifest" "first\tcfg/a.txt"
+restore "$home" "$home/../manifest" op STUB_OP_SIGNED_IN=1 STUB_OP_GET_CREATES="$home/cfg/a.txt"
+is restore-keeps-target-made-meanwhile "0 user-edit a.txt" "$(rc) $(cat "$home/cfg/a.txt" 2>&1) $(listing "$home/cfg")"
+if grep -qF "'first' appeared" "$work_dir/run.err"; then ok restore-meanwhile-names-title; else fail restore-meanwhile-names-title "stderr: $(err)"; fi
+home=$(new_case restore-same-path)
+write_manifest "$home/../manifest" "first\tcfg/a.txt" "second\tcfg/a.txt"
+restore "$home" "$home/../manifest" op STUB_OP_SIGNED_IN=1
+is restore-same-path-keeps-first "0 contents-of-first a.txt" "$(rc) $(cat "$home/cfg/a.txt" 2>&1) $(listing "$home/cfg")"
+if grep -qF "'second' appeared" "$work_dir/run.err"; then ok restore-same-path-names-second; else fail restore-same-path-names-second "stderr: $(err)"; fi
 
 # Without op, or signed out, it warns, exits 0, and writes nothing, not even
 # the directory; with 1Password signed out it asks only who it is.

@@ -79,16 +79,25 @@ expect_caught 'restore-killed-by-INT restore-killed-by-TERM restore-killed-by-HU
   "$restore" $'trap \'[[ -z $tmp ]] || rm -f -- "$tmp"\' EXIT\n' ''
 
 expect_caught 'restore-dangling-link-not-followed restore-get-failed-leaves-no-temp' 'op writes over the target in place' \
-  "$restore" '>"$tmp" && mv -fT "$tmp" "$target"; then' '>"$target"; then'
+  "$restore" 'document get "$title" --vault "$vault" >"$tmp"' 'document get "$title" --vault "$vault" >"$target"'
 
-expect_caught restore-get-failed-leaves-no-temp 'a failed fetch leaves its partial file behind' \
-  "$restore" $'    rm -f -- "$tmp"\n    tmp=\n  fi' $'    tmp=\n  fi'
+expect_caught 'restore-keeps-target-made-meanwhile restore-same-path-keeps-first' 'the restore replaces a target that appeared since the check' \
+  "$restore" 'ln -T -- "$tmp" "$target"' 'mv -fT -- "$tmp" "$target"'
+
+expect_caught 'restore-meanwhile-names-title restore-same-path-names-second' 'the restore keeps a target that appeared without saying so' \
+  "$restore" $'      warn "\'$title\' appeared while it was fetched, so the existing one is kept"\n' $'      :\n'
+
+expect_caught restore-dangling-link-replaced 'the restore leaves a dangling link in the way' \
+  "$restore" $'      rm -f -- "$target"\n' $'      :\n'
+
+expect_caught restore-get-failed-leaves-no-temp 'a placed or failed file leaves its temporary file behind' \
+  "$restore" $'  rm -f -- "$tmp"\n  tmp=\ndone' $'  tmp=\ndone'
 
 expect_caught restore-get-failed-names-title 'a failed fetch says nothing' \
-  "$restore" $'    warn "\'$title\' could not be fetched or moved into place, so it is not restored"\n' ''
+  "$restore" $'    warn "\'$title\' could not be fetched, so it is not restored"\n' ''
 
 expect_caught restore-continues-after-failures 'a failed fetch stops the lines after it' \
-  "$restore" $'    rm -f -- "$tmp"\n    tmp=\n  fi\ndone' $'    rm -f -- "$tmp"\n    tmp=\n    break\n  fi\ndone'
+  "$restore" $'    warn "\'$title\' could not be fetched, so it is not restored"\n' $'    warn "\'$title\' could not be fetched, so it is not restored"\n    break\n'
 
 expect_caught 'restore-continues-after-failures restore-mkdir-failed-names-title' 'a directory that cannot be made fails the switch' \
   "$restore" $'mkdir -p "$(dirname "$target")" || {\n    warn "the directory of \'$title\' could not be created, so it is not restored"\n    continue\n  }' \

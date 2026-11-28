@@ -31,8 +31,8 @@ while IFS=$'\t' read -r title path || [[ -n $title ]]; do
     warn "'$title' has a path that is empty, absolute or contains '..', so it is not restored"
     continue
   fi
-  # A dangling link counts as absent, as in ghtkn-render: mv replaces the link
-  # itself and never writes through it.
+  # A dangling link counts as absent, as in ghtkn-render: it is removed at
+  # placement and never written through.
   if [[ ! -e $home/$path ]]; then
     titles+=("$title")
     targets+=("$home/$path")
@@ -53,8 +53,10 @@ if ! "$op" whoami >/dev/null 2>&1; then
 fi
 
 # The document comes on stdout: op.exe on wsl cannot open a Linux path. mktemp
-# creates the file 0600, in the target's directory, so the mv is atomic. An
-# exit on the way removes it, with whatever part of a document it holds.
+# creates the file 0600, in the target's directory, so the hard link that
+# places it carries that mode. Unlike mv, ln fails on a target that appeared
+# since the check above, and then it is kept. An exit on the way removes the
+# temporary file, with whatever part of a document it holds.
 tmp=
 trap '[[ -z $tmp ]] || rm -f -- "$tmp"' EXIT
 for i in "${!titles[@]}"; do
@@ -69,11 +71,20 @@ for i in "${!titles[@]}"; do
     warn "no temporary file could be created for '$title', so it is not restored"
     continue
   }
-  if "$op" document get "$title" --vault "$vault" >"$tmp" && mv -fT "$tmp" "$target"; then
-    tmp=
+  if ! "$op" document get "$title" --vault "$vault" >"$tmp"; then
+    warn "'$title' could not be fetched, so it is not restored"
   else
-    warn "'$title' could not be fetched or moved into place, so it is not restored"
-    rm -f -- "$tmp"
-    tmp=
+    if [[ -L $target && ! -e $target ]]; then
+      rm -f -- "$target"
+    fi
+    if ln -T -- "$tmp" "$target" 2>/dev/null; then
+      :
+    elif [[ -e $target || -L $target ]]; then
+      warn "'$title' appeared while it was fetched, so the existing one is kept"
+    else
+      warn "'$title' could not be moved into place, so it is not restored"
+    fi
   fi
+  rm -f -- "$tmp"
+  tmp=
 done
