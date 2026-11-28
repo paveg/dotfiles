@@ -225,19 +225,31 @@ if runs per-host; then
 
     expect_caught activation-no-ghtkn-render 'work-mac renders the personal ghtkn.yaml over its link' \
       nix/vaults.nix 'home.activation.ghtknConfig = lib.mkIf personal (' 'home.activation.ghtknConfig = lib.mkIf true ('
+
+    expect_caught activation-no-op-documents-restore 'work-mac restores the personal 1Password documents' \
+      nix/vaults.nix 'home.activation.opDocuments = lib.mkIf personal (' 'home.activation.opDocuments = lib.mkIf true ('
   else
     expect_caught 'activation-ghtkn-render activation-ghtkn-template' "$host never renders ghtkn.yaml" \
       nix/vaults.nix 'home.activation.ghtknConfig = lib.mkIf personal (' 'home.activation.ghtknConfig = lib.mkIf false ('
+
+    expect_caught activation-op-documents-restore "$host never restores the 1Password documents" \
+      nix/vaults.nix 'home.activation.opDocuments = lib.mkIf personal (' 'home.activation.opDocuments = lib.mkIf false ('
+
+    expect_caught activation-op-documents-restore "$host's restore step looks op up by name" \
+      nix/vaults.nix '${lib.escapeShellArg config.home.homeDirectory} ${op}' '${lib.escapeShellArg config.home.homeDirectory} op'
+
+    expect_caught activation-op-documents-restore "$host restores into another directory than its home" \
+      nix/vaults.nix '${lib.escapeShellArg config.home.homeDirectory} ${op}' '${lib.escapeShellArg config.xdg.configHome} ${op}'
 
     if [[ $host == wsl ]]; then
       expect_caught activation-keeps-switch-path 'wsl empties the activation PATH, so the render step finds no op.exe' \
         nix/vaults.nix $'  home.emptyActivationPath = lib.mkIf (personal && !isDarwin) false;\n' ''
     else
-      expect_caught activation-ghtkn-render "$host looks op up on a PATH that nix-darwin's activation does not give it" \
+      expect_caught 'activation-ghtkn-render activation-op-documents-restore' "$host looks op up on a PATH that nix-darwin's activation does not give it" \
         nix/vaults.nix 'then "/usr/local/bin/op" else' 'then "op" else'
     fi
 
-    other_os_checks=activation-ghtkn-render
+    other_os_checks='activation-ghtkn-render activation-op-documents-restore'
     [[ $host == wsl ]] && other_os_checks+=' activate-no-op-install'
     expect_caught "$other_os_checks" "$host calls the other OS's op" \
       nix/vaults.nix 'then "/usr/local/bin/op" else "op.exe"' 'then "op.exe" else "/usr/local/bin/op"'

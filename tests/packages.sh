@@ -334,8 +334,13 @@ render_line=$("${nix_bin[@]}" --option eval-cache false eval --raw "path:$repo_d
   --apply "c: let a = ($hm_expr).home.activation; in if a ? ghtknConfig then a.ghtknConfig.data else \"none\"" \
   2>"$work_dir/render-line.err")
 read -r -a render_words <<<"$(tr '\n' ' ' <<<"$render_line")"
+restore_line=$("${nix_bin[@]}" --option eval-cache false eval --raw "path:$repo_dir#$root_attr" \
+  --apply "c: let a = ($hm_expr).home.activation; in if a ? opDocuments then a.opDocuments.data else \"none\"" \
+  2>"$work_dir/restore-line.err")
+read -r -a restore_words <<<"$(tr '\n' ' ' <<<"$restore_line")"
 if [[ $host == work-mac ]]; then
   is activation-no-ghtkn-render none "${render_words[*]-}"
+  is activation-no-op-documents-restore none "${restore_words[*]-}"
 else
   # macOS names op by path: nix-darwin activates under `env -i` with a PATH
   # that lacks /usr/local/bin. wsl finds op.exe on the switch's PATH.
@@ -346,6 +351,10 @@ else
   is activation-ghtkn-render \
     "run ${render_bin:-no render step built}/bin/ghtkn-render <template> $home_dir/.config/ghtkn/ghtkn.yaml $op_cmd" \
     "${render_words[0]-} ${render_words[1]-} <template> ${render_words[3]-} ${render_words[4]-}${render_words[5]+ ${render_words[*]:5}}"
+  restore_bin=$(build_attr "packages.$nix_system.op-documents-restore" restore)
+  is activation-op-documents-restore \
+    "run ${restore_bin:-no restore step built}/bin/op-documents-restore <manifest> $home_dir $op_cmd" \
+    "${restore_words[0]-} ${restore_words[1]-} <manifest> ${restore_words[3]-} ${restore_words[4]-}${restore_words[5]+ ${restore_words[*]:5}}"
   if [[ $template_arg == /nix/store/* ]] && cmp -s "$template_arg" "$repo_dir/home/.config/ghtkn/ghtkn.personal.yaml.tpl"; then
     ok activation-ghtkn-template
   else
