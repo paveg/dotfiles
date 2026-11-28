@@ -1,5 +1,5 @@
 # The step that puts hand-made files back from 1Password documents on personal
-# hosts (docs/design.md "Unattended host (Orca mobile)"), built here so that CI
+# hosts (docs/design.md "1Password documents"), built here so that CI
 # tests the same derivation the switch runs.
 { pkgs }:
 {

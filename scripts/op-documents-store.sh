@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Store each file the manifest lists in the Dotfiles vault as a 1Password
 # document, for the next switch on a personal host to put back
-# (docs/design.md "Unattended host (Orca mobile)"). Run it by hand before a
+# (docs/design.md "1Password documents"). Run it by hand before a
 # wipe, with 1Password signed in. A title already in the vault is left alone,
 # and only titles and item IDs are printed, never a file's contents or op's
 # own output.

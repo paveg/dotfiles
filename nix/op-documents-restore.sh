@@ -1,5 +1,5 @@
 # Put back the hand-made files the manifest lists, from 1Password documents in
-# the Dotfiles vault (docs/design.md "Unattended host (Orca mobile)"). A target
+# the Dotfiles vault (docs/design.md "1Password documents"). A target
 # that exists is never touched, and with none missing op is never called, so a
 # switch on a settled host raises no prompt. Every other outcome warns, names
 # the title and never the contents, and exits 0, so the switch goes on and the
