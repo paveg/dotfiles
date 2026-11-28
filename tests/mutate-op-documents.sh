@@ -78,6 +78,9 @@ expect_caught 'restore-killed-by-INT restore-killed-by-TERM restore-killed-by-HU
   'a killed restore leaves its temporary file behind' \
   "$restore" $'trap \'[[ -z $tmp ]] || rm -f -- "$tmp"\' EXIT\n' ''
 
+expect_caught 'restore-dangling-link-not-followed restore-get-failed-leaves-no-temp' 'op writes over the target in place' \
+  "$restore" '>"$tmp" && mv -fT "$tmp" "$target"; then' '>"$target"; then'
+
 expect_caught restore-get-failed-leaves-no-temp 'a failed fetch leaves its partial file behind' \
   "$restore" $'    rm -f -- "$tmp"\n    tmp=\n  fi' $'    tmp=\n  fi'
 
