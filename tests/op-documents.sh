@@ -16,9 +16,10 @@
 # refuses an absolute path or one with `..`, and ignores comments and blank
 # lines. Store skips a title that an item of the vault has in its title field,
 # whatever its other fields read, refuses a title listed twice, reports a
-# missing file, creates the rest with the title, vault and tag it was told, prints the item ID, never a file's
-# contents or op's reply, and fails when any line did not end as stored or
-# skipped. The committed manifest is well formed and is what both read.
+# missing file, creates the rest with the title, vault and tag it was told,
+# without letting op read the manifest on stdin, prints the item ID, never a
+# file's contents or op's reply, and fails when any line did not end as stored
+# or skipped. The committed manifest is well formed and is what both read.
 # Usage: tests/op-documents.sh [repo-dir]   (default: this checkout)
 set -uo pipefail
 
@@ -67,7 +68,7 @@ store_script=$repo_dir/scripts/op-documents-store.sh
 # STUB_OP_GET_CREATES set it first writes user-edit to that path.
 # `item list` names each title of STUB_OP_TITLES, one per line, with a tag and a
 # vault that are not titles. `document create` fails with STUB_OP_CREATE_FAILS,
-# and otherwise replies with the vault's ID ahead of the item's and the file's
+# reads all of its stdin with STUB_OP_READS_STDIN set, and otherwise replies with the vault's ID ahead of the item's and the file's
 # contents, as a reply that echoes fields.
 stub_dir=$work_dir/stub
 op_log=$work_dir/op.log
@@ -95,6 +96,7 @@ document)
     ;;
   create)
     [ -z "${STUB_OP_CREATE_FAILS-}" ] || exit 1
+    [ -z "${STUB_OP_READS_STDIN-}" ] || cat >/dev/null
     printf '{"vault":{"id":"vaultid"},"uuid":"stubid","notes":"%s"}\n' "$(cat "$3")"
     ;;
   *) exit 2 ;;
@@ -353,6 +355,14 @@ is store-refuses-duplicate-title "1 'stored: same stubid|refused: same|stored: o
   "$(rc) '$(out | tr '\n' '|' | sed 's/|$//')' $(grep -c 'document create' "$op_log")"
 store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1 STUB_OP_TITLES=same
 is store-refuses-duplicate-title-of-skipped "1 'skip: same|refused: same|stored: other stubid'" \
+  "$(rc) '$(out | tr '\n' '|' | sed 's/|$//')'"
+
+# An op that reads its stdin does not swallow the rest of the manifest.
+home=$(new_case store-stdin)
+for name in one two three; do echo x >"$home/$name.txt"; done
+write_manifest "$home/../manifest" "one\tone.txt" "two\ttwo.txt" "three\tthree.txt"
+store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1 STUB_OP_READS_STDIN=1
+is store-op-does-not-read-the-manifest "0 'stored: one stubid|stored: two stubid|stored: three stubid'" \
   "$(rc) '$(out | tr '\n' '|' | sed 's/|$//')'"
 
 home=$(new_case store-missing)

@@ -189,6 +189,9 @@ expect_caught store-refuses-duplicate-title 'the store does not count a duplicat
   "$store" $'    failures=$((failures + 1))\n    continue\n  fi\n  seen_titles+=' $'    continue\n  fi\n  seen_titles+='
 
 
+expect_caught store-op-does-not-read-the-manifest 'op reads the rest of the manifest on its stdin' \
+  "$store" ' --format json </dev/null); then' ' --format json); then'
+
 expect_caught store-matches-title-only 'the store matches a title against every string of the listing' \
   "$store" "jq -r '.[].title'" "jq -r '..|strings'"
 

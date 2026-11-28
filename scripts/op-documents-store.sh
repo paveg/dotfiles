@@ -48,8 +48,9 @@ while IFS=$'\t' read -r title path || [[ -n $title ]]; do
     failures=$((failures + 1))
     continue
   fi
-  # Whatever else op prints on stdout is dropped: create can echo fields.
-  if ! created=$(op document create "$HOME/$path" --title "$title" --vault "$vault" --tags dotfiles --format json); then
+  # Whatever else op prints on stdout is dropped: create can echo fields. Its
+  # stdin is closed, since here that is the manifest.
+  if ! created=$(op document create "$HOME/$path" --title "$title" --vault "$vault" --tags dotfiles --format json </dev/null); then
     echo "failed: $title"
     failures=$((failures + 1))
     continue
