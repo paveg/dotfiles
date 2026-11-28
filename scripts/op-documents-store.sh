@@ -16,7 +16,7 @@ manifest=${1:-$repo_dir/home/.config/dots/op-documents.personal.tsv}
 vault=Dotfiles
 failures=0
 
-if ! existing=$(op item list --vault "$vault" --format json); then
+if ! existing_titles=$(op item list --vault "$vault" --format json | jq -r '.[].title'); then
   echo "op-documents-store: could not list the $vault vault; is 1Password signed in?" >&2
   exit 1
 fi
@@ -25,13 +25,12 @@ while IFS=$'\t' read -r title path || [[ -n $title ]]; do
   if [[ -z $title || $title == '#'* ]]; then
     continue
   fi
-  # A quote or backslash would not match the title as op prints it in JSON.
-  if [[ -z $path || $path == /* || $path == *..* || $title == *[\"\\]* ]]; then
+  if [[ -z $path || $path == /* || $path == *..* ]]; then
     echo "refused: $title"
     failures=$((failures + 1))
     continue
   fi
-  if grep -qF "\"$title\"" <<<"$existing"; then
+  if grep -qxF -- "$title" <<<"$existing_titles"; then
     echo "skip: $title"
     continue
   fi

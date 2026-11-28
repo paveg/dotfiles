@@ -132,14 +132,14 @@ expect_caught restore-usage 'the restore exits 1 for a bad call, the status of a
   $'usage: op-documents-restore <manifest> <home> <op-command>" >&2\n  exit 1'
 
 expect_caught 'store-skips-existing-title store-reads-committed-manifest' 'the store never skips a title the vault has' \
-  "$store" '  if grep -qF "\"$title\"" <<<"$existing"; then' '  if false; then'
+  "$store" '  if grep -qxF -- "$title" <<<"$existing_titles"; then' '  if false; then'
 
 expect_caught store-stores 'the store skips a title that only contains the one it stores' \
-  "$store" '  if grep -qF "\"$title\"" <<<"$existing"; then' '  if grep -qF "$title" <<<"$existing"; then'
+  "$store" '  if grep -qxF -- "$title" <<<"$existing_titles"; then' '  if grep -qF -- "$title" <<<"$existing_titles"; then'
 
 expect_caught store-skips-existing-title 'a missing file outranks a title the vault has' \
-  "$store" $'  if grep -qF "\\"$title\\"" <<<"$existing"; then\n    echo "skip: $title"\n    continue\n  fi\n  if [[ ! -f $HOME/$path ]]; then\n    echo "missing: $title"\n    failures=$((failures + 1))\n    continue\n  fi\n' \
-  $'  if [[ ! -f $HOME/$path ]]; then\n    echo "missing: $title"\n    failures=$((failures + 1))\n    continue\n  fi\n  if grep -qF "\\"$title\\"" <<<"$existing"; then\n    echo "skip: $title"\n    continue\n  fi\n'
+  "$store" $'  if grep -qxF -- "$title" <<<"$existing_titles"; then\n    echo "skip: $title"\n    continue\n  fi\n  if [[ ! -f $HOME/$path ]]; then\n    echo "missing: $title"\n    failures=$((failures + 1))\n    continue\n  fi\n' \
+  $'  if [[ ! -f $HOME/$path ]]; then\n    echo "missing: $title"\n    failures=$((failures + 1))\n    continue\n  fi\n  if grep -qxF -- "$title" <<<"$existing_titles"; then\n    echo "skip: $title"\n    continue\n  fi\n'
 
 expect_caught 'store-reports-missing-file store-missing-file-creates-nothing' 'the store creates a document from a file that is not there' \
   "$store" '  if [[ ! -f $HOME/$path ]]; then' '  if false; then'
@@ -171,7 +171,7 @@ expect_caught store-asks-op 'the store uses another vault' \
 
 expect_caught store-signed-out 'a vault that cannot be listed counts as an empty one' \
   "$store" $'could not list the $vault vault; is 1Password signed in?" >&2\n  exit 1' \
-  $'could not list the $vault vault; is 1Password signed in?" >&2\n  existing='
+  $'could not list the $vault vault; is 1Password signed in?" >&2\n  existing_titles='
 
 expect_caught 'store-refuses-bad-lines' 'the store accepts an absolute path' \
   "$store" '$path == /* || ' ''
@@ -179,8 +179,8 @@ expect_caught 'store-refuses-bad-lines' 'the store accepts an absolute path' \
 expect_caught 'store-refuses-bad-lines' 'the store accepts a path with ..' \
   "$store" ' || $path == *..* ' ' '
 
-expect_caught 'store-refuses-bad-lines' 'the store accepts a title with a quote' \
-  "$store" ' || $title == *[\"\\]*' ''
+expect_caught store-matches-title-only 'the store matches a title against every string of the listing' \
+  "$store" "jq -r '.[].title'" "jq -r '..|strings'"
 
 expect_caught store-reads-committed-manifest 'the store reads a manifest the restore does not' \
   "$store" 'home/.config/dots/op-documents.personal.tsv}' 'home/.config/dots/op-documents.tsv}'

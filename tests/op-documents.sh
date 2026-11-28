@@ -9,12 +9,13 @@
 # the stub prints on stdout, and never touches a target that exists, whatever
 # it is, calling op not at all when none is missing, nor one that appears while
 # op fetches or that an earlier line of the manifest put there; a dangling link
-# counts as absent and is replaced, never written through. It warns and exits 0 when op is
-# missing or signed out, writing nothing, and when a directory, a temporary
-# file or a document cannot be had, leaving no partial file and going on to the
-# next line, also when it is killed in the middle of a fetch; it refuses an
-# absolute path or one with `..`, and ignores comments and blank lines. Store
-# skips a title the vault has, reports a missing file, creates the rest with
+# counts as absent and is replaced, never written through. It warns and exits 0
+# when op is missing or signed out, writing nothing, and when a directory, a
+# temporary file or a document cannot be had, leaving no partial file and going
+# on to the next line, also when it is killed in the middle of a fetch; it
+# refuses an absolute path or one with `..`, and ignores comments and blank
+# lines. Store skips a title that an item of the vault has in its title field,
+# whatever its other fields read, reports a missing file, creates the rest with
 # the title, vault and tag it was told, prints the item ID, never a file's
 # contents or op's reply, and fails when any line did not end as stored or
 # skipped. The committed manifest is well formed and is what both read.
@@ -64,9 +65,10 @@ store_script=$repo_dir/scripts/op-documents-store.sh
 # title in STUB_OP_GET_FAILS it prints part of that and fails, and for the one
 # in STUB_OP_GET_HANGS it prints part, creates STUB_OP_READY, and sleeps; with
 # STUB_OP_GET_CREATES set it first writes user-edit to that path.
-# `item list` names each title of STUB_OP_TITLES, one per line. `document
-# create` fails with STUB_OP_CREATE_FAILS, and otherwise replies with the vault's
-# ID ahead of the item's and the file's contents, as a reply that echoes fields.
+# `item list` names each title of STUB_OP_TITLES, one per line, with a tag and a
+# vault that are not titles. `document create` fails with STUB_OP_CREATE_FAILS,
+# and otherwise replies with the vault's ID ahead of the item's and the file's
+# contents, as a reply that echoes fields.
 stub_dir=$work_dir/stub
 op_log=$work_dir/op.log
 op_ready=$work_dir/op.ready
@@ -102,9 +104,9 @@ item)
   [ -n "${STUB_OP_SIGNED_IN-}" ] || exit 1
   printf '[\n'
   printf '%s\n' "${STUB_OP_TITLES-}" | while IFS= read -r title; do
-    [ -z "$title" ] || printf '  { "id": "item-%s", "title": "%s" },\n' "$title" "$title"
+    [ -z "$title" ] || printf '  { "id": "item-%s", "title": "%s", "tags": ["dotfiles"], "vault": { "id": "vault", "name": "Dotfiles" } },\n' "$title" "$title"
   done
-  printf '  { "id": "last", "title": "Another" }\n]\n'
+  printf '  { "id": "last", "title": "Another", "tags": ["dotfiles"], "vault": { "id": "vault", "name": "Dotfiles" } }\n]\n'
   ;;
 *) exit 2 ;;
 esac
@@ -330,6 +332,16 @@ write_manifest "$home/../manifest" "$title\tcfg/homelab.yaml"
 store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1 STUB_OP_TITLES="$title"
 is store-skips-existing-title "0 'skip: $title' 'item list --vault Dotfiles --format json'" "$(rc) '$(out)' '$(op_calls)'"
 
+# Only an item's title counts: a title equal to a key, a tag or the vault's name
+# is stored, and so is one with a quote.
+home=$(new_case store-matches-title-only)
+for name in title dotfiles Dotfiles id quoted; do echo x >"$home/$name.txt"; done
+write_manifest "$home/../manifest" "title\ttitle.txt" "dotfiles\tdotfiles.txt" "Dotfiles\tDotfiles.txt" \
+  "id\tid.txt" "quoted \"title\"\tquoted.txt"
+store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1
+is store-matches-title-only "0 stored: title stubid|stored: dotfiles stubid|stored: Dotfiles stubid|stored: id stubid|stored: quoted \"title\" stubid" \
+  "$(rc) $(out | tr '\n' '|' | sed 's/|$//')"
+
 home=$(new_case store-missing)
 write_manifest "$home/../manifest" "$title\tcfg/homelab.yaml" "other\tother.txt"
 echo present >"$home/other.txt"
@@ -351,9 +363,9 @@ is store-signed-out "1 '' item" "$(rc) '$(out)' $(op_calls | cut -c1-4)"
 
 home=$(new_case store-refuses)
 echo x >"$home/x.txt"
-write_manifest "$home/../manifest" "title-absolute\t$home/x.txt" "title-parent\t../x.txt" "quoted \"title\"\tx.txt"
+write_manifest "$home/../manifest" "title-absolute\t$home/x.txt" "title-parent\t../x.txt"
 store "$home" "$home/../manifest" STUB_OP_SIGNED_IN=1
-is store-refuses-bad-lines "1 'refused: title-absolute|refused: title-parent|refused: quoted \"title\"' item" \
+is store-refuses-bad-lines "1 'refused: title-absolute|refused: title-parent' item" \
   "$(rc) '$(out | tr '\n' '|' | sed 's/|$//')' $(op_calls | cut -c1-4)"
 
 # With no argument it reads the committed manifest: every title there is skipped.
