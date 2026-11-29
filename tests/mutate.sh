@@ -526,6 +526,14 @@ expect_caught 'interactive-shell-log-quiet caller-cache-interactive-shell-log-qu
   $'if [[ -r $ZDOTDIR/.zshrc.local ]]; then\n  source $ZDOTDIR/.zshrc.local\nfi' \
   'source $ZDOTDIR/.zshrc.local'
 
+expect_caught 'interactive-rc-nix-profile-before-homebrew interactive-rc-per-user-before-homebrew interactive-rc-current-system-before-homebrew interactive-rc-nix-default-before-homebrew interactive-rc-local-bin-before-homebrew interactive-rc-mise-shims-before-homebrew interactive-rc-aqua-bin-before-homebrew' \
+  '.zshrc leaves /opt/homebrew/bin, which /etc/zshrc put first, ahead of the Nix directories' \
+  .config/zsh/.zshrc $'path=($_dots_path $path)\n' ''
+# The profile that holds git on a Mac is the per-user one, not ~/.nix-profile.
+expect_caught 'interactive-rc-per-user-before-homebrew interactive-rc-current-system-before-homebrew interactive-rc-nix-default-before-homebrew interactive-rc-local-bin-before-homebrew interactive-rc-mise-shims-before-homebrew interactive-rc-aqua-bin-before-homebrew' \
+  '.zshrc re-fronts the first directory only' \
+  .config/zsh/.zshrc $'path=($_dots_path $path)\n' $'path=($HOME/.nix-profile/bin $path)\n'
+
 if ! etc_reorders_login_path; then
   # macOS reorders login PATH with path_helper, so a probe that says otherwise is
   # broken rather than reporting a machine where .zprofile's fix is untestable.

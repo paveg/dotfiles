@@ -348,18 +348,22 @@ check_path_holds() { # <label> <path-value> <home> <xdg-data-home>
   done < <(path_entries "$3" "$4")
 }
 
-check_path_before_usr_bin() { # <label> <path-value> <home> <xdg-data-home>
-  local label=$1 value=$2 name dir pos usr
-  usr=$(path_index /usr/bin "$value")
+check_path_before() { # <label> <path-value> <home> <xdg-data-home> <dir> <suffix>
+  local label=$1 value=$2 name dir pos other
+  other=$(path_index "$5" "$value")
   while read -r name dir; do
     pos=$(path_index "$dir" "$value")
-    if ((pos > 0 && usr > 0 && pos < usr)); then
-      ok "$label-$name-before-usr-bin"
+    if ((pos > 0 && other > 0 && pos < other)); then
+      ok "$label-$name-before-$6"
     else
-      fail "$label-$name-before-usr-bin" \
-        "$dir at $pos, /usr/bin at $usr in PATH=$value"
+      fail "$label-$name-before-$6" \
+        "$dir at $pos, $5 at $other in PATH=$value"
     fi
   done < <(path_entries "$3" "$4")
+}
+
+check_path_before_usr_bin() { # <label> <path-value> <home> <xdg-data-home>
+  check_path_before "$1" "$2" "$3" "$4" /usr/bin usr-bin
 }
 
 tree_of() { # <dir>
@@ -490,6 +494,14 @@ run_interactive "$bare_home" "$bare_probe" "$bare_log"
 
 run_interactive "$home" "$probe" "$log"
 ran_and_quiet interactive-shell "$probe" "$log"
+# An interactive shell reads /etc/zshrc just before .zshrc, and nix-darwin's
+# puts /opt/homebrew/bin first (brew shellenv); .zshrc puts the profiles back.
+# No /etc file here does that, so the probe does it before sourcing .zshrc.
+# A home of its own: this shell writes a completion dump, which the checks on
+# $home below must find only where .zshrc itself put it.
+rc_home=$(new_home rc-order)
+rc_path=$(run_zsh "$rc_home" -ic 'path=(/opt/homebrew/bin $path); source $ZDOTDIR/.zshrc >/dev/null 2>&1; print -r -- $PATH' 2>/dev/null | tail -n 1) || true
+check_path_before interactive-rc "$rc_path" "$rc_home" "$rc_home/.local/share" /opt/homebrew/bin homebrew
 probe_text=$(cat "$probe" 2>/dev/null) || true
 is interactive-savehist-zero 0 "$(field SAVEHIST "$probe_text")"
 is interactive-histfile-unset "" "$(field HISTFILE "$probe_text")"

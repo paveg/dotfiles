@@ -1,3 +1,9 @@
+# nix-darwin's /etc/zshrc, read just before this file, runs `brew shellenv`
+# (nix-homebrew's zsh integration), which puts /opt/homebrew/bin in front of
+# the Nix directories, so Homebrew's git won over the profile's (measured).
+# Put them back in front; Homebrew stays on PATH for the casks' commands.
+path=($_dots_path $path)
+
 # A host reached over SSH may have no terminfo for the TERM it was handed:
 # Ghostty's, or the one tmux sets inside a pane.
 if [[ $TERM == xterm-ghostty ]] && ! infocmp xterm-ghostty &>/dev/null; then
