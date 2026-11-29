@@ -79,6 +79,18 @@ jobs:
         env:
           DOTFILES_HOST: ${{ matrix.host }}
         run: tests/packages.sh
+      - name: Check the macOS settings the ${{ matrix.host }} switch owns
+        if: needs.changes.outputs.changed != 'false'
+        env:
+          DOTFILES_HOST: ${{ matrix.host }}
+          # The build above makes this a cache hit.
+          DOTFILES_BUILD: "1"
+        run: tests/macos-defaults.sh
+      - name: Check that the macOS settings checks fail on a broken copy
+        if: needs.changes.outputs.changed != 'false'
+        env:
+          DOTFILES_HOST: ${{ matrix.host }}
+        run: tests/mutate-macos-defaults.sh
       - name: Check the gh wrapper and the ghtkn.yaml render step with a stub ghtkn and op
         if: needs.changes.outputs.changed != 'false' && matrix.host == 'personal-mac'
         run: tests/ghtkn.sh
@@ -124,6 +136,12 @@ jobs:
       - name: Check what the wsl profile gives the host
         if: needs.changes.outputs.changed != 'false'
         run: tests/packages.sh
+      - name: Check that the wsl configuration writes no macOS default
+        if: needs.changes.outputs.changed != 'false'
+        run: tests/macos-defaults.sh
+      - name: Check that the macOS default check fails on a broken copy
+        if: needs.changes.outputs.changed != 'false'
+        run: tests/mutate-macos-defaults.sh
       - name: Check the gh wrapper and the ghtkn.yaml render step with a stub ghtkn and op
         if: needs.changes.outputs.changed != 'false'
         run: tests/ghtkn.sh
