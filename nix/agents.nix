@@ -52,6 +52,17 @@ let
       ];
     }
   ];
+  # The status line runs by store path like the hooks: claude-powerline from
+  # nixpkgs, never an `npx` that fetches on every render, with its
+  # configuration from the store too. That configuration leaves out the
+  # segments that price a transcript (session, today, month), the only ones
+  # that fetch anything (a pricing table from GitHub), so it never touches the
+  # network.
+  settingsHooks.statusLine = {
+    type = "command";
+    command = "${pkgs.lib.getExe pkgs.claude-powerline} --config=${../home/.claude/claude-powerline.json}";
+    padding = 0;
+  };
   settingsHooks.hooks = guardHooks.hooks // {
     Stop = [
       {

@@ -1,0 +1,33 @@
+{
+  "theme": "custom",
+  "display": {
+    "style": "minimal",
+    "charset": "unicode",
+    "colorCompatibility": "auto",
+    "autoWrap": true,
+    "lines": [
+      {
+        "segments": {
+          "directory": { "enabled": true, "style": "fish" },
+          "git": { "enabled": true, "showWorkingTree": true, "showUpstream": true },
+          "model": { "enabled": true },
+          "context": { "enabled": true, "displayStyle": "text" },
+          "block": { "enabled": true, "displayStyle": "text" },
+          "weekly": { "enabled": true, "displayStyle": "text" }
+        }
+      }
+    ]
+  },
+  "colors": {
+    "custom": {
+      "directory": { "bg": "transparent", "fg": "#7aa2f7" },
+      "git": { "bg": "transparent", "fg": "#9ece6a" },
+      "model": { "bg": "transparent", "fg": "#bb9af7" },
+      "context": { "bg": "transparent", "fg": "#c0caf5" },
+      "contextWarning": { "bg": "transparent", "fg": "#e0af68" },
+      "contextCritical": { "bg": "transparent", "fg": "#f7768e" },
+      "block": { "bg": "transparent", "fg": "#7dcfff" },
+      "weekly": { "bg": "transparent", "fg": "#2ac3de" }
+    }
+  }
+}
