@@ -52,6 +52,30 @@ let
       ];
     }
   ];
+  # The status line runs by store path like the hooks: claude-powerline from
+  # nixpkgs, never an `npx` that fetches on every render, with its
+  # configuration from the store too. That configuration leaves out the
+  # segments that price a transcript (session, today, month), the only ones
+  # that fetch anything (a pricing table from GitHub), so it never touches the
+  # network. claude-powerline runs git, ps and tput by name through /bin/sh;
+  # inheritPath = false gives it those from nixpkgs alone, because with no git
+  # found it draws every repository as "detached" with no error.
+  claude-powerline = pkgs.writeShellApplication {
+    name = "claude-powerline";
+    runtimeInputs = [
+      pkgs.git
+      pkgs.ps
+      pkgs.ncurses
+    ];
+    inheritPath = false;
+    text = ''exec ${pkgs.lib.getExe pkgs.claude-powerline} --config=${../home/.claude/claude-powerline.json} "$@"'';
+    meta.description = "Claude Code status line: claude-powerline with its configuration and the tools it runs";
+  };
+  settingsHooks.statusLine = {
+    type = "command";
+    command = pkgs.lib.getExe claude-powerline;
+    padding = 0;
+  };
   settingsHooks.hooks = guardHooks.hooks // {
     Stop = [
       {

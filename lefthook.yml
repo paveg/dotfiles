@@ -1,0 +1,11 @@
+# The pre-commit checks of ADR 0008, installed by `lefthook install`
+# (scripts/bootstrap.sh, step 10). The treefmt check the ADR also names waits
+# for the flake's formatter.
+pre-commit:
+  jobs:
+    # Staged changes only: a secret already in the history is CI's job
+    # (tests/gitleaks.sh), and this must not refuse every commit after one.
+    - name: gitleaks
+      run: gitleaks git --staged --redact --verbose
+    - name: diff-check
+      run: git diff --cached --check

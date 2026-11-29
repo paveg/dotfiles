@@ -6,6 +6,15 @@
   format = ssh
 [commit]
   gpgsign = true
+# Every GitHub repository, personal or work, fetches and pushes over HTTPS
+# with a ghtkn token (ADR 0004). The empty helper drops any earlier one, such
+# as the osxkeychain that Apple's and Homebrew's git set; useHttpPath hands
+# ghtkn the owner, which ghtkn.yaml's git_owners maps to an app, so work
+# pushes get the work write app rather than the read app GHTKN_APP names.
+[credential "https://github.com"]
+  helper =
+  helper = !ghtkn git-credential
+  useHttpPath = true
 # Later includes win, so the work profile comes last.
 [include]
   path = ~/.config/git/personal.gitconfig
