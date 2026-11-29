@@ -6,6 +6,8 @@ let
   managedSettings = "/Library/Application Support/ClaudeCode/managed-settings.d/50-dotfiles.json";
 in
 {
+  imports = [ ./macos-defaults.nix ];
+
   nixpkgs.hostPlatform = host.system;
 
   # Determinate Nix manages Nix itself; nix-darwin aborts activation otherwise.
