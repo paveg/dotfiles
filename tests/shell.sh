@@ -80,7 +80,9 @@ add_profile_stubs() { # <home>
 # shape of init script the real ones do: fzf binds Ctrl+t, Alt+c and Ctrl+r in
 # every keymap and then restores every option through `options=(...)`, which
 # fails on zle in a shell without one, and atuin binds Ctrl+r to atuin-search,
-# as 18.24 names it, unless it is told not to.
+# as 18.24 names it, unless it is told not to. The starship stub prints the
+# prompt lines of starship 1.27's init script: promptsubst on, and a PROMPT and
+# an RPROMPT that each run starship.
 add_command_stubs() { # <home>
   local bin=$1/.nix-profile/bin
   printf '#!/bin/sh\nexit 0\n' >"$bin/ghq"
@@ -118,7 +120,17 @@ case " $* " in
 *) echo "bindkey -M emacs '^r' atuin-search" ;;
 esac
 STUB
-  chmod +x "$bin/ghq" "$bin/fzf" "$bin/atuin"
+  cat >"$bin/starship" <<'STUB'
+#!/bin/sh
+case "$*" in
+"init zsh") cat <<'ZSH' ;;
+setopt promptsubst
+PROMPT='$(starship prompt --terminal-width="$COLUMNS")'
+RPROMPT='$(starship prompt --right --terminal-width="$COLUMNS")'
+ZSH
+esac
+STUB
+  chmod +x "$bin/ghq" "$bin/fzf" "$bin/atuin" "$bin/starship"
 }
 
 # `zsh -c printenv` on a libc that cannot load en_US.UTF-8 but can load
@@ -167,6 +179,8 @@ write_probe() { # <script> <out-file>
   print -r -- "HISTFILE=\${HISTFILE-}"
   print -r -- "HISTSIZE=\$HISTSIZE"
   print -r -- "PROMPT=\$PROMPT"
+  print -r -- "RPROMPT=\${RPROMPT-}"
+  print -r -- "STARSHIP_CONFIG=\$(printenv STARSHIP_CONFIG)"
   if [[ -o promptsubst ]]; then print -r -- "PROMPTSUBST=on"; else print -r -- "PROMPTSUBST=off"; fi
   print -r -- "KEYMAP_MAIN=\$(bindkey -lL main)"
   for option in interactivecomments autocd autopushd pushdignoredups beep histignoredups; do
@@ -461,8 +475,9 @@ else
     "up-arrow needs more than one line of in-memory history, HISTSIZE=$histsize"
 fi
 
-# A plain prompt: no command substitution, and promptsubst left off so that a
-# directory or branch name cannot be run as a command.
+# With no starship on PATH, a plain prompt: no command substitution, and
+# promptsubst left off so that a directory or branch name cannot be run as a
+# command.
 is interactive-promptsubst-off off "$(field PROMPTSUBST "$probe_text")"
 case $(field PROMPT "$probe_text") in
 *'$('* | *'`'*) fail interactive-prompt-without-command-substitution \
@@ -597,6 +612,9 @@ is interactive-ctrl-g-dots-widget "user:$(field CTRL_G "$fix_text")" \
 # or a reserved word.
 is interactive-abbreviations-shadow-nothing "" \
   "$(grep '^SHADOWED ' "$fix_probe" 2>/dev/null | tr '\n' ' ' || true)"
+# With starship installed but no terminal, the prompt stays the plain one, so
+# a shell an agent drives starts no starship per command line.
+is interactive-no-terminal-plain-prompt '%~ %# ' "$(field PROMPT "$fix_text")"
 
 # On a terminal, Ctrl+t and Alt+c run fzf's widgets, and Ctrl+r runs the widget
 # atuin's init script binds, which has to come after fzf's.
@@ -613,6 +631,15 @@ fi
 is interactive-ctrl-t-fzf-file-widget fzf-file-widget "$(field CTRL_T "$term_text")"
 is interactive-alt-c-fzf-cd-widget fzf-cd-widget "$(field ALT_C "$term_text")"
 is interactive-ctrl-r-atuin-widget atuin-search "$(field CTRL_R "$term_text")"
+# On a terminal starship draws the prompt, from the linked config under
+# XDG_CONFIG_HOME, and the right prompt is empty rather than a second starship.
+case $(field PROMPT "$term_text") in
+'$(starship prompt '*) ok interactive-prompt-starship ;;
+*) fail interactive-prompt-starship "PROMPT=$(field PROMPT "$term_text")" ;;
+esac
+is interactive-starship-config-xdg "$fix_home/.config/starship.toml" \
+  "$(field STARSHIP_CONFIG "$term_text")"
+is interactive-no-right-prompt '' "$(field RPROMPT "$term_text")"
 
 # With no terminal, an interactive shell prints nothing on stderr: fzf's init
 # script restores options through one that cannot change there. The empty string,

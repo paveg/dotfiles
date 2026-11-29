@@ -139,6 +139,9 @@ if runs common; then
   expect_caught 'link-.config/atuin/config.toml real-dir-.config/atuin' 'the atuin config is not linked' \
     nix/home.nix $'      "atuin/config.toml"\n' ''
 
+  expect_caught 'link-.config/starship.toml' 'the starship config is not linked' \
+    nix/home.nix $'      "starship.toml"\n' ''
+
   expect_caught 'link-.config/zsh/.zshrc link-.config/mise/config.toml link-.config/atuin/config.toml link-.config/git/config' \
     'the files are copied into the store instead of linked out of it' \
     nix/home.nix '    source = link ".config/${path}";' '    source = ../home/.config/${path};'
@@ -160,6 +163,20 @@ if runs common; then
 
   expect_caught 'atuin-reads-config' 'the atuin config sets a style atuin does not have' \
     home/.config/atuin/config.toml 'style = "compact"' 'style = "bogus"'
+
+  starship_config=home/.config/starship.toml
+  expect_caught 'starship-truncates-directory starship-only-listed-modules' \
+    'the starship prompt falls back to every module' \
+    "$starship_config" $'format = "$directory$git_branch$git_state$cmd_duration$line_break$character"\n' ''
+
+  expect_caught 'starship-shows-branch' 'the starship prompt leaves out the branch' \
+    "$starship_config" '$directory$git_branch$git_state' '$directory$git_state'
+
+  expect_caught 'starship-truncates-directory' 'the starship prompt shows the whole path' \
+    "$starship_config" 'truncation_length = 3' 'truncation_length = 0'
+
+  expect_caught 'starship-directory-from-repo-root' 'the starship path is cut from the filesystem root' \
+    "$starship_config" 'truncate_to_repo = true' 'truncate_to_repo = false'
 
   karabiner_config=home/.config/karabiner/karabiner.json
   expect_caught_removed \

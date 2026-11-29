@@ -31,7 +31,18 @@ autoload -Uz compinit
 # -i: never ask about insecure directories, which would read from stdin without a tty.
 compinit -i -d $XDG_CACHE_HOME/zsh/zcompdump
 
-PROMPT='%~ %# '
+# starship draws the prompt on a terminal. Without one, as under an agent or
+# CI, nobody reads the prompt, so a plain one costs no process per command line.
+if [[ -n $TTY ]] && (( $+commands[starship] )); then
+  # starship reads ~/.config/starship.toml whatever XDG_CONFIG_HOME says.
+  export STARSHIP_CONFIG=$XDG_CONFIG_HOME/starship.toml
+  eval "$(starship init zsh)"
+  # starship.toml sets no right_format, so this would start a second starship
+  # for an empty right prompt on every command line.
+  RPROMPT=
+else
+  PROMPT='%~ %# '
+fi
 
 # A program that died with mouse reporting on leaves the terminal printing
 # escape sequences on scroll; turn it off once, at the first prompt.

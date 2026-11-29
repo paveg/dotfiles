@@ -1,0 +1,19 @@
+# The prompt shows only what is listed in `format`, so starship evaluates no
+# other module: no language version, cloud context, or git status scan runs
+# on each prompt.
+format = "$directory$git_branch$git_state$cmd_duration$line_break$character"
+add_newline = false
+# Milliseconds a command starship runs may take before it is dropped from the
+# prompt, and a directory scan before it is cut short.
+command_timeout = 200
+scan_timeout = 10
+
+[directory]
+# The last three components, counted from the repository root inside a
+# repository.
+truncation_length = 3
+truncate_to_repo = true
+truncation_symbol = "…/"
+
+[git_branch]
+format = "[$symbol$branch(:$remote_branch)]($style) "

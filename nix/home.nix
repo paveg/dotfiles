@@ -33,6 +33,7 @@ in
       "zsh/.zshrc"
       "mise/config.toml"
       "atuin/config.toml"
+      "starship.toml"
       "git/config"
       "git/ignore"
       "git/personal.gitconfig"

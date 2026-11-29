@@ -46,7 +46,7 @@ nix_bin=(nix --extra-experimental-features 'nix-command flakes')
 # test. `gh` is the wrapper around ghtkn.
 commands=(
   claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit lefthook gitleaks
-  kubectl helm k9s stern ghtkn mise uv rustup elan atuin
+  kubectl helm k9s stern ghtkn mise uv rustup elan atuin starship
 )
 # The same set by name, from docs/design.md "Packages", so a package that ships
 # no command of its own is still accounted for. `gh` is the wrapper that
@@ -55,7 +55,7 @@ commands=(
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
   zsh-syntax-highlighting jq neovim just lazygit lefthook gitleaks
-  kubectl kubernetes-helm k9s stern ghtkn mise uv rustup elan atuin
+  kubectl kubernetes-helm k9s stern ghtkn mise uv rustup elan atuin starship
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
 if [[ $host == work-mac ]]; then
@@ -81,7 +81,7 @@ unfree_refused=(claude claude-code-x cursor raycast unrar vscode)
 linked_files=(
   .zshenv
   .config/zsh/.zshenv .config/zsh/.zprofile .config/zsh/.zshrc
-  .config/mise/config.toml .config/atuin/config.toml
+  .config/mise/config.toml .config/atuin/config.toml .config/starship.toml
   .config/git/config .config/git/ignore .config/git/personal.gitconfig
 )
 real_dirs=(.config/zsh .config/mise .config/atuin .config/git .config/ghtkn)
@@ -588,6 +588,42 @@ if grep -qF "client config: \"$atuin_dir/config/config.toml\"" <<<"$atuin_out"; 
 else
   fail atuin-reads-config "$(tr '\n' ' ' <<<"$atuin_out" | cut -c1-300)"
 fi
+
+# The built starship with the linked starship.toml, in a repository on a branch
+# whose package.json the default prompt would show as a version: the prompt
+# shows the branch, the last three directories counted from the repository
+# root, and only the modules the config lists.
+starship_dir=$work_dir/starship
+mkdir -p "$starship_dir/home" "$starship_dir/repo/a/b/c/d"
+echo '{ "name": "dots-probe", "version": "9.8.7" }' >"$starship_dir/repo/a/b/c/d/package.json"
+env -i HOME="$starship_dir/home" PATH=/usr/bin:/bin \
+  "$profile/bin/git" init -q -b dots-probe-branch "$starship_dir/repo" 2>>"$work_dir/starship.err"
+starship_prompt() { # <dir>; the prompt with its colours stripped
+  (cd "$1" && env -i HOME="$starship_dir/home" PATH=/usr/bin:/bin \
+    STARSHIP_CONFIG="$repo_dir/home/.config/starship.toml" \
+    "$profile/bin/starship" prompt 2>>"$work_dir/starship.err" | sed $'s/\e\\[[0-9;]*m//g')
+}
+starship_out=$(starship_prompt "$starship_dir/repo/a/b/c/d")
+starship_line=$(head -n 1 <<<"$starship_out")
+case $starship_line in
+*' dots-probe-branch'*) ok starship-shows-branch ;;
+*) fail starship-shows-branch "'$starship_line' $(brief "$work_dir/starship.err")" ;;
+esac
+case $starship_line in
+'…/b/c/d '*) ok starship-truncates-directory ;;
+*) fail starship-truncates-directory "'$starship_line' $(brief "$work_dir/starship.err")" ;;
+esac
+case $starship_out in
+*9.8.7*) fail starship-only-listed-modules "'$(tr '\n' ' ' <<<"$starship_out")'" ;;
+*) ok starship-only-listed-modules ;;
+esac
+# One directory below the root, the path starts at the repository, not at the
+# directories above it; starship marks it as cut all the same.
+starship_line=$(starship_prompt "$starship_dir/repo/a" | head -n 1)
+case $starship_line in
+'…/repo/a '*) ok starship-directory-from-repo-root ;;
+*) fail starship-directory-from-repo-root "'$starship_line' $(brief "$work_dir/starship.err")" ;;
+esac
 
 # The Karabiner configuration the Macs link, as Karabiner reads it: valid JSON,
 # and the remaps in the one profile it loads. Checked on every host, because the

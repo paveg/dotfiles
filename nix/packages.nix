@@ -13,6 +13,7 @@
     bat
     eza
     zoxide
+    starship
     zsh-autosuggestions
     zsh-syntax-highlighting
     jq

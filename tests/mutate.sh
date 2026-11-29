@@ -389,6 +389,22 @@ expect_caught 'interactive-promptsubst-off interactive-prompt-without-command-su
 expect_caught interactive-no-aliases-added 'an alias shadows a command' \
   .config/zsh/.zshrc "PROMPT='%~ %# '" $'PROMPT=\'%~ %# \'\nalias rm="rm -i"'
 
+expect_caught interactive-no-terminal-plain-prompt 'starship draws the prompt with no terminal to see it' \
+  .config/zsh/.zshrc 'if [[ -n $TTY ]] && (( $+commands[starship] )); then' \
+  'if (( $+commands[starship] )); then'
+
+expect_caught 'interactive-prompt-starship interactive-starship-config-xdg' 'starship is never started' \
+  .config/zsh/.zshrc 'if [[ -n $TTY ]] && (( $+commands[starship] )); then' 'if false; then'
+
+expect_caught interactive-prompt-starship "starship's init script is left out" \
+  .config/zsh/.zshrc $'  eval "$(starship init zsh)"\n' ''
+
+expect_caught interactive-starship-config-xdg 'starship reads its config from ~/.config' \
+  .config/zsh/.zshrc $'  export STARSHIP_CONFIG=$XDG_CONFIG_HOME/starship.toml\n' ''
+
+expect_caught interactive-no-right-prompt 'a second starship draws an empty right prompt' \
+  .config/zsh/.zshrc $'  RPROMPT=\n' ''
+
 expect_caught interactive-ctrl-g-dots-widget 'Ctrl+g is left unbound' \
   .config/zsh/.zshrc $'  bindkey \'^g\' dots-ghq-cd\n' ''
 
@@ -406,7 +422,7 @@ expect_caught no-terminal-stderr-empty \
 
 expect_caught no-terminal-stderr-empty \
   "fzf's key bindings wait for the zle option, which reads on while .zshrc runs" \
-  .config/zsh/.zshrc '[[ -n $TTY ]]' '[[ -o zle ]]'
+  .config/zsh/.zshrc '  if [[ -n $TTY ]]; then' '  if [[ -o zle ]]; then'
 
 expect_caught interactive-ctrl-r-atuin-widget "fzf's key bindings load after atuin's and take Ctrl+r" \
   .config/zsh/.zshrc '  eval "$(atuin init zsh --disable-up-arrow)"' \
