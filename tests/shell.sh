@@ -497,8 +497,11 @@ ran_and_quiet interactive-shell "$probe" "$log"
 # An interactive shell reads /etc/zshrc just before .zshrc, and nix-darwin's
 # puts /opt/homebrew/bin first (brew shellenv); .zshrc puts the profiles back.
 # No /etc file here does that, so the probe does it before sourcing .zshrc.
-rc_path=$(run_zsh "$home" -ic 'path=(/opt/homebrew/bin $path); source $ZDOTDIR/.zshrc >/dev/null 2>&1; print -r -- $PATH' 2>/dev/null | tail -n 1) || true
-check_path_before interactive-rc "$rc_path" "$home" "$home/.local/share" /opt/homebrew/bin homebrew
+# A home of its own: this shell writes a completion dump, which the checks on
+# $home below must find only where .zshrc itself put it.
+rc_home=$(new_home rc-order)
+rc_path=$(run_zsh "$rc_home" -ic 'path=(/opt/homebrew/bin $path); source $ZDOTDIR/.zshrc >/dev/null 2>&1; print -r -- $PATH' 2>/dev/null | tail -n 1) || true
+check_path_before interactive-rc "$rc_path" "$rc_home" "$rc_home/.local/share" /opt/homebrew/bin homebrew
 probe_text=$(cat "$probe" 2>/dev/null) || true
 is interactive-savehist-zero 0 "$(field SAVEHIST "$probe_text")"
 is interactive-histfile-unset "" "$(field HISTFILE "$probe_text")"
