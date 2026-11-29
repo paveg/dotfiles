@@ -103,6 +103,10 @@ check_settings() { # <side> <settings-file>
   check "common-deny-$side" "the deny list does not start with the common rules in their order" \
     jq -e --slurpfile c "$common" \
     '($c[0].permissions.deny) as $d | .permissions.deny[0:($d | length)] == $d' "$file"
+  # pstack is adopted on every host (docs/claude-stocktake.md, decision 2).
+  check "pstack-$side" "pstack@cursor-plugins is not enabled from the cursor/plugins marketplace" \
+    jq -e '.enabledPlugins["pstack@cursor-plugins"] == true
+      and .extraKnownMarketplaces["cursor-plugins"].source == {source: "github", repo: "cursor/plugins"}' "$file"
 }
 
 # The harness compares against these files, so they must hold what they claim.
