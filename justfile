@@ -1,3 +1,11 @@
+# The checks that need neither a switch nor a Nix build (design: CI runs the rest).
+# First recipe, because `just` with no recipe runs that one: a bare `just` must
+# not switch this host.
+check:
+    nix flake check
+    tests/gitleaks.sh
+    tests/deny-paths.sh
+
 # Switch this host, with the host scripts/bootstrap.sh recorded (design: Bootstrap).
 switch:
     #!/usr/bin/env bash
@@ -25,9 +33,3 @@ switch:
 # Move every flake input to its newest commit; the next switch builds it.
 update:
     nix flake update
-
-# The checks that need neither a switch nor a Nix build (design: CI runs the rest).
-check:
-    nix flake check
-    tests/gitleaks.sh
-    tests/deny-paths.sh

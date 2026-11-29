@@ -43,7 +43,17 @@ mutate_baseline 'the justfile as committed' "$repo_dir/tests/just.sh"
 clean_mutant 'an unmutated copy passes its tests' run_passing
 
 macs='personal-mac-switches-with-sudo work-mac-switches-with-sudo'
-refusals='a-missing-host-file-is-refused an-empty-host-file-is-refused an-unknown-host-is-refused'
+refusals='a-missing-host-file-is-refused an-empty-host-file-is-refused an-unknown-host-is-refused-laptop'
+
+# The recipe that must stay first, so that `just` with no recipe never switches.
+check_recipe='# The checks that need neither a switch nor a Nix build (design: CI runs the rest).
+# First recipe, because `just` with no recipe runs that one: a bare `just` must
+# not switch this host.
+check:
+    nix flake check
+    tests/gitleaks.sh
+    tests/deny-paths.sh
+'
 
 expect_caught "$macs" 'the Mac switch runs without sudo' \
   'sudo darwin-rebuild switch' 'darwin-rebuild switch'
