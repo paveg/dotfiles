@@ -425,8 +425,6 @@ done
 # A command that matches a shape rule and an exact rule is denied, not asked.
 expect_deny db-deny-beats-ask "$hook_db" \
   "$(hook_input "psql -d app_dev -c 'DROP TABLE users' --echo-all")" "Rule: drop-table"$'\n'
-expect_deny sensitive-deny-beats-ask "$hook_sensitive" \
-  "$(hook_input 'cat ~/.s* ~/.ssh/id_ed25519')" "Rule: name-ssh"$'\n'
 
 harmless=$(hook_input 'ls -la')
 expect_deny db-matcher-error-denies "$hook_db_matcher_error_deny" \

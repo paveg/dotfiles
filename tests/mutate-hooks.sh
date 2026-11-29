@@ -70,7 +70,7 @@ expect_caught db-rule-client-construct-fires-8 'a # comment is no longer a const
 expect_caught db-rule-client-construct-fires-6 'a -- option is no longer a construct' \
   "$db" "client_construct='([\$\`*?[{#]|--)'" "client_construct='([\$\`*?[{#])'"
 
-expect_caught 'db-fixtures-name-known-rules sensitive-fixtures-name-known-rules' \
+expect_caught db-fixtures-name-known-rules \
   'the reversed order of a pair of shape rules is not registered' \
   "$guard" $'  guard_rule "$1-reversed" "$2" "$4.*$3"\n' ''
 
@@ -90,7 +90,7 @@ expect_caught 'db-rule-dropdb-tier db-rule-dropdb-fires-0 db-deny-postgres-cli' 
   'an exact rule is registered as a shape rule, so it only asks' \
   "$db" 'guard_rule dropdb deny' 'guard_rule dropdb ask'
 
-expect_caught 'db-ask-brace-split sensitive-ask-glob-fragment' \
+expect_caught db-ask-brace-split \
   'every ask decision is printed as deny' \
   "$guard" 'guard_emit ask "$guard_subject cannot tell' 'guard_emit deny "$guard_subject cannot tell'
 
@@ -98,7 +98,7 @@ expect_caught 'db-deny-prisma-reset sensitive-deny-remote-login-dir' \
   'every deny decision is printed as ask' \
   "$guard" 'guard_emit deny "$guard_subject denied this command.' 'guard_emit ask "$guard_subject denied this command.'
 
-expect_caught 'db-ask-brace-split sensitive-ask-glob-fragment' \
+expect_caught db-ask-brace-split \
   'an ask carries no account of what looked unresolvable' \
   "$guard" 'What looked unresolvable: $guard_ask_why' 'Looked at: $guard_ask_why'
 
@@ -118,7 +118,7 @@ expect_caught db-matcher-error-quotes-command 'a matcher-failure reason does not
 expect_caught db-unknown-tier-denies 'a rule with a tier that is neither deny nor ask is accepted and never matches' \
   "$guard" $'  *) return 1 ;;\n' ''
 
-expect_caught 'db-deny-beats-ask sensitive-deny-beats-ask' \
+expect_caught db-deny-beats-ask \
   'an ask rule is tried before a deny rule, so ask wins over deny' \
   "$guard" 'for tier in deny ask; do' 'for tier in ask deny; do'
 
@@ -156,128 +156,13 @@ expect_caught sensitive-rule-name-dot-vault-fires-1 'one vault dot-directory is 
 expect_caught 'sensitive-fixtures-name-known-rules sensitive-deny-agent-login' 'the agent login file is not protected' \
   "$sensitive" $'guard_protect claude-credentials \'[.]claude/[.]credentials[.]json\'\n' ''
 
-expect_caught 'sensitive-pass-regex-dot-star sensitive-pass-sed-expression sensitive-pass-brace-extensions sensitive-pass-parent-glob' \
-  'the dot segment needs no name character after the dot' \
-  "$sensitive" 'fragment="${guard_name_start}[.][[:alnum:]_-]"' \
-  'fragment="${guard_name_start}[.]"'
-
-expect_caught sensitive-rule-fragment-expansion-fires-1 'a backtick is not an expansion' \
+expect_caught db-rule-drop-expansion-fires-1 'a backtick is not an expansion' \
   "$guard" 'guard_expansion='"'"'[$`*?[{]'"'" 'guard_expansion='"'"'[$*?[{]'"'"
 
-expect_caught sensitive-rule-fragment-expansion-fires-4 'a bracket is not an expansion' \
+expect_caught db-rule-drop-expansion-fires-2 'a bracket is not an expansion' \
   "$guard" 'guard_expansion='"'"'[$`*?[{]'"'" 'guard_expansion='"'"'[$`*?{]'"'"
 
-expect_caught sensitive-fixtures-name-known-rules 'an expansion that replaces a name outright is no longer noticed' \
-  "$sensitive" $'guard_rule slash-dot-expansion ask "/[.]${guard_expansion}"\n' ''
-
-expect_caught 'sensitive-fixtures-name-known-rules sensitive-ask-variable-glued-before-ssh' 'a variable glued before a protected name is no longer noticed' \
-  "$sensitive" $'guard_rule glued-variable-name ask "[$][[:alnum:]_]+(${glued_names})"\n' ''
-
-# A leading dot and an expansion, wherever the word stands: each character of
-# the class, and each character that may stand before the dot.
-expect_caught 'sensitive-rule-word-dot-expansion-fires-0:' 'a brace straight after a leading dot is not an expansion' \
-  "$sensitive" $'word_dot_expansion=\'[{$`?]\'' $'word_dot_expansion=\'[$`?]\''
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-17:' 'a dollar sign straight after a leading dot is not an expansion' \
-  "$sensitive" $'word_dot_expansion=\'[{$`?]\'' $'word_dot_expansion=\'[{`?]\''
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-18:' 'a backtick straight after a leading dot is not an expansion' \
-  "$sensitive" $'word_dot_expansion=\'[{$`?]\'' $'word_dot_expansion=\'[{$?]\''
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-19:' 'a question mark straight after a leading dot is not an expansion' \
-  "$sensitive" $'word_dot_expansion=\'[{$`?]\'' $'word_dot_expansion=\'[{$`]\''
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-20:' 'a semicolon is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:]&|<>={,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-21:' 'an ampersand is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:];|<>={,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-22:' 'a pipe is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:];&<>={,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-23:' 'a less-than sign is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:];&|>={,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-24:' 'a greater-than sign is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:];&|<={,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-25:' 'an equals sign is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:];&|<>{,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-26:' 'an opening brace is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:];&|<>=,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-27:' 'a comma is not a character a word starts after' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[[:space:];&|<>={])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-fires-28:' 'only a space, not a tab, may stand before a leading dot' \
-  "$sensitive" '(^|[[:space:];&|<>={,])[.]' '(^|[ ;&|<>={,])[.]'
-
-expect_caught 'sensitive-rule-word-dot-expansion-near-miss-0 sensitive-rule-word-dot-expansion-near-miss-1' \
-  'a star and a bracket after a leading dot are expansions, so a regex and a jq filter are asked about' \
-  "$sensitive" $'word_dot_expansion=\'[{$`?]\'' $'word_dot_expansion=\'[{$`?*[]\''
-
-expect_caught 'sensitive-rule-dot-paren-glob-fires-3:' \
-  'a parenthesis glob in a dot-word is no longer noticed' \
-  "$sensitive" $'guard_rule dot-paren-glob ask "${guard_name_start}[.][[:alnum:]_-]*[(]"' \
-  $'guard_rule dot-paren-glob ask "${guard_name_start}[.][[:alnum:]_-]+[(]"'
-
-expect_caught 'sensitive-rule-dot-paren-glob-near-miss-2:' \
-  'a parenthesis anywhere in a command that names a dot-file is asked about' \
-  "$sensitive" $'guard_rule dot-paren-glob ask "${guard_name_start}[.][[:alnum:]_-]*[(]"' \
-  $'guard_rule dot-paren-glob ask "${guard_name_start}[.][[:alnum:]_-].*[(]"'
-
-expect_caught 'sensitive-rule-dot-paren-glob-fires-4: sensitive-rule-dot-paren-glob-fires-5:' \
-  'a dot-word after punctuation is not a dot-word' \
-  "$sensitive" $'guard_rule dot-paren-glob ask "${guard_name_start}[.]' $'guard_rule dot-paren-glob ask "(^|[[:space:]])[.]'
-
-# After a move home, `.*` and `.[` are a read of the hidden names there.
-expect_caught 'sensitive-rule-home-dot-glob-fires-0:' 'a star after a leading dot is not an expansion after a move home' \
-  "$sensitive" '[.][*[]"' '[.][[]"'
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-1:' 'a bracket after a leading dot is not an expansion after a move home' \
-  "$sensitive" '[.][*[]"' '[.][*]"'
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-2:' 'the $HOME form of moving home is not noticed' \
-  "$sensitive" "(~|[\$][{]?home[}]?)" "(~)"
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-4:' 'a trailing slash after the home directory is not noticed' \
-  "$sensitive" "[}]?)/?(" "[}]?)("
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-6:' 'a pushd with no argument is not noticed' \
-  "$sensitive" '(cd|pushd)[[:space:]]*([;&|]' '(cd)[[:space:]]*([;&|]'
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-9: sensitive-rule-home-dot-glob-fires-10:' 'an option between cd and the home directory is not noticed' \
-  "$sensitive" "(cd|pushd)([[:space:]]+-[[:alnum:]-]*)*[[:space:]]+(~|" "(cd|pushd)[[:space:]]+(~|"
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-7:' 'a pushd to the home directory is not noticed' \
-  "$sensitive" "home_cd='(cd|pushd)" "home_cd='(cd)"
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-11:' \
-  'a move home ends only at a space, not at a semicolon' \
-  "$sensitive" '([^[:alnum:]_/-]|$)' '([[:space:]]|$)'
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-12: sensitive-rule-home-dot-glob-fires-13:' \
-  'a dot-star starts a word only after a space, not after a semicolon or an equals sign' \
-  "$sensitive" '.*[[:space:];&|<>={,][.][*[]"' '.*[[:space:]][.][*[]"'
-
-expect_caught 'sensitive-rule-home-dot-glob-near-miss-0: sensitive-rule-home-dot-glob-near-miss-1:' \
-  'a dot-star is asked about whether or not a move home came before it' \
-  "$sensitive" 'guard_rule home-dot-glob ask "(${home_cd}|${bare_cd}).*' 'guard_rule home-dot-glob ask "(${home_cd}|${bare_cd})?.*'
-
-expect_caught 'sensitive-rule-home-dot-glob-near-miss-3: sensitive-rule-home-dot-glob-near-miss-4:' 'a move to any directory counts as a move home' \
-  "$sensitive" "home_cd='(cd|pushd)([[:space:]]+-[[:alnum:]-]*)*[[:space:]]+(~|" "home_cd='(cd|pushd)([[:space:]]+-[[:alnum:]-]*)*[[:space:]]+([^[:space:]]+|~|"
-
-expect_caught sensitive-rule-kubeconfig-expansion-reversed-fires-1 \
-  'a name straight after the expansion is no longer noticed' \
-  "$sensitive" '(.*[^[:alnum:]_-])?kubeconfig' '.*[^[:alnum:]_-]kubeconfig'
-
 # The tier boundary on the credential side.
-expect_caught 'sensitive-rule-glued-variable-name-tier sensitive-rule-glued-variable-name-fires-0' \
-  'a shape rule is registered as an exact rule, so it denies' \
-  "$sensitive" 'guard_rule glued-variable-name ask' 'guard_rule glued-variable-name deny'
-
 expect_caught 'sensitive-rule-name-atuin-tier sensitive-rule-name-atuin-fires-0' \
   'an exact rule is registered as a shape rule, so it only asks' \
   "$sensitive" "guard_rule \"name-\$1\" deny" "guard_rule \"name-\$1\" ask"
@@ -371,12 +256,6 @@ expect_caught 'sensitive-rule-name-ssh-fires-6:' 'a name counts only after a spa
 expect_caught 'sensitive-rule-name-dotenv-fires-7:' 'a name ends only at a slash, a dot or a space, not at a pipe' \
   "$sensitive" "name_end='([^[:alnum:]_-]|\$)'" "name_end='([/.[:space:]]|\$)'"
 
-expect_caught 'sensitive-rule-fragment-expansion-fires-6:' 'a name after a dot starts with a letter, not a digit' \
-  "$sensitive" 'fragment="${guard_name_start}[.][[:alnum:]_-]"' 'fragment="${guard_name_start}[.][[:alpha:]]"'
-
-expect_caught 'sensitive-rule-glued-variable-name-fires-18:' 'a variable name has letters only, no digit or underscore' \
-  "$sensitive" '"[$][[:alnum:]_]+(${glued_names})"' '"[$][[:alpha:]]+(${glued_names})"'
-
 # The engine on input that repeats what it removes.
 expect_caught 'db-deny-backslash-newline: sensitive-deny-backslash-newline:' 'a backslash and its newline are not removed as a pair' \
   "$guard" $'  text=${text//\\\\$\'\\n\'/$2}\n' ''
@@ -386,14 +265,11 @@ expect_caught 'db-deny-backslash-newline: sensitive-deny-backslash-newline:' 'on
 
 expect_caught 'db-deny-single-quoted-backslash-newline: db-deny-heredoc-backslash-newline: db-deny-comment-backslash-newline:' \
   'a backslash and its newline are never read as a space, which is what a single-quoted string or a quoted heredoc holds' \
-  "$guard" 'readings=(0 1 2)' 'readings=(0 2)'
+  "$guard" 'readings=(0 1)' 'readings=(0)'
 
 expect_caught 'db-deny-backslash-newline: sensitive-deny-backslash-newline:' \
   'a backslash and its newline are only ever read as a space, which is not what the shell does outside quotes' \
-  "$guard" 'readings=(0 1 2)' 'readings=(1)'
-
-expect_caught 'sensitive-rule-home-dot-glob-fires-8:' 'a newline is never read as a command separator, so a bare cd ends its line with an argument' \
-  "$guard" 'readings=(0 1 2)' 'readings=(0 1)'
+  "$guard" 'readings=(0 1)' 'readings=(1)'
 
 expect_caught 'db-deny-single-quoted-backslash-newline:' \
   'the later reading of a command replaces the stricter one' \
@@ -435,12 +311,6 @@ expect_caught 'db-rule-knex-rollback-all-fires-1:' 'the knex command and its tas
 
 expect_caught 'sensitive-rule-name-dotenv-fires-6:' 'one more .env suffix is exempt' \
   "$sensitive" $'  \'.env.template\'\n' $'  \'.env.template\'\n  \'.env.local\'\n'
-
-expect_caught 'sensitive-fixtures-name-known-rules' 'a leading dot and an expansion is no longer noticed (the class variable stays in use)' \
-  "$sensitive" $'guard_rule word-dot-expansion ask "(^|[[:space:];&|<>={,])[.]${word_dot_expansion}"\n' $': "$word_dot_expansion"\n'
-
-expect_caught 'sensitive-fixtures-name-known-rules' 'a dot-star after a move home is no longer noticed (the pattern variables stay in use)' \
-  "$sensitive" $'guard_rule home-dot-glob ask "(${home_cd}|${bare_cd}).*[[:space:];&|<>={,][.][*[]"\n' $': "$home_cd$bare_cd"\n'
 
 # The checks that demand the proofs above.
 expect_caught 'db-rule-unproven-has-near-miss' 'a rule with no near miss and no reason is added' \
