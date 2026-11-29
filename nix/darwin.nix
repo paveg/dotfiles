@@ -81,10 +81,11 @@ in
   };
 
   # The per-user profile links only environment.pathsToLink, and .zshrc sources
-  # the plugins from these two directories in it.
+  # the plugins and the prompt theme from these directories in it.
   environment.pathsToLink = [
     "/share/zsh-autosuggestions"
     "/share/zsh-syntax-highlighting"
+    "/share/zsh-powerlevel10k"
   ];
 
   home-manager = {
