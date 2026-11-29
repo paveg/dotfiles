@@ -124,7 +124,16 @@ STUB
   echo "PROMPT='p10k-stub '" >"$1/.nix-profile/share/zsh-powerlevel10k/powerlevel10k.zsh-theme"
   echo 'dots_instant_prompt_early=$(( ! $+functions[dots-abbreviation-expand] ))' \
     >"$1/.cache/p10k-instant-prompt-$real_user.zsh"
-  chmod +x "$bin/ghq" "$bin/fzf" "$bin/atuin"
+  # The commands dots-switch runs print what they were given.
+  printf '#!/bin/sh\necho "sudo $*"\n' >"$bin/sudo"
+  cat >"$bin/nix" <<'STUB'
+#!/bin/sh
+case "$*" in
+"eval --raw --file "*"/hosts/wsl.nix user") printf probe-user ;;
+*) echo "nix $*" ;;
+esac
+STUB
+  chmod +x "$bin/ghq" "$bin/fzf" "$bin/atuin" "$bin/sudo" "$bin/nix"
 }
 
 # `zsh -c printenv` on a libc that cannot load en_US.UTF-8 but can load
@@ -152,6 +161,11 @@ add_fixtures() { # <home>
   mkdir -p "$1/.config/dots-work/env"
   echo 'export DOTS_STATIC_ENV=static-env' >"$1/.config/dots-work/env/static.env"
   echo 'DOTS_LOCAL_RC=zdotdir' >"$1/.config/zsh/.zshrc.local"
+  # The host scripts/bootstrap.sh records, and a second config directory that
+  # records wsl.
+  mkdir -p "$1/.config/dotfiles" "$1/.config/dots-probe-wsl/dotfiles"
+  echo personal-mac >"$1/.config/dotfiles/host"
+  echo wsl >"$1/.config/dots-probe-wsl/dotfiles/host"
   echo 'DOTS_LOCAL_RC=home-decoy' >"$1/.zshrc.local"
 }
 
@@ -198,7 +212,7 @@ write_probe() { # <script> <out-file>
     print -r -- "\$LBUFFER"
   }
   print -r -- "ABBREVIATION_GST=\$(expanded start '' gst '')"
-  for name in ll la lt b; do
+  for name in ll la lt b dsw; do
     print -r -- "ABBREVIATION_\$name=\$(expanded start '' \$name '')"
   done
   print -r -- "ABBREVIATION_TEXT_RIGHT=\$(expanded start '' g 'it status')"
@@ -216,6 +230,10 @@ write_probe() { # <script> <out-file>
     fi
   done
   print -r -- "LOCAL_RC=\${DOTS_LOCAL_RC-}"
+  switch_out=\$(dots-switch --show-trace 2>&1)
+  print -r -- "SWITCH=\$switch_out rc=\$?"
+  switch_out=\$(XDG_CONFIG_HOME=\$HOME/.config/dots-probe-wsl dots-switch 2>&1)
+  print -r -- "SWITCH_WSL=\$switch_out rc=\$?"
   alias | sed 's/^/ALIAS /'
   () {
     local curcontext=:complete:dots-probe: dots_probe_cache=1
@@ -516,6 +534,11 @@ is interactive-abbreviation-ll 'eza -l --git' "$(field ABBREVIATION_ll "$probe_t
 is interactive-abbreviation-la 'eza -la --git' "$(field ABBREVIATION_la "$probe_text")"
 is interactive-abbreviation-lt 'eza --tree --level=2' "$(field ABBREVIATION_lt "$probe_text")"
 is interactive-abbreviation-b bat "$(field ABBREVIATION_b "$probe_text")"
+is interactive-abbreviation-dsw dots-switch "$(field ABBREVIATION_dsw "$probe_text")"
+# With no host recorded, dots-switch says so and runs nothing.
+is interactive-dots-switch-no-host \
+  "dots-switch: $home/.config/dotfiles/host names no host (empty), which the bootstrap records rc=2" \
+  "$(field SWITCH "$probe_text")"
 # Only a whole command line expands: not a word with text to its right (Ctrl+a
 # to fix a typo), not a line inside an open quote or a heredoc, not vared. The
 # probe sets the zle parameters as a widget sees them (measured under a pty):
@@ -621,6 +644,16 @@ is interactive-ctrl-g-dots-widget "user:$(field CTRL_G "$fix_text")" \
 # or a reserved word.
 is interactive-abbreviations-shadow-nothing "" \
   "$(grep '^SHADOWED ' "$fix_probe" 2>/dev/null | tr '\n' ' ' || true)"
+# dots-switch runs the switch for the recorded host on the checkout, from any
+# directory, and passes its own arguments on.
+checkout=$fix_home/repos/github.com/paveg/dotfiles
+is interactive-dots-switch-darwin \
+  "sudo darwin-rebuild switch --flake $checkout#personal-mac --show-trace rc=0" \
+  "$(field SWITCH "$fix_text")"
+is interactive-dots-switch-wsl \
+  "nix run home-manager -- switch --flake $checkout#probe-user@wsl rc=0" \
+  "$(field SWITCH_WSL "$fix_text")"
+
 # With powerlevel10k installed but no terminal, the prompt stays the plain one
 # and no instant prompt is read, so a shell an agent drives starts no gitstatusd.
 is interactive-no-terminal-plain-prompt '%~ %# ' "$(field PROMPT "$fix_text")"
