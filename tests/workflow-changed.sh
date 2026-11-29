@@ -19,7 +19,8 @@ hooks)
     tests/fixtures/hooks tests/reply-language.sh tests/fixtures/reply-language
   ;;
 agents) mutate_inputs home hosts nix profiles tests/agents.sh tests/mutate-agents.sh tests/auto-mode.expected.json ;;
-nix) mutate_inputs docs/design.md home hosts nix tests scripts/op-documents-store.sh ;;
+# .gitignore is here because tests/packages.sh asks git what it ignores.
+nix) mutate_inputs .gitignore docs/design.md home hosts nix tests scripts/op-documents-store.sh ;;
 spec) mutate_inputs spec ;;
 bootstrap)
   mutate_inputs scripts/bootstrap.sh spec/bootstrap.tla hosts/wsl.nix profiles/work.example tests/bootstrap.sh \

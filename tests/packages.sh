@@ -14,10 +14,19 @@
 # ghtkn agent runs the profile's ghtkn from launchd on macOS and systemd on
 # wsl and is restarted only after a failure, the ssh config is a store copy on
 # macOS
-# alone, the global mise config refuses the asdf backend, the built atuin
+# alone, ~/.config/karabiner is one directory link into the checkout on the Macs
+# and absent on wsl, the karabiner.json it links parses and holds the Caps Lock
+# and lone-Command remaps, the committed .gitignore keeps the automatic_backups/
+# Karabiner writes there out of the checkout's status, the global mise config
+# refuses the asdf backend, the built
+# atuin
 # accepts the atuin config, and on macOS the switch sets the launchd variables
-# for GUI apps and the generated /etc/zshrc leaves completion and the prompt to
-# $ZDOTDIR/.zshrc.
+# for GUI apps, hands home-manager the extension it renames a target an app
+# already owns to, and the generated /etc/zshrc leaves completion and the prompt to
+# $ZDOTDIR/.zshrc and the Brewfile it hands `brew bundle` holds the macOS GUI
+# apps and the trusted tap one of them comes from, installed without an upgrade
+# and without a cleanup, by a Homebrew that nix-homebrew sets up for the primary
+# user before that `brew bundle` runs and leaves able to tap.
 # Usage: tests/packages.sh [repo-dir]
 # Env: DOTFILES_HOST selects the host (default: personal-mac on macOS, wsl
 #      elsewhere). ZSH_BIN overrides the zsh to test.
@@ -45,7 +54,7 @@ commands=(
 # it, and gh-is-wrapper tells the two apart.
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
-  zsh-syntax-highlighting jq neovim just lazygit lefthook gitleaks
+  zsh-syntax-highlighting powerlevel10k jq neovim just lazygit lefthook gitleaks
   kubectl kubernetes-helm k9s stern ghtkn mise uv rustup elan atuin
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
@@ -71,7 +80,7 @@ unfree_refused=(claude claude-code-x cursor raycast unrar vscode)
 # One link per file, so these directories stay real directories.
 linked_files=(
   .zshenv
-  .config/zsh/.zshenv .config/zsh/.zprofile .config/zsh/.zshrc
+  .config/zsh/.zshenv .config/zsh/.zprofile .config/zsh/.zshrc .config/zsh/.p10k.zsh
   .config/mise/config.toml .config/atuin/config.toml
   .config/git/config .config/git/ignore .config/git/personal.gitconfig
 )
@@ -89,10 +98,49 @@ else
 fi
 # launchd.user.envVariables on macOS, as <name>=<value>.
 launchd_vars=(ORCA_TELEMETRY_DISABLED=1 HOMEBREW_NO_ANALYTICS=1)
+# What `brew bundle` installs on macOS, as the Brewfile the built switch hands
+# it spells them: the macOS GUI apps of docs/design.md "Packages" and the tap
+# Orca comes from, which Homebrew 6.0.0 and later refuse untrusted. nix-darwin
+# marks a cask trusted by default, and that takes effect on a fully-qualified
+# name alone, so the four plain casks carry the option without needing it.
+brewfile_lines=(
+  'cask "1password", trusted: true'
+  'cask "ghostty", trusted: true'
+  'cask "karabiner-elements", trusted: true'
+  'cask "raycast", trusted: true'
+  'cask "stablyai/orca/orca", trusted: true'
+  'tap "stablyai/orca", trusted: true'
+)
+# The flags that follow the Brewfile on every `brew bundle` the switch runs:
+# --no-upgrade from homebrew.onActivation.upgrade staying false, and nothing
+# from cleanup staying "none", which would add --force-cleanup ("uninstall"),
+# --zap --force-cleanup ("zap"), or a second, checking invocation ("check").
+brewfile_flags='--no-upgrade'
 # <link>:<file under home/>, where the file that is linked depends on the OS.
 platform=darwin
 [[ $host == wsl ]] && platform=wsl
 linked_files+=(".config/git/platform.gitconfig:.config/git/$platform.gitconfig")
+# Karabiner-Elements is a macOS app that stops detecting changes when
+# karabiner.json itself is a symlink, so the Macs link the whole directory and
+# wsl gets no entry at all.
+karabiner_want=none
+if [[ $host != wsl ]]; then
+  karabiner_want=".config/karabiner:recursive=false"
+  linked_files+=(.config/karabiner .config/ghostty/config)
+fi
+# home-manager.backupFileExtension in nix/darwin.nix: the suffix the switch
+# renames a target to when an app or an earlier setup owns it already.
+backup_ext=before-dotfiles
+# The remaps the owner relies on, as the keys Karabiner sends: read as values
+# out of the profile Karabiner loads, so reformatting karabiner.json or
+# rewording a rule's description changes nothing here.
+karabiner_json=$repo_dir/home/.config/karabiner/karabiner.json
+karabiner_caps_lock=left_control
+karabiner_left_command=japanese_eisuu
+karabiner_right_command=japanese_kana
+# What Karabiner writes into the directory it reads, which on the Macs is the
+# checkout, under a name of the form it uses.
+karabiner_backup=home/.config/karabiner/automatic_backups/karabiner_20260101.json
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
@@ -167,10 +215,21 @@ let
   # place of the package: allowUnfree lets every one of them through.
   admits = name: cfg.allowUnfree || (cfg.allowUnfreePredicate or (_: false)) { pname = name; version = "0"; };
   words = xs: lib.concatStringsSep " " (lib.sort (a: b: a < b) xs);
+  # Every entry the configuration puts at or under ~/.config/karabiner, with
+  # whether home-manager descends into the directory and links each file.
+  karabinerEntries = builtins.filter
+    (f: f.target == ".config/karabiner" || lib.hasPrefix ".config/karabiner/" f.target)
+    (lib.attrValues $hm_expr.home.file);
+  karabiner =
+    if karabinerEntries == [ ] then
+      "none"
+    else
+      words (map (f: f.target + ":recursive=" + lib.boolToString f.recursive) karabinerEntries);
 in
 lib.concatStrings [
   "allow-unfree " (lib.boolToString cfg.allowUnfree) "\n"
   "unfree-admitted " (words (builtins.filter admits [ $(printf '"%s" ' "${unfree_admitted[@]}" "${unfree_refused[@]}") ])) "\n"
+  "karabiner " karabiner "\n"
   "packages " (words (map (p: lib.getName p) $hm_expr.home.packages))
 ]
 NIX
@@ -189,6 +248,7 @@ else
   is unfree-allow-unfree false "$(fact allow-unfree)"
   is unfree-admitted "$(sorted "${unfree_admitted[@]}")" "$(fact unfree-admitted)"
   is package-names "$(sorted "${packages[@]}" "${hm_packages[@]}")" "$(fact packages)"
+  is karabiner-whole-directory "$karabiner_want" "$(fact karabiner)"
 fi
 
 # path: rather than the directory on its own, so a copied or uncommitted tree
@@ -285,6 +345,16 @@ else
     else
       fail activate-installs-op "$system/activate installs '$install_op' on line ${install_op_line:-none}, home-manager activates on line ${home_manager_line:-none}"
     fi
+    # The suffix a target that an app or an earlier setup owns is renamed to.
+    # nix-darwin's home-manager module passes it in the environment of the
+    # script it calls, not in `activate` itself, so read it from that script.
+    hm_script=$(grep -ohE "/nix/store/[a-z0-9]+-activation-$user\$" "$system/activate" | head -1)
+    if [[ -r $hm_script ]]; then
+      is home-manager-backup-ext "$backup_ext" \
+        "$(sed -nE "s/^export HOME_MANAGER_BACKUP_EXT='?([^']*)'?\$/\1/p" "$hm_script")"
+    else
+      fail home-manager-backup-ext "$system/activate calls no home-manager activation script for $user: '$hm_script'"
+    fi
     path_profile=$system/etc/profiles/per-user/$user
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
     # generated /etc/zshrc, read before it, does neither. The header proves the
@@ -296,6 +366,51 @@ else
       is etc-zshrc-no-promptinit "" "$(grep promptinit "$etc_zshrc" | tr '\n' ' ')"
     else
       fail etc-zshrc-generated "$etc_zshrc is missing or not nix-darwin's"
+    fi
+    # The apps, from the Brewfile the built activation hands `brew bundle`
+    # rather than from the option, so a Brewfile the switch never names, or one
+    # whose lines homebrew.extraConfig adds, is read here too.
+    brewfile=$(grep -ohE "/nix/store/[a-z0-9]+-Brewfile" "$system/activate" | sort -u | head -1)
+    is homebrew-brewfile \
+      "$(printf '%s\n' "${brewfile_lines[@]}" | LC_ALL=C sort | tr '\n' ' ')" \
+      "$(grep -hE '^(tap|brew|cask|mas) ' "$brewfile" 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')"
+    # Every brew bundle the switch runs, by the flags that follow the Brewfile,
+    # so a cleanup that would remove an app installed by hand shows up here.
+    is homebrew-bundle-flags "$brewfile_flags" \
+      "$(sed -nE "s#^.*brew bundle --file='[^']+' *##p" "$system/activate" | tr '\n' ' ' | sed 's/ $//')"
+    # The Brewfile reaches `brew bundle` only because nix-homebrew installs the
+    # Homebrew nix-darwin's module does not: its check aborts the switch where
+    # /opt/homebrew/bin/brew is missing and INSTALLING_HOMEBREW is unset, which
+    # is every switch on an erased Mac. Both of nix-homebrew's lines are
+    # ordered against the line they answer for, not merely present.
+    activate_line() { # <pattern>: the first matching line of the activation, or 0
+      local line
+      line=$(grep -n -m1 -E -e "$1" "$system/activate" | cut -d: -f1)
+      printf '%s' "${line:-0}"
+    }
+    installing_line=$(activate_line '^INSTALLING_HOMEBREW=1$')
+    abort_line=$(activate_line '-z "\$\{INSTALLING_HOMEBREW:-\}"')
+    setup_line=$(activate_line '^/nix/store/[a-z0-9]+-setup-homebrew$')
+    bundle_line=$(activate_line 'brew bundle --file=')
+    if ((installing_line > 0 && abort_line > installing_line && setup_line > 0 && bundle_line > setup_line)); then
+      ok homebrew-setup-before-bundle
+    else
+      fail homebrew-setup-before-bundle "$system/activate sets INSTALLING_HOMEBREW on line $installing_line and checks it on $abort_line, sets Homebrew up on $setup_line and runs brew bundle on $bundle_line"
+    fi
+    # What that setup does, read from the script the line above calls.
+    setup_script=$(grep -ohE '^/nix/store/[a-z0-9]+-setup-homebrew$' "$system/activate" | head -1)
+    if [[ -r $setup_script ]]; then
+      # The setup chowns the prefix to this name, and the brew bundle line
+      # above runs as the primary user, so the two have to agree.
+      is homebrew-setup-user "$user" \
+        "$(sed -nE 's/^NIX_HOMEBREW_UID=\$\(id -u "([^"]+)".*/\1/p' "$setup_script")"
+      # `brew bundle` taps stablyai/orca itself, which it cannot do once
+      # nix-homebrew has linked the Taps directory to a read-only store path.
+      is homebrew-mutable-taps "" \
+        "$(grep -oE '/bin/ln -shf "/nix/store/[^"]+" "\$HOMEBREW_LIBRARY/Taps"' "$setup_script" | tr '\n' ' ')"
+    else
+      fail homebrew-setup-user "$system/activate calls no setup-homebrew script"
+      fail homebrew-mutable-taps "$system/activate calls no setup-homebrew script"
     fi
   fi
 fi
@@ -310,6 +425,72 @@ if [[ -n ${path_profile-} ]]; then
       fail "plugin-$plugin" "$path_profile/share/$plugin/$plugin.zsh is not readable"
     fi
   done
+  if [[ -r $path_profile/share/zsh-powerlevel10k/powerlevel10k.zsh-theme ]]; then
+    ok theme-powerlevel10k
+  else
+    fail theme-powerlevel10k "$path_profile/share/zsh-powerlevel10k/powerlevel10k.zsh-theme is not readable"
+  fi
+  # The prompt as a terminal shows it: an interactive zsh on a zsh/zpty
+  # terminal, with this repository's home files and this profile as
+  # ~/.nix-profile, cds into a repository with one staged and one untracked
+  # file, under a kubeconfig context and an AWS profile. The right prompt is
+  # read after gitstatusd has answered.
+  p10k_home=$work_dir/p10k-home
+  p10k_repo=$p10k_home/work/dots-probe-repo
+  mkdir -p "$p10k_home/.kube" "$p10k_repo/a/b"
+  cp -R "$repo_dir/home/." "$p10k_home/"
+  ln -s "$path_profile" "$p10k_home/.nix-profile"
+  cat >"$p10k_home/.kube/config" <<'KUBE'
+apiVersion: v1
+kind: Config
+clusters: [{name: probe-cluster, cluster: {server: "https://127.0.0.1:1"}}]
+users: [{name: probe-user, user: {}}]
+contexts: [{name: probe-ctx, context: {cluster: probe-cluster, user: probe-user, namespace: probe-ns}}]
+current-context: probe-ctx
+KUBE
+  env -i HOME="$p10k_home" PATH=/usr/bin:/bin "$profile/bin/git" init -q -b dots-probe-branch "$p10k_repo" \
+    2>>"$work_dir/p10k.err"
+  touch "$p10k_repo/staged" "$p10k_repo/untracked"
+  env -i HOME="$p10k_home" PATH=/usr/bin:/bin "$profile/bin/git" -C "$p10k_repo" add staged \
+    2>>"$work_dir/p10k.err"
+  p10k_screen=$(cd "$work_dir" && "$zsh_bin" -fc '
+    zmodload zsh/zpty zsh/zselect zsh/datetime || exit 1
+    zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-aws \
+      COLUMNS=120 LINES=40 "$2" -i || exit 1
+    out=
+    drain() { # <seconds>
+      local end=$((EPOCHREALTIME + $1)) line
+      while ((EPOCHREALTIME < end)); do
+        if zpty -r -t probe line; then out+=$line; else zselect -t 5; fi
+      done
+    }
+    drain 5
+    zpty -w probe "cd ${(q)3}/a/b"
+    drain 8
+    zpty -w probe exit
+    drain 1
+    zpty -d probe
+    print -r -- "$out"' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" 2>>"$work_dir/p10k.err" |
+    sed $'s/\e\\[[0-9;?]*[a-zA-Z]//g; s/\e[()][0-9A-B]//g; s/\e[=>78]//g' | tr -d '\r')
+  p10k_line=$(grep -m1 '^dots-probe-repo/' <<<"$p10k_screen" || true)
+  p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err")"
+  # The path starts at the repository root, and the branch carries its counts.
+  case $p10k_line in
+  'dots-probe-repo/a/b '*) ok p10k-dir-from-repo-root ;;
+  *) fail p10k-dir-from-repo-root "$p10k_detail" ;;
+  esac
+  case $p10k_line in
+  *' dots-probe-branch *1 ?1 '*) ok p10k-git-status ;;
+  *) fail p10k-git-status "$p10k_detail" ;;
+  esac
+  case $p10k_line in
+  *' k8s:probe-ctx/probe-ns'*) ok p10k-kubecontext ;;
+  *) fail p10k-kubecontext "$p10k_detail" ;;
+  esac
+  case $p10k_line in
+  *' aws:probe-aws') ok p10k-aws ;;
+  *) fail p10k-aws "$p10k_detail" ;;
+  esac
   # The one compinit in .zshrc reads each profile's site-functions, so the
   # wrapper has to bring gh's completion there.
   got=$(env -i HOME="$zsh_home" TERM=dumb PATH=/usr/bin:/bin "$zsh_bin" -fc \
@@ -472,6 +653,49 @@ if grep -qF "client config: \"$atuin_dir/config/config.toml\"" <<<"$atuin_out"; 
   ok atuin-reads-config
 else
   fail atuin-reads-config "$(tr '\n' ' ' <<<"$atuin_out" | cut -c1-300)"
+fi
+
+# The Karabiner configuration the Macs link, as Karabiner reads it: valid JSON,
+# and the remaps in the one profile it loads. Checked on every host, because the
+# file is tracked on every host and only the link is macOS-only.
+karabiner_keys() { # <jq filter over the selected profile>
+  "$profile/bin/jq" -r "[.profiles[] | select(.selected == true) | $1] | join(\" \")" \
+    "$karabiner_json" 2>>"$work_dir/karabiner.err"
+}
+if "$profile/bin/jq" -e . "$karabiner_json" >/dev/null 2>>"$work_dir/karabiner.err"; then
+  ok karabiner-json-parses
+  is karabiner-caps-lock "$karabiner_caps_lock" \
+    "$(karabiner_keys '.simple_modifications[] | select(.from.key_code == "caps_lock") | .to[].key_code')"
+  for entry in "left:$karabiner_left_command" "right:$karabiner_right_command"; do
+    side=${entry%%:*} want=${entry#*:}
+    is "karabiner-$side-command-alone" "$want" \
+      "$(karabiner_keys ".complex_modifications.rules[].manipulators[] | select(.from.key_code == \"${side}_command\") | .to_if_alone[].key_code")"
+  done
+else
+  fail karabiner-json-parses "$karabiner_json: $(brief "$work_dir/karabiner.err")"
+  fail karabiner-caps-lock "$karabiner_json does not parse"
+  fail karabiner-left-command-alone "$karabiner_json does not parse"
+  fail karabiner-right-command-alone "$karabiner_json does not parse"
+fi
+
+# Karabiner writes automatic_backups/ into that same directory, so the
+# committed .gitignore has to keep those files out of `git status`. A scratch
+# repository with an empty HOME and no system configuration, so the answer
+# comes from that file alone and not from a global excludes file or from this
+# checkout's own index.
+ignore_repo=$work_dir/ignore-repo
+mkdir -p "$ignore_repo/$(dirname "$karabiner_backup")"
+: >"$ignore_repo/$karabiner_backup"
+scratch_git() { # <git-arg>...
+  (cd "$ignore_repo" && env -i HOME="$zsh_home" PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 \
+    "$profile/bin/git" "$@" 2>&1)
+}
+if cp "$repo_dir/.gitignore" "$ignore_repo/.gitignore" 2>"$work_dir/ignore.err" &&
+  scratch_git init -q >/dev/null && scratch_git check-ignore -q "$karabiner_backup"; then
+  ok karabiner-ignores-backups
+else
+  fail karabiner-ignores-backups \
+    "$repo_dir/.gitignore does not ignore $karabiner_backup: $(brief "$work_dir/ignore.err")"
 fi
 
 summary

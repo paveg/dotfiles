@@ -287,7 +287,11 @@ fi
 if [[ $host != wsl ]]; then
   expect_caught "no-entry-$h-karabiner-elements" \
     'a Homebrew cask has no entry in nix/licenses.nix' \
-    nix/darwin.nix $'  nix.enable = false;\n' $'  nix.enable = false;\n  homebrew.casks = [ "karabiner-elements" ];\n'
+    nix/licenses.nix $'    karabiner-elements = unlicense;\n' ''
+
+  expect_caught "no-licence-$h-brew" \
+    "nix-homebrew's brew launcher loses its recorded licence" \
+    nix/licenses.nix $'    brew = mit;\n' ''
 
   expect_caught "no-entry-$h-jq" \
     'a Homebrew formula has no entry in nix/licenses.nix' \
@@ -317,7 +321,7 @@ if [[ $host != wsl ]]; then
 
   expect_caught "unfree-$h-corefonts" \
     'an unfree font that is not allowed by name' \
-    nix/darwin.nix $'  nix.enable = false;\n' $'  nix.enable = false;\n  fonts.packages = [ pkgs.corefonts ];\n'
+    nix/darwin.nix 'fonts.packages = [ pkgs.udev-gothic-nf ];' 'fonts.packages = [ pkgs.udev-gothic-nf pkgs.corefonts ];'
 
   expect_caught "no-licence-$h-darwin-rebuild" \
     'a nix-darwin derivation loses its recorded licence' \

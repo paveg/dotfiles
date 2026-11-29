@@ -11,10 +11,12 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Its only input is the brew source, so it follows nothing.
+    nix-homebrew.url = "github:zhaofengli/nix-homebrew";
   };
 
   outputs =
-    { nixpkgs, nix-darwin, home-manager, ... }:
+    { nixpkgs, nix-darwin, home-manager, nix-homebrew, ... }:
     let
       # Unfree by name, never wholesale. It lives here rather than in
       # nix/packages.nix because the macOS modules bring unfree packages of
@@ -33,6 +35,15 @@
             { nixpkgs.config = nixpkgsConfig; }
             ./nix/darwin.nix
             home-manager.darwinModules.home-manager
+            # nix-darwin's homebrew module runs `brew bundle` but installs no
+            # Homebrew, and its check aborts activation when none is there.
+            nix-homebrew.darwinModules.nix-homebrew
+            {
+              nix-homebrew = {
+                enable = true;
+                user = host.user;
+              };
+            }
           ];
         };
       wsl = import ./hosts/wsl.nix;

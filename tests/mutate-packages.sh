@@ -28,13 +28,30 @@ runs() { # <group>
   [[ $group == all || $group == "$1" ]]
 }
 
-copied=(flake.nix flake.lock hosts nix home)
-run_mutant() { # <dir> <check>... <file> <old> <new>
-  local dir=$1 checks=$2 file=$3 old=$4 new=$5 entry out
+# .gitignore is here because tests/packages.sh asks git what it ignores.
+copied=(flake.nix flake.lock hosts nix home .gitignore)
+copy_tree() { # <dir>
+  local entry
   for entry in "${copied[@]}"; do
-    cp -R "$repo_dir/$entry" "$dir/$entry"
+    cp -R "$repo_dir/$entry" "$1/$entry"
   done
+}
+
+run_mutant() { # <dir> <check>... <file> <old> <new>
+  local dir=$1 checks=$2 file=$3 old=$4 new=$5 out
+  copy_tree "$dir"
   mutate_apply "$dir/$file" "$old" "$new" || return
+  out=$("$repo_dir/tests/packages.sh" "$dir" 2>&1) || true
+  # shellcheck disable=SC2086 # one check name per word
+  mutate_checks_failed "$out" $checks
+}
+
+# For a file the checks read rather than a line in one: mutate_apply only
+# substitutes, so a missing file needs its own mutant.
+run_removed() { # <dir> <check>... <file>
+  local dir=$1 checks=$2 file=$3 out
+  copy_tree "$dir"
+  rm -r "${dir:?}/${file:?}" || return
   out=$("$repo_dir/tests/packages.sh" "$dir" 2>&1) || true
   # shellcheck disable=SC2086 # one check name per word
   mutate_checks_failed "$out" $checks
@@ -42,6 +59,10 @@ run_mutant() { # <dir> <check>... <file> <old> <new>
 
 expect_caught() { # <check>... <description> <file> <old> <new>
   mutant "$2" run_mutant "$1" "$3" "$4" "$5"
+}
+
+expect_caught_removed() { # <check>... <description> <file>
+  mutant "$2" run_removed "$1" "$3"
 }
 
 mutate_inputs "${copied[@]}" tests/packages.sh tests/mutate-packages.sh tests/lib/
@@ -97,7 +118,7 @@ if runs common; then
 
   expect_caught 'real-dir-.config/zsh real-dir-.config/mise real-dir-.config/atuin' \
     'the zsh directory is linked as a whole' \
-    nix/home.nix $'      "zsh/.zshenv"\n      "zsh/.zprofile"\n      "zsh/.zshrc"\n      "mise/config.toml"\n      "atuin/config.toml"\n' \
+    nix/home.nix $'      "zsh/.zshenv"\n      "zsh/.zprofile"\n      "zsh/.zshrc"\n      "zsh/.p10k.zsh"\n      "mise/config.toml"\n      "atuin/config.toml"\n' \
     $'      "zsh"\n'
 
   expect_caught 'real-dir-.config/mise' 'the mise directory is linked as a whole' \
@@ -117,6 +138,9 @@ if runs common; then
 
   expect_caught 'link-.config/atuin/config.toml real-dir-.config/atuin' 'the atuin config is not linked' \
     nix/home.nix $'      "atuin/config.toml"\n' ''
+
+  expect_caught 'link-.config/zsh/.p10k.zsh' 'the powerlevel10k config is not linked' \
+    nix/home.nix $'      "zsh/.p10k.zsh"\n' ''
 
   expect_caught 'link-.config/zsh/.zshrc link-.config/mise/config.toml link-.config/atuin/config.toml link-.config/git/config' \
     'the files are copied into the store instead of linked out of it' \
@@ -139,6 +163,50 @@ if runs common; then
 
   expect_caught 'atuin-reads-config' 'the atuin config sets a style atuin does not have' \
     home/.config/atuin/config.toml 'style = "compact"' 'style = "bogus"'
+
+  expect_caught 'package-names theme-powerlevel10k p10k-dir-from-repo-root' \
+    'powerlevel10k is dropped from the list' \
+    nix/packages.nix $'    zsh-powerlevel10k\n' ''
+
+  p10k_config=home/.config/zsh/.p10k.zsh
+  expect_caught p10k-git-status 'the prompt leaves out git' \
+    "$p10k_config" '=(dir vcs newline prompt_char)' '=(dir newline prompt_char)'
+
+  expect_caught p10k-git-status 'the git marks come without their counts' \
+    "$p10k_config" $'  typeset -g POWERLEVEL9K_VCS_{STAGED,UNSTAGED,UNTRACKED,CONFLICTED,COMMITS_AHEAD,COMMITS_BEHIND}_MAX_NUM=-1\n' ''
+
+  expect_caught p10k-dir-from-repo-root 'the path is not cut at the repository root' \
+    "$p10k_config" 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=first' 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=false'
+
+  expect_caught p10k-kubecontext 'the prompt leaves out the Kubernetes context' \
+    "$p10k_config" ' background_jobs kubecontext aws' ' background_jobs aws'
+
+  expect_caught p10k-kubecontext 'the Kubernetes context is drawn without its k8s: label' \
+    "$p10k_config" $'  typeset -g POWERLEVEL9K_KUBECONTEXT_CLASSES=(\'*\' DEFAULT)\n' ''
+
+  expect_caught p10k-aws 'the prompt leaves out the AWS profile' \
+    "$p10k_config" ' background_jobs kubecontext aws' ' background_jobs kubecontext'
+
+  karabiner_config=home/.config/karabiner/karabiner.json
+  expect_caught_removed \
+    'karabiner-json-parses karabiner-caps-lock karabiner-left-command-alone karabiner-right-command-alone' \
+    'the Karabiner configuration is gone from the checkout' "$karabiner_config"
+
+  expect_caught 'karabiner-caps-lock' 'Caps Lock is no longer remapped to Control' \
+    "$karabiner_config" \
+    $'            "simple_modifications": [\n                {\n                    "from": { "key_code": "caps_lock" },\n                    "to": [{ "key_code": "left_control" }]\n                }\n            ],\n' \
+    $'            "simple_modifications": [],\n'
+
+  expect_caught 'karabiner-left-command-alone' 'a lone left Command no longer sends japanese_eisuu' \
+    "$karabiner_config" \
+    $'                                "to_if_alone": [{ "key_code": "japanese_eisuu" }],\n' ''
+
+  expect_caught 'karabiner-right-command-alone' 'a lone right Command no longer sends japanese_kana' \
+    "$karabiner_config" \
+    $'                                "to_if_alone": [{ "key_code": "japanese_kana" }],\n' ''
+
+  expect_caught 'karabiner-ignores-backups' "Karabiner's automatic_backups/ is no longer ignored" \
+    .gitignore $'home/.config/karabiner/automatic_backups/\n' ''
 fi
 
 if runs per-user; then
@@ -147,6 +215,15 @@ if runs per-user; then
   else
     expect_caught 'per-user-git per-user-claude' 'the packages never reach the per-user profile' \
       nix/darwin.nix $'    useUserPackages = true;\n' ''
+
+    # Without the extension, the first switch on a wiped Mac stops in
+    # home-manager's collision check: the Karabiner-Elements cask it installs
+    # creates a real ~/.config/karabiner before home-manager links it.
+    expect_caught home-manager-backup-ext 'the switch hands home-manager no backup extension' \
+      nix/darwin.nix $'    backupFileExtension = "before-dotfiles";\n' ''
+
+    expect_caught home-manager-backup-ext 'the switch hands home-manager another backup extension' \
+      nix/darwin.nix 'backupFileExtension = "before-dotfiles";' 'backupFileExtension = "bak";'
 
     expect_caught activate-installs-op 'the 1Password CLI module is disabled, so /usr/local/bin/op is never installed' \
       nix/darwin.nix 'programs._1password.enable = true;' 'programs._1password.enable = false;'
@@ -173,6 +250,10 @@ if runs per-user; then
       'the per-user profile does not link the plugin directories' \
       nix/darwin.nix $'    "/share/zsh-autosuggestions"\n    "/share/zsh-syntax-highlighting"\n' ''
 
+    expect_caught 'theme-powerlevel10k p10k-dir-from-repo-root' \
+      'the per-user profile does not link the powerlevel10k directory' \
+      nix/darwin.nix $'    "/share/zsh-powerlevel10k"\n' ''
+
     expect_caught etc-zshrc-no-compinit "nix-darwin's /etc/zshrc runs compinit before .zshrc" \
       nix/darwin.nix $'    enableCompletion = false;\n' ''
 
@@ -194,6 +275,32 @@ if runs per-user; then
 
     expect_caught agent-launchd-restart 'the agent does not start at login' \
       nix/darwin.nix $'    RunAtLoad = true;\n' ''
+
+    expect_caught homebrew-brewfile 'one of the macOS apps is dropped from the cask list' \
+      nix/darwin.nix $'    "raycast"\n' ''
+
+    # An untrusted tap aborts activation on Homebrew 6.0.0 and later, so the
+    # casks would never be installed.
+    expect_caught homebrew-brewfile 'the tap Orca comes from is not trusted' \
+      nix/darwin.nix $'      trusted = true;\n' ''
+
+    expect_caught homebrew-bundle-flags 'a switch zaps every app that is not in the Brewfile' \
+      nix/darwin.nix $'  homebrew.enable = true;\n' \
+      $'  homebrew.enable = true;\n  homebrew.onActivation.cleanup = "zap";\n'
+
+    # The Brewfile above is installed only because nix-homebrew puts Homebrew
+    # there first. Each of these leaves the Brewfile untouched, so the mutants
+    # above stay caught while the switch itself stops working.
+    expect_caught 'homebrew-setup-before-bundle homebrew-setup-user' \
+      'nix-homebrew is off, so the first switch finds no Homebrew and aborts' \
+      flake.nix $'                enable = true;\n' $'                enable = false;\n'
+
+    expect_caught homebrew-setup-user 'nix-homebrew sets Homebrew up for another user than the primary one' \
+      flake.nix 'user = host.user;' 'user = "nobody";'
+
+    expect_caught homebrew-mutable-taps \
+      'nix-homebrew takes the taps over, so `brew bundle` cannot tap Orca' \
+      flake.nix $'                user = host.user;\n' $'                user = host.user;\n                mutableTaps = false;\n'
   fi
 fi
 
@@ -291,6 +398,32 @@ if runs per-host; then
 
     expect_caught ssh-config 'another file is installed as the ssh config' \
       nix/home.nix 'source = ./ssh_config;' 'source = ../home/.config/git/ignore;'
+  fi
+
+  # Only the evaluated entry catches `recursive`: home-manager links a source
+  # directory that is missing, as the checkout is on a CI runner, with one
+  # symlink either way, so the built tree cannot tell the two apart.
+  karabiner_line='home.file.".config/karabiner" = lib.mkIf isDarwin { source = link ".config/karabiner"; };'
+  if [[ $host == wsl ]]; then
+    expect_caught karabiner-whole-directory 'wsl links the Karabiner directory too' \
+      nix/home.nix "$karabiner_line" "${karabiner_line/lib.mkIf isDarwin/lib.mkIf true}"
+  else
+    expect_caught link-.config/ghostty/config "$host gets no Ghostty configuration" \
+      nix/home.nix '  home.file.".config/ghostty/config" = lib.mkIf isDarwin { source = link ".config/ghostty/config"; };'$'\n' ''
+
+    expect_caught 'karabiner-whole-directory link-.config/karabiner' \
+      "$host gets no Karabiner configuration" \
+      nix/home.nix "  $karabiner_line"$'\n' ''
+
+    expect_caught karabiner-whole-directory \
+      'the directory is linked file by file, so karabiner.json itself is a symlink' \
+      nix/home.nix '{ source = link ".config/karabiner"; }' \
+      '{ source = link ".config/karabiner"; recursive = true; }'
+
+    expect_caught 'karabiner-whole-directory link-.config/karabiner' \
+      'karabiner.json alone is linked, leaving ~/.config/karabiner a real directory' \
+      nix/home.nix "$karabiner_line" \
+      'home.file.".config/karabiner/karabiner.json" = lib.mkIf isDarwin { source = link ".config/karabiner/karabiner.json"; };'
   fi
 fi
 

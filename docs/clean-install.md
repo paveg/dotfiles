@@ -10,10 +10,8 @@ Check this table before the wipe. Each row is something the current `main` does 
 
 | Gap | Where it is tracked | If you wipe now |
 |---|---|---|
-| The switch installs no GUI apps: `nix/darwin.nix` has no Homebrew or cask configuration (`grep -rn homebrew flake.nix nix hosts` finds nothing). | PAV-44 | Install 1Password, and every other app you use, by hand ([Install 1Password](#install-1password)). |
+| The switch installs only the five apps both Macs share, as Homebrew casks through nix-homebrew: 1Password, Raycast, Ghostty, Karabiner-Elements, and Orca (`homebrew.casks` in `nix/darwin.nix`). | PAV-80 | Install the other apps you use by hand after the bootstrap. |
 | No Tailscale and no `power.sleep` setting in `nix/darwin.nix`, and no `scripts/unattended-setup.sh`. | PAV-48 | The Mac is not reachable from Orca Mobile away from home until those land. |
-| No Karabiner-Elements configuration: `home/.config/karabiner/` does not exist, and the old chezmoi setup ignored `~/.config/karabiner/` (line 9 of `~/.local/share/chezmoi/home/.chezmoiignore`), so `karabiner.json` exists only on this Mac. | — | Lost with the disk unless you copy it off ([Before the wipe](#before-the-wipe), step 2). |
-| No macOS settings: `nix/darwin.nix` sets no `system.defaults` (key repeat, Spotlight and input-source shortcuts, Dock, Finder, trackpad). | — | Set them again by hand from the values you wrote down ([Before the wipe](#before-the-wipe), step 2). |
 | Credential locations not yet classified (agent-only, 1Password document, or re-login). | PAV-67 | Anything left unclassified is lost with the disk. |
 | The personal ghtkn GitHub App and its 1Password item `op://Dotfiles/ghtkn/client_id` (Rollout step 1). | — | Bootstrap step 8 renders no `ghtkn.yaml` and step 9 cannot finish, so `gh` has no token. |
 
@@ -35,22 +33,13 @@ Do these on the old Mac, from the checkout at `~/repos/github.com/paveg/dotfiles
    scripts/pre-wipe-inventory.sh --backup-paths | tar --null -czf "$TMPDIR/backup.tgz" -T -
    ```
 
-   This archive holds only those two trees. The report lists the rest to copy by hand. Copy these off the Mac too, since nothing else keeps them:
+   This archive holds only those two trees. The report lists the rest to copy by hand. The Karabiner-Elements configuration (`home/.config/karabiner/`) and the macOS settings (`nix/macos-defaults.nix`) are in this repository, so the switch puts them back. Copy these off the Mac too, since nothing else keeps them:
 
-   - `~/.config/karabiner/karabiner.json`.
-   - The macOS settings that have no home in this repository yet. This prints the values to write down:
-
-     ```bash
-     for k in KeyRepeat InitialKeyRepeat AppleKeyboardUIMode com.apple.keyboard.fnState com.apple.trackpad.scaling AppleShowAllExtensions; do printf '%s=%s\n' "$k" "$(defaults read -g "$k" 2>/dev/null)"; done
-     defaults read com.apple.HIToolbox AppleFnUsageType
-     defaults read com.apple.dock autohide; defaults read com.apple.dock tilesize
-     defaults read com.apple.finder ShowPathbar
-     defaults export com.apple.symbolichotkeys "$TMPDIR/symbolichotkeys.plist"
-     ```
-
-     The last line saves the Spotlight and input-source shortcuts (entries 60, 61, 64, and 65 of `AppleSymbolicHotKeys`; on the old Mac all four are off) to a file to copy off. `plutil -extract AppleSymbolicHotKeys.64.enabled raw <file>` prints one of them.
-
+   - Chrome: check that sync is on for bookmarks (`chrome://settings/syncSetup`), and export the bookmarks to an HTML file as a spare copy (Bookmark manager > ⋮ > Export bookmarks).
    - The login items (System Settings > General > Login Items & Extensions), to know which apps to reinstall and let start at login.
+   - Raycast: Export Settings & Data to an encrypted `.rayconfig`, and store it in 1Password with its passphrase (design.md, Packages); step 10's checklist imports it.
+
+   Off the Mac means, for example, a folder in Google Drive. Drive is not a full backup like Time Machine: it keeps only what you put there. Put no credential files there (`~/.ssh`, `~/.kube`, cloud CLI logins); PAV-67 sends each to 1Password or to a fresh login. Before the wipe, open each file in Drive's web page: the desktop app keeps uploading in the background, and a file it has not uploaded yet is lost with the disk.
 
 3. Store the hand-made files of `home/.config/dots/op-documents.personal.tsv` as 1Password documents, with 1Password signed in:
 
@@ -91,11 +80,9 @@ Sources: <https://support.apple.com/guide/mac-help/erase-your-mac-mchl7676b710/m
 - Turn FileVault on (the old Mac had it on, and the unattended-host design assumes it; see [design: Unattended host](design.md#unattended-host-orca-mobile)).
 - Install pending macOS updates before the bootstrap.
 
-## Install 1Password
+## 1Password
 
-Until PAV-44 lands, the switch does not install the 1Password app. Download it from 1Password's site and sign in. Bootstrap step 6 waits until the 1Password SSH agent socket exists, so this has to happen by then at the latest.
-
-The 1Password CLI (`op`) is not installed by hand: the first switch puts it at `/usr/local/bin/op` (`programs._1password` in `nix/darwin.nix`).
+Nothing to install by hand. The first switch (bootstrap step 5) installs the app from the `1password` cask through nix-homebrew, and the CLI at `/usr/local/bin/op` (`programs._1password` in `nix/darwin.nix`); you sign in at step 6. No switch has installed a cask yet (**Unverified**): if step 5 ends without `/Applications/1Password.app`, download the app from 1Password's site, then go on.
 
 ## Run the bootstrap
 
@@ -115,7 +102,7 @@ Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [Af
 | 2 | Installs Determinate Nix with its installer | Enter your password when the installer asks |
 | 3 | Records the host in `~/.config/dotfiles/host` | — |
 | 4 | Clones this repository over HTTPS into `~/repos/github.com/paveg/dotfiles` | — |
-| 5 | First switch: `sudo nix run nix-darwin -- switch --flake .#personal-mac` | Enter your password for `sudo` |
+| 5 | First switch: `sudo nix run nix-darwin -- switch --flake .#personal-mac`, which also sets up Homebrew and installs the five casks | Enter your password for `sudo` |
 | 6 | Waits for the 1Password SSH agent socket | Sign in to the 1Password app; in its settings turn on the SSH agent and "Integrate with 1Password CLI" |
 | 7 | Nothing (work-mac only) | — |
 | 8 | Second switch, which renders `~/.config/ghtkn/ghtkn.yaml` and puts back the 1Password documents; then `mise install` | Approve 1Password's prompt for `op` |
@@ -124,9 +111,10 @@ Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [Af
 
 Things that may go wrong (**Unverified**):
 
+- Step 5: the switch runs `brew bundle` under `set -e`, before home-manager, so one cask that fails to install (a cut download, a pkg installer's password prompt answered wrong) stops the whole switch, and the bootstrap with it. Run the bootstrap again first: `brew bundle` installs only what is still missing. If the same cask keeps failing, delete its line from `homebrew.casks` in `nix/darwin.nix` in the checkout, run `~/repos/github.com/paveg/dotfiles/scripts/bootstrap.sh personal-mac` again (step 4 never moves an existing checkout, so the edit stays), install that app by hand, and afterwards undo the edit with `git -C ~/repos/github.com/paveg/dotfiles restore nix/darwin.nix`.
 - Step 5: nix-darwin manages `/etc/bashrc`, `/etc/zprofile`, `/etc/zshenv`, and `/etc/zshrc` (the built configuration's `environment.etc`), and Determinate's installer has already edited some of them (`/etc/bashrc` on the old Mac). If the switch stops with "Unexpected files in /etc", read the files it names, rename each by adding `.before-nix-darwin` as the message says, and rerun.
 - Step 8: whether `op whoami` answers inside the switch without a prompt is not known. If the switch warns that `op` is not signed in and skips the render, step 9 cannot pass, because `ghtkn auth` needs `ghtkn.yaml`. Press Ctrl-C at step 9's prompt, run any `op` command in that terminal to authorize it (for example `op whoami`), then run the bootstrap again.
-- Step 10's checklist names apps that the switch does not install yet (PAV-44). Install them by hand first: Karabiner-Elements, Raycast, and the apps from the login items you wrote down (superwhisper is the one voice-input app; VoiceOS is no longer used).
+- Step 10's checklist names Karabiner-Elements and Raycast, which the first switch installs. Install by hand the apps from the login items you wrote down (superwhisper is the one voice-input app; VoiceOS is no longer used).
 
 ## After the bootstrap
 
@@ -145,7 +133,7 @@ Things that may go wrong (**Unverified**):
 
 2. Restore the backup archive from where you copied it: `tar -xzf backup.tgz -C /`. `--backup-paths` prints absolute paths, and macOS's bsdtar stores them without the leading `/` (measured with bsdtar 3.5.3: `tar: Removing leading '/' from member names`), so `-C /` puts each file back at its old path. The account name must be the same as before for that path to be your home.
 
-3. Put the Karabiner configuration back at `~/.config/karabiner/karabiner.json`, and set the macOS settings you wrote down in System Settings.
+3. Check that the switch put the settings back: Caps Lock acts as Control and a lone left or right Command switches to 英数 or かな once Karabiner-Elements is approved, and ⌘Space opens Raycast. The shortcut changes may need a logout (**Unverified**). Where Karabiner created a `~/.config/karabiner` of its own during step 5, the switch renamed it to `~/.config/karabiner.before-dotfiles`, so that directory may exist; delete it once the remaps work.
 
 4. Make Chrome the default browser (System Settings > Desktop & Dock > Default web browser; macOS asks you to confirm, so no switch can do it), and sign in to Chrome to sync its bookmarks and extensions.
 

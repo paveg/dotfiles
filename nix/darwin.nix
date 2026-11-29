@@ -6,6 +6,8 @@ let
   managedSettings = "/Library/Application Support/ClaudeCode/managed-settings.d/50-dotfiles.json";
 in
 {
+  imports = [ ./macos-defaults.nix ];
+
   nixpkgs.hostPlatform = host.system;
 
   # Determinate Nix manages Nix itself; nix-darwin aborts activation otherwise.
@@ -44,6 +46,27 @@ in
   # Installs op at /usr/local/bin/op, the path nix/vaults.nix gives the render and restore steps.
   programs._1password.enable = true;
 
+  # The font home/.config/ghostty/config names.
+  fonts.packages = [ pkgs.udev-gothic-nf ];
+
+  # The macOS GUI apps (ADR 0014). Homebrew itself comes from nix-homebrew in
+  # flake.nix.
+  homebrew.enable = true;
+  # Homebrew 6.0.0 refuses casks from an untrusted non-official tap.
+  homebrew.taps = [
+    {
+      name = "stablyai/orca";
+      trusted = true;
+    }
+  ];
+  homebrew.casks = [
+    "1password"
+    "ghostty"
+    "karabiner-elements"
+    "raycast"
+    "stablyai/orca/orca"
+  ];
+
   # $ZDOTDIR/.zshrc runs the one compinit, after it has put each profile's
   # completions on fpath, and sets its own prompt.
   programs.zsh = {
@@ -53,14 +76,20 @@ in
   };
 
   # The per-user profile links only environment.pathsToLink, and .zshrc sources
-  # the plugins from these two directories in it.
+  # the plugins and the prompt theme from these directories in it.
   environment.pathsToLink = [
     "/share/zsh-autosuggestions"
     "/share/zsh-syntax-highlighting"
+    "/share/zsh-powerlevel10k"
   ];
 
   home-manager = {
     useGlobalPkgs = true;
+    # An app or an earlier setup can own a target the switch is about to link:
+    # the Karabiner-Elements cask that the `brew bundle` above installs starts
+    # Karabiner, which creates a real ~/.config/karabiner before home-manager
+    # runs. Renaming it keeps the first switch on a wiped Mac going.
+    backupFileExtension = "before-dotfiles";
     # Packages land in /etc/profiles/per-user/<user>/bin, which $ZDOTDIR/.zshenv
     # puts on PATH.
     useUserPackages = true;

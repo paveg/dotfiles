@@ -88,7 +88,7 @@ expect hooks-runs hooks true "${every[@]}" home/.claude/hooks/case nix/agents.ni
   tests/mutate-hooks.sh tests/fixtures/hooks/case tests/reply-language.sh tests/fixtures/reply-language/case
 expect agents-runs agents true "${every[@]}" home/case hosts/case.nix nix/case profiles/case tests/agents.sh \
   tests/mutate-agents.sh tests/auto-mode.expected.json
-expect nix-runs nix true "${every[@]}" docs/design.md home/case hosts/case.nix nix/case tests/case scripts/op-documents-store.sh
+expect nix-runs nix true "${every[@]}" .gitignore docs/design.md home/case hosts/case.nix nix/case tests/case scripts/op-documents-store.sh
 expect spec-runs spec true "${every[@]}" spec/case
 # bootstrap never had a paths filter: one path per input.
 expect bootstrap-runs bootstrap true "${every[@]}" scripts/bootstrap.sh spec/bootstrap.tla hosts/wsl.nix \
