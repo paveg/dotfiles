@@ -176,7 +176,7 @@ The work profile lives only on `work-mac`, untracked:
 ├── claude/mcp.work.json        # internal MCP servers
 ├── claude/skills/<name>/       # work-only skills that must not be public
 ├── git/include.gitconfig       # the includeIf for the work org directory (keeps the org name out of this repository)
-├── git/work.gitconfig          # work identity, ghtkn credential helper, http.sslCAInfo
+├── git/work.gitconfig          # work identity, http.sslCAInfo
 ├── ghtkn/{ghtkn.yaml,gh-app}
 ├── env/static.env              # non-secret variables every shell needs (e.g. AQUA_GHTKN_ENABLED, GHTKN_APP); sourced by .zshenv
 └── env/work.env                # keeper:// references only, for ksm exec
@@ -420,7 +420,7 @@ See [ADR 0002](adr/0002-vaults-and-work-profile.md).
 | Token inside a config file | `op inject` | `ksm interpolate -o <file>` (written with mode 0600) |
 | MCP tokens | MCP config holds `${VAR}` only; the value comes from the row above | Same |
 | Work profile files | — | Keeper record attachments |
-| SSH keys, commit signing | 1Password | 1Password (work repositories use HTTPS + ghtkn for transport) |
+| SSH keys, commit signing | 1Password (GitHub transport is HTTPS + ghtkn) | 1Password (GitHub transport is HTTPS + ghtkn) |
 | GitHub tokens | ghtkn | ghtkn |
 
 - Shell start-up exports no secrets; only the command that needs one gets it.
@@ -446,7 +446,7 @@ See [ADR 0002](adr/0002-vaults-and-work-profile.md).
 - **Offer fewer keys.** `agent.toml` selects which keys the agent offers and in what order. Without it, the agent offers every key in the Personal, Private, or Employee vault and can exceed the common server default `MaxAuthTries` of 6. The personal `agent.toml` is committed under `home/`; work keys, if any, are added from the work profile.
 - **Reuse connections.** `ControlMaster auto` / `ControlPersist` in `~/.ssh/config` for github.com should let later connections from the same tab skip the agent, and so the prompt (**Unverified**).
 - **No `op` at shell start-up.**
-- **Agents use ghtkn tokens for GitHub API work**, so SSH keys are needed only for git transport and signing.
+- **Agents use ghtkn tokens for GitHub API work**, and git uses them for GitHub transport too, so SSH keys are needed only for signing and hosts other than GitHub.
 
 | Item | macOS | WSL2 |
 |---|---|---|
@@ -484,8 +484,8 @@ Goal 9 means no class 3 step on the unattended path. With the design as it stand
 | Agent step | At the desk | Away, 1Password locked |
 |---|---|---|
 | `gh`, GitHub API | 1 (ghtkn agent) | 1 while the agent stays unlocked; after a restart, `ghtkn agent unlock` (class 2 or 3, **Unverified**) |
-| `git fetch` / `push`, work repositories | 1 (HTTPS + `ghtkn git-credential`) | 1 |
-| `git fetch` / `push`, personal repositories | 3 at most once per approval (SSH through 1Password) | 3: blocks |
+| `git fetch` / `push`, GitHub repositories (personal and work) | 1 (HTTPS + `ghtkn git-credential`) | 1 |
+| `git fetch` / `push` over SSH (hosts other than GitHub, or a GitHub remote left on SSH) | 3 at most once per approval (SSH through 1Password) | 3: blocks |
 | Signed commit | 3, at least once per approval (`op-ssh-sign`; whether each signature prompts is **Unverified**) | 3: blocks |
 | `op run` / `op inject` | 3: an authorization lasts per terminal until 10 minutes of inactivity, 12 hours at most (by a review agent); without a TTY, **Unverified** | 3: blocks |
 | `ksm exec` | 1 | 1 if the KSM config in the Keychain stays readable with the screen locked (**Unverified**) |
@@ -493,7 +493,7 @@ Goal 9 means no class 3 step on the unattended path. With the design as it stand
 
 - 1Password has a "Lock when device locks or sleeps" setting (its default is not documented). A locked 1Password prompts on the Mac; its docs say nothing about answering from another device.
 - The two acceptance criteria that involve 1Password prompts assume someone at the Mac; they do not cover this scenario.
-- Using HTTPS with `ghtkn git-credential` for every GitHub repository, as work repositories already do, removes the personal fetch/push row. SSH stays for hosts other than GitHub.
+- Every GitHub repository uses HTTPS with `ghtkn git-credential` (ADR 0004), so GitHub fetch and push need no 1Password prompt. SSH stays for hosts other than GitHub.
 - Signed commits and `op` are open (see Open questions).
 
 **The unattended host** is `personal-mac` itself ([ADR 0010](adr/0010-unattended-host-reachability.md)):
@@ -526,13 +526,13 @@ See [ADR 0004](adr/0004-github-auth-ghtkn.md).
 |---|---|---|
 | `ghtkn.yaml` | Rendered by `op inject` from `home/.config/ghtkn/ghtkn.personal.yaml.tpl` (client IDs as `op://` references) for a personal GitHub App | `~/.config/dots-work/ghtkn/ghtkn.yaml`: none / read / git / write apps. The none app is listed first, but `GHTKN_APP` (below) makes the read app the default |
 | App used by `gh` (`gh-app` file) | `home/.config/ghtkn/gh-app.personal` | `~/.config/dots-work/ghtkn/gh-app` (`<work-gh-org>/write`) |
-| Git transport | SSH through 1Password | Work repositories: HTTPS with `ghtkn git-credential`, set in `work.gitconfig` and scoped by `includeIf`. Everything else: SSH |
+| Git transport | GitHub: HTTPS with `ghtkn git-credential`, set for `https://github.com` in the global `home/.config/git/config`. Other hosts: SSH through 1Password | The same helper; the work `ghtkn.yaml` gives the work org the write app through `git_owners`, and other GitHub owners get the read app `GHTKN_APP` names, so a personal repository on `work-mac` pushes over an SSH remote |
 | aqua | Not used | `AQUA_GHTKN_ENABLED=true`, `GHTKN_APP=<work-gh-org>/read`, set in `env/static.env` so non-interactive shells get them |
 
 - Each machine has exactly one profile. On personal hosts, `~/.config/ghtkn/ghtkn.yaml` is the rendered file; on `work-mac` it links to the work profile. ghtkn reads `${XDG_CONFIG_HOME:-$HOME/.config}/ghtkn/ghtkn.yaml`.
 - Both `ghtkn.yaml` files set `backend.type: agent`; ghtkn's default backend is the OS keyring, which the agent design does not use.
 - `ghtkn exec` never starts the device flow, so exit code 111 means either "the agent is locked" or "not authenticated yet". Bootstrap first runs `ghtkn agent unlock --enable-refresh`, which sets the passphrase and creates the data key, and then `ghtkn auth` once per app: ghtkn's docs say no token can be obtained until the agent is unlocked (that `ghtkn auth` fails against a locked agent is inferred, not run).
-- `git-credential` picks its app from `apps[].git_owner` / `git_owners` in `ghtkn.yaml` (with `credential.useHttpPath true` in git config), then `GHTKN_GIT_APP`, then `GHTKN_APP`. `static.env` sets `GHTKN_APP` to the read app for aqua, so the work `ghtkn.yaml` names the write app for the work owner through `git_owners`, with `credential.useHttpPath true` in `work.gitconfig`; otherwise pushes would get a read-only token. Whether aqua's embedded ghtkn honors `GHTKN_APP` is **Unverified**.
+- `git-credential` picks its app from `apps[].git_owner` / `git_owners` in `ghtkn.yaml` (with `credential.useHttpPath true` in git config), then `GHTKN_GIT_APP`, then `GHTKN_APP`. `static.env` sets `GHTKN_APP` to the read app for aqua, so the work `ghtkn.yaml` names the write app for the work owner through `git_owners`, with `credential.useHttpPath true` in the global git config; otherwise pushes would get a read-only token. Whether aqua's embedded ghtkn honors `GHTKN_APP` is **Unverified**.
 - That same `GHTKN_APP` makes the read app, not the no-permission app, the default for any command that names no app. The `gh` wrapper always names its app, so this affects only direct `ghtkn exec` calls.
 - The personal GitHub App is created before the first switch of `personal-mac` (Rollout step 1), so `gh` works from day one.
 - `gh` is an executable wrapper (`nix/gh.sh`), built in `nix/ghtkn.nix` with `writeShellApplication`, so shellcheck runs in the build, and installed by `nix/vaults.nix`. It calls the real binary as `${pkgs.gh}/bin/gh`, and `ghtkn` from PATH. The real `gh` is not in `home.packages`, which would collide with the wrapper's name; the wrapper's package carries `gh`'s licence and links its `_gh`, which `.zshrc`'s compinit loads. `_gh` runs `gh __complete`, which the wrapper hands to the real `gh` with no token, so commands and flags complete while the agent is locked; completions that call the API, such as reviewers for `pr create --reviewer`, run with no token.
@@ -608,7 +608,7 @@ Hand-made files that no repository holds, such as a homelab kubeconfig, are kept
 | Difference | Location |
 |---|---|
 | GUI apps, internal CLIs | `hosts/work-mac.nix` (public; nothing more sensitive than a tool name) |
-| Git identity, work credential helper | `~/.config/dots-work/git/work.gitconfig` (Keeper) |
+| Git identity | `~/.config/dots-work/git/work.gitconfig` (Keeper) |
 | Claude Code internal endpoint, internal marketplaces, work plugins, internal MCP | `~/.config/dots-work/claude/` (Keeper) |
 | Work-only skills | `home/.claude/skills/work/` if publishable, otherwise `~/.config/dots-work/claude/skills/` (Keeper) |
 | ghtkn work apps, app name for `gh` | `~/.config/dots-work/ghtkn/` (Keeper) |
