@@ -48,27 +48,36 @@ tailnet_ip=$(json_field Self.TailscaleIPs.0 <<<"$status")
 [[ -n $tailnet_ip ]] || die "tailscale reports no address for this node"
 key_expiry=$(json_field Self.KeyExpiry <<<"$status")
 
-# 2. Orca's server as a LaunchAgent, independent of the desktop app. Installed
-# again only when the unit it would write differs from the one in place, so a
-# changed port, PATH or Orca build takes effect and an equal one is left alone.
+# 2. Orca's server as a LaunchAgent, independent of the desktop app. Skipped
+# only when the unit in place equals the one it would write and the server
+# runs; otherwise installed again, so a changed port, PATH or Orca build takes
+# effect, a unit launchd never loaded is loaded, and a supervisor that gave up
+# starts over (a reinstall clears its give-up).
 install_args=(serve service install --command "$orca" --port "$orca_port")
 if ! planned=$(PATH=$service_path "$orca" "${install_args[@]}" --dry-run); then
   die "orca serve service install --dry-run failed"
 fi
-unit=$(PATH=$service_path "$orca" serve service status --json 2>/dev/null | json_field result.unitPath)
-installed=$(PATH=$service_path "$orca" serve service status --json 2>/dev/null | json_field result.installed)
+service=$(PATH=$service_path "$orca" serve service status --json 2>/dev/null)
+unit=$(json_field result.unitPath <<<"$service")
 # The dry run prints "Would write <path>:" and a blank line before the unit.
-if [[ $installed == true && -r $unit && $(tail -n +3 <<<"$planned") == "$(cat "$unit")" ]]; then
-  say "orca service: already installed as planned, skipped"
+current=false
+[[ $(json_field result.installed <<<"$service") == true && -r $unit ]] &&
+  [[ $(tail -n +3 <<<"$planned") == "$(cat "$unit")" ]] &&
+  [[ $(json_field result.verdict <<<"$service") == live ]] &&
+  [[ -z $(json_field result.gaveUp <<<"$service") ]] &&
+  current=true
+if [[ $current == true ]]; then
+  say "orca service: installed as planned and running, skipped"
 else
   say "orca service: installing on port $orca_port"
   PATH=$service_path "$orca" "${install_args[@]}" || die "orca serve service install failed"
 fi
 
-# 3. Sleep: nix-darwin's power.sleep.computer sets it on each switch.
-sleep_minutes=$(pmset -g custom 2>/dev/null | awk '$1 == "sleep" { print $2; exit }')
-if [[ $sleep_minutes != 0 ]]; then
-  say "warning: the Mac sleeps after ${sleep_minutes:-?} minutes on at least one power source; run 'just switch'"
+# 3. Sleep: nix-darwin's power.sleep.computer sets it on each switch. A laptop
+# lists each power source (Battery Power, AC Power) with its own sleep line.
+sleep_minutes=$(pmset -g custom 2>/dev/null | awk '$1 == "sleep" && $2 != 0 { print $2; exit }')
+if [[ -n $sleep_minutes ]]; then
+  say "warning: the Mac sleeps after $sleep_minutes minutes on at least one power source; run 'just switch'"
 fi
 
 # 4. What only a person can do.
