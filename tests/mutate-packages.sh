@@ -28,13 +28,30 @@ runs() { # <group>
   [[ $group == all || $group == "$1" ]]
 }
 
-copied=(flake.nix flake.lock hosts nix home)
-run_mutant() { # <dir> <check>... <file> <old> <new>
-  local dir=$1 checks=$2 file=$3 old=$4 new=$5 entry out
+# .gitignore is here because tests/packages.sh asks git what it ignores.
+copied=(flake.nix flake.lock hosts nix home .gitignore)
+copy_tree() { # <dir>
+  local entry
   for entry in "${copied[@]}"; do
-    cp -R "$repo_dir/$entry" "$dir/$entry"
+    cp -R "$repo_dir/$entry" "$1/$entry"
   done
+}
+
+run_mutant() { # <dir> <check>... <file> <old> <new>
+  local dir=$1 checks=$2 file=$3 old=$4 new=$5 out
+  copy_tree "$dir"
   mutate_apply "$dir/$file" "$old" "$new" || return
+  out=$("$repo_dir/tests/packages.sh" "$dir" 2>&1) || true
+  # shellcheck disable=SC2086 # one check name per word
+  mutate_checks_failed "$out" $checks
+}
+
+# For a file the checks read rather than a line in one: mutate_apply only
+# substitutes, so a missing file needs its own mutant.
+run_removed() { # <dir> <check>... <file>
+  local dir=$1 checks=$2 file=$3 out
+  copy_tree "$dir"
+  rm -r "${dir:?}/${file:?}" || return
   out=$("$repo_dir/tests/packages.sh" "$dir" 2>&1) || true
   # shellcheck disable=SC2086 # one check name per word
   mutate_checks_failed "$out" $checks
@@ -42,6 +59,10 @@ run_mutant() { # <dir> <check>... <file> <old> <new>
 
 expect_caught() { # <check>... <description> <file> <old> <new>
   mutant "$2" run_mutant "$1" "$3" "$4" "$5"
+}
+
+expect_caught_removed() { # <check>... <description> <file>
+  mutant "$2" run_removed "$1" "$3"
 }
 
 mutate_inputs "${copied[@]}" tests/packages.sh tests/mutate-packages.sh tests/lib/
@@ -139,6 +160,27 @@ if runs common; then
 
   expect_caught 'atuin-reads-config' 'the atuin config sets a style atuin does not have' \
     home/.config/atuin/config.toml 'style = "compact"' 'style = "bogus"'
+
+  karabiner_config=home/.config/karabiner/karabiner.json
+  expect_caught_removed \
+    'karabiner-json-parses karabiner-caps-lock karabiner-left-command-alone karabiner-right-command-alone' \
+    'the Karabiner configuration is gone from the checkout' "$karabiner_config"
+
+  expect_caught 'karabiner-caps-lock' 'Caps Lock is no longer remapped to Control' \
+    "$karabiner_config" \
+    $'            "simple_modifications": [\n                {\n                    "from": { "key_code": "caps_lock" },\n                    "to": [{ "key_code": "left_control" }]\n                }\n            ],\n' \
+    $'            "simple_modifications": [],\n'
+
+  expect_caught 'karabiner-left-command-alone' 'a lone left Command no longer sends japanese_eisuu' \
+    "$karabiner_config" \
+    $'                                "to_if_alone": [{ "key_code": "japanese_eisuu" }],\n' ''
+
+  expect_caught 'karabiner-right-command-alone' 'a lone right Command no longer sends japanese_kana' \
+    "$karabiner_config" \
+    $'                                "to_if_alone": [{ "key_code": "japanese_kana" }],\n' ''
+
+  expect_caught 'karabiner-ignores-backups' "Karabiner's automatic_backups/ is no longer ignored" \
+    .gitignore $'home/.config/karabiner/automatic_backups/\n' ''
 fi
 
 if runs per-user; then
@@ -147,6 +189,15 @@ if runs per-user; then
   else
     expect_caught 'per-user-git per-user-claude' 'the packages never reach the per-user profile' \
       nix/darwin.nix $'    useUserPackages = true;\n' ''
+
+    # Without the extension, the first switch on a wiped Mac stops in
+    # home-manager's collision check: the Karabiner-Elements cask it installs
+    # creates a real ~/.config/karabiner before home-manager links it.
+    expect_caught home-manager-backup-ext 'the switch hands home-manager no backup extension' \
+      nix/darwin.nix $'    backupFileExtension = "before-dotfiles";\n' ''
+
+    expect_caught home-manager-backup-ext 'the switch hands home-manager another backup extension' \
+      nix/darwin.nix 'backupFileExtension = "before-dotfiles";' 'backupFileExtension = "bak";'
 
     expect_caught activate-installs-op 'the 1Password CLI module is disabled, so /usr/local/bin/op is never installed' \
       nix/darwin.nix 'programs._1password.enable = true;' 'programs._1password.enable = false;'

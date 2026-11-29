@@ -81,6 +81,11 @@ in
 
   home-manager = {
     useGlobalPkgs = true;
+    # An app or an earlier setup can own a target the switch is about to link:
+    # the Karabiner-Elements cask that the `brew bundle` above installs starts
+    # Karabiner, which creates a real ~/.config/karabiner before home-manager
+    # runs. Renaming it keeps the first switch on a wiped Mac going.
+    backupFileExtension = "before-dotfiles";
     # Packages land in /etc/profiles/per-user/<user>/bin, which $ZDOTDIR/.zshenv
     # puts on PATH.
     useUserPackages = true;

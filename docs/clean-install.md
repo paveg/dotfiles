@@ -135,7 +135,7 @@ Things that may go wrong (**Unverified**):
 
 2. Restore the backup archive from where you copied it: `tar -xzf backup.tgz -C /`. `--backup-paths` prints absolute paths, and macOS's bsdtar stores them without the leading `/` (measured with bsdtar 3.5.3: `tar: Removing leading '/' from member names`), so `-C /` puts each file back at its old path. The account name must be the same as before for that path to be your home.
 
-3. Check that the switch put the settings back: Caps Lock acts as Control and a lone left or right Command switches to 英数 or かな once Karabiner-Elements is approved, and ⌘Space opens Raycast. The shortcut changes may need a logout (**Unverified**).
+3. Check that the switch put the settings back: Caps Lock acts as Control and a lone left or right Command switches to 英数 or かな once Karabiner-Elements is approved, and ⌘Space opens Raycast. The shortcut changes may need a logout (**Unverified**). Where Karabiner created a `~/.config/karabiner` of its own during step 5, the switch renamed it to `~/.config/karabiner.before-dotfiles`, so that directory may exist; delete it once the remaps work.
 
 4. Make Chrome the default browser (System Settings > Desktop & Dock > Default web browser; macOS asks you to confirm, so no switch can do it), and sign in to Chrome to sync its bookmarks and extensions.
 

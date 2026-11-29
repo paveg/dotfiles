@@ -15,10 +15,14 @@
 # wsl and is restarted only after a failure, the ssh config is a store copy on
 # macOS
 # alone, ~/.config/karabiner is one directory link into the checkout on the Macs
-# and absent on wsl, the global mise config refuses the asdf backend, the built
+# and absent on wsl, the karabiner.json it links parses and holds the Caps Lock
+# and lone-Command remaps, the committed .gitignore keeps the automatic_backups/
+# Karabiner writes there out of the checkout's status, the global mise config
+# refuses the asdf backend, the built
 # atuin
 # accepts the atuin config, and on macOS the switch sets the launchd variables
-# for GUI apps and the generated /etc/zshrc leaves completion and the prompt to
+# for GUI apps, hands home-manager the extension it renames a target an app
+# already owns to, and the generated /etc/zshrc leaves completion and the prompt to
 # $ZDOTDIR/.zshrc and the Brewfile it hands `brew bundle` holds the macOS GUI
 # apps and the trusted tap one of them comes from, installed without an upgrade
 # and without a cleanup, by a Homebrew that nix-homebrew sets up for the primary
@@ -124,6 +128,19 @@ if [[ $host != wsl ]]; then
   karabiner_want=".config/karabiner:recursive=false"
   linked_files+=(.config/karabiner)
 fi
+# home-manager.backupFileExtension in nix/darwin.nix: the suffix the switch
+# renames a target to when an app or an earlier setup owns it already.
+backup_ext=before-dotfiles
+# The remaps the owner relies on, as the keys Karabiner sends: read as values
+# out of the profile Karabiner loads, so reformatting karabiner.json or
+# rewording a rule's description changes nothing here.
+karabiner_json=$repo_dir/home/.config/karabiner/karabiner.json
+karabiner_caps_lock=left_control
+karabiner_left_command=japanese_eisuu
+karabiner_right_command=japanese_kana
+# What Karabiner writes into the directory it reads, which on the Macs is the
+# checkout, under a name of the form it uses.
+karabiner_backup=home/.config/karabiner/automatic_backups/karabiner_20260101.json
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
@@ -327,6 +344,16 @@ else
       ok activate-installs-op
     else
       fail activate-installs-op "$system/activate installs '$install_op' on line ${install_op_line:-none}, home-manager activates on line ${home_manager_line:-none}"
+    fi
+    # The suffix a target that an app or an earlier setup owns is renamed to.
+    # nix-darwin's home-manager module passes it in the environment of the
+    # script it calls, not in `activate` itself, so read it from that script.
+    hm_script=$(grep -ohE "/nix/store/[a-z0-9]+-activation-$user\$" "$system/activate" | head -1)
+    if [[ -r $hm_script ]]; then
+      is home-manager-backup-ext "$backup_ext" \
+        "$(sed -nE "s/^export HOME_MANAGER_BACKUP_EXT='?([^']*)'?\$/\1/p" "$hm_script")"
+    else
+      fail home-manager-backup-ext "$system/activate calls no home-manager activation script for $user: '$hm_script'"
     fi
     path_profile=$system/etc/profiles/per-user/$user
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
@@ -560,6 +587,49 @@ if grep -qF "client config: \"$atuin_dir/config/config.toml\"" <<<"$atuin_out"; 
   ok atuin-reads-config
 else
   fail atuin-reads-config "$(tr '\n' ' ' <<<"$atuin_out" | cut -c1-300)"
+fi
+
+# The Karabiner configuration the Macs link, as Karabiner reads it: valid JSON,
+# and the remaps in the one profile it loads. Checked on every host, because the
+# file is tracked on every host and only the link is macOS-only.
+karabiner_keys() { # <jq filter over the selected profile>
+  "$profile/bin/jq" -r "[.profiles[] | select(.selected == true) | $1] | join(\" \")" \
+    "$karabiner_json" 2>>"$work_dir/karabiner.err"
+}
+if "$profile/bin/jq" -e . "$karabiner_json" >/dev/null 2>>"$work_dir/karabiner.err"; then
+  ok karabiner-json-parses
+  is karabiner-caps-lock "$karabiner_caps_lock" \
+    "$(karabiner_keys '.simple_modifications[] | select(.from.key_code == "caps_lock") | .to[].key_code')"
+  for entry in "left:$karabiner_left_command" "right:$karabiner_right_command"; do
+    side=${entry%%:*} want=${entry#*:}
+    is "karabiner-$side-command-alone" "$want" \
+      "$(karabiner_keys ".complex_modifications.rules[].manipulators[] | select(.from.key_code == \"${side}_command\") | .to_if_alone[].key_code")"
+  done
+else
+  fail karabiner-json-parses "$karabiner_json: $(brief "$work_dir/karabiner.err")"
+  fail karabiner-caps-lock "$karabiner_json does not parse"
+  fail karabiner-left-command-alone "$karabiner_json does not parse"
+  fail karabiner-right-command-alone "$karabiner_json does not parse"
+fi
+
+# Karabiner writes automatic_backups/ into that same directory, so the
+# committed .gitignore has to keep those files out of `git status`. A scratch
+# repository with an empty HOME and no system configuration, so the answer
+# comes from that file alone and not from a global excludes file or from this
+# checkout's own index.
+ignore_repo=$work_dir/ignore-repo
+mkdir -p "$ignore_repo/$(dirname "$karabiner_backup")"
+: >"$ignore_repo/$karabiner_backup"
+scratch_git() { # <git-arg>...
+  (cd "$ignore_repo" && env -i HOME="$zsh_home" PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 \
+    "$profile/bin/git" "$@" 2>&1)
+}
+if cp "$repo_dir/.gitignore" "$ignore_repo/.gitignore" 2>"$work_dir/ignore.err" &&
+  scratch_git init -q >/dev/null && scratch_git check-ignore -q "$karabiner_backup"; then
+  ok karabiner-ignores-backups
+else
+  fail karabiner-ignores-backups \
+    "$repo_dir/.gitignore does not ignore $karabiner_backup: $(brief "$work_dir/ignore.err")"
 fi
 
 summary
