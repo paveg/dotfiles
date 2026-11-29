@@ -301,6 +301,21 @@ if runs per-user; then
     expect_caught homebrew-brewfile 'one of the macOS apps is dropped from the cask list' \
       nix/darwin.nix $'    "raycast"\n' ''
 
+    # The casks one host adds through hosts/<host>.nix.
+    if [[ $host == personal-mac ]]; then
+      expect_caught homebrew-brewfile 'personal-mac loses one of its own apps' \
+        hosts/personal-mac.nix $'    "discord"\n' ''
+
+      expect_caught homebrew-brewfile "the host's casks are never added to the list" \
+        nix/darwin.nix $'  ]\n  ++ host.casks;\n' $'  ];\n'
+    else
+      expect_caught homebrew-brewfile "$host loses its own app" \
+        "hosts/$host.nix" 'casks = [ "slack" ];' 'casks = [ ];'
+
+      expect_caught homebrew-brewfile "$host gets an app of personal-mac's too" \
+        "hosts/$host.nix" 'casks = [ "slack" ];' 'casks = [ "slack" "discord" ];'
+    fi
+
     # An untrusted tap aborts activation on Homebrew 6.0.0 and later, so the
     # casks would never be installed.
     expect_caught homebrew-brewfile 'the tap Orca comes from is not trusted' \
