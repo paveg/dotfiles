@@ -99,12 +99,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name != 'pull_request')
+        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name != 'pull_request')
+        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       - name: Build the guard hooks
         if: needs.changes.outputs.changed != 'false' && startsWith(matrix.shard, '0/')
         run: nix build --no-link ".#block-destructive-db" ".#block-sensitive-read" ".#check-reply-language"
@@ -115,7 +115,7 @@ jobs:
         if: needs.changes.outputs.changed != 'false' && startsWith(matrix.shard, '0/')
         run: tests/reply-language.sh "$(nix build --no-link --print-out-paths .#check-reply-language)/bin/check-reply-language"
       - name: Check that each guard check fails on a deliberately broken guard
-        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
+        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           MUTATE_OS: linux
           MUTATE_SHARD: ${{ matrix.shard }}

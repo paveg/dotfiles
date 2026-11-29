@@ -2,12 +2,17 @@ name: agents
 
 # No path filter: every pull request reports agents-passed, so it can be
 # required. The changes job decides whether the steps run; a step runs unless
-# that decision is 'false', so a push, which skips it, runs every step.
+# that decision is 'false', so a push or a nightly run, which skips it, runs
+# every step.
 on:
   push:
     branches: [main]
   pull_request:
-  # A manual run takes the push path: every step, the mutation steps included.
+  # The macOS mutation steps run nightly, at 03:00 JST, off the push path, so a
+  # merge does not fill the macOS runner pool.
+  schedule:
+    - cron: '0 18 * * *'
+  # A manual run takes every step, the mutation steps on both OSes included.
   workflow_dispatch:
 
 permissions:
@@ -74,11 +79,12 @@ jobs:
         if: needs.changes.outputs.changed != 'false'
         run: tests/agents.sh
       - name: Check that the settings checks that depend on macOS fail on a broken generator
-        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
+        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: MUTATE_OS=macos tests/mutate-agents.sh
 
   # The mutation step runs only on a push to main or a manual run. On a pull
-  # request the shards after the first skip every step and still succeed.
+  # request or a nightly run the shards after the first skip every step and
+  # still succeed.
   mutants:
     name: mutants (${{ matrix.os }}, ${{ matrix.runner }}, ${{ matrix.shard }})
     needs: changes
@@ -92,22 +98,52 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name != 'pull_request')
+        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name != 'pull_request')
+        if: needs.changes.outputs.changed != 'false' && (startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       - name: Generate settings.json for the personal and work profiles and check it
         if: needs.changes.outputs.changed != 'false' && startsWith(matrix.shard, '0/')
         run: tests/agents.sh
       - name: Check that each settings check fails on a deliberately broken generator
-        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
+        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           MUTATE_OS: linux
           MUTATE_SHARD: ${{ matrix.shard }}
           RUNNER: ${{ matrix.runner }}
         run: tests/"$RUNNER"
+
+  # A nightly run tests every merge since the last good one at once. This job
+  # lists those commits, so a nightly failure can be traced to a merge.
+  nightly-range:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the commits since the last successful nightly run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: agents.yml
+        run: |
+          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" --event schedule \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ -z "$previous" ]; then
+            echo "no earlier successful nightly run of $WORKFLOW: this run covers $(git rev-parse --short HEAD) and everything before it"
+          elif ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
+            echo "the last successful nightly run of $WORKFLOW tested $previous, which this checkout does not have"
+          else
+            echo "commits since the last successful nightly run of $WORKFLOW ($previous):"
+            git log --oneline "$previous..HEAD"
+          fi
 
   agents-passed:
     if: always()

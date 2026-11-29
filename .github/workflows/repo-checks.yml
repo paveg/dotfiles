@@ -32,7 +32,7 @@ jobs:
       - name: Scan the whole history of the checked-out commit
         run: nix shell --inputs-from . nixpkgs#gitleaks --command tests/gitleaks.sh
       - name: Check that the scan refuses what it must
-        if: github.event_name != 'pull_request'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: nix shell --inputs-from . nixpkgs#gitleaks --command tests/mutate-gitleaks.sh
 
   lefthook:
@@ -46,7 +46,7 @@ jobs:
       - name: Check what the installed pre-commit hook refuses
         run: nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks --command tests/lefthook.sh
       - name: Check that the hook checks fail on a broken configuration
-        if: github.event_name != 'pull_request'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks --command tests/mutate-lefthook.sh
 
   just:
@@ -60,7 +60,7 @@ jobs:
       - name: Check what each justfile recipe runs
         run: nix shell --inputs-from . nixpkgs#just --command tests/just.sh
       - name: Check that the recipe checks fail on a broken justfile
-        if: github.event_name != 'pull_request'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: nix shell --inputs-from . nixpkgs#just --command tests/mutate-just.sh
 
   deny-paths:
@@ -73,7 +73,7 @@ jobs:
       - name: Check that no tracked path matches an agent Read deny rule
         run: tests/deny-paths.sh
       - name: Check that the deny-path check refuses what it must
-        if: github.event_name != 'pull_request'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: tests/mutate-deny-paths.sh
 
   diff-check:

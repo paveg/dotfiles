@@ -101,8 +101,38 @@ mutant 'a mutant names an OS no workflow runs its runner on' run_coverage run-mu
   tests/mutate-ssh.sh "mutate_runs_on='linux macos'" "mutate_runs_on='macOS'"
 mutant 'a workflow stops running a runner on an OS one of its mutants declares' run_coverage run-mutate-ssh.sh \
   .github/workflows/shell.yml 'MUTATE_OS=macos tests/mutate-ssh.sh' 'true'
-mutant 'a mutation step runs on pull requests' run_coverage mutants-main-only-shell \
-  .github/workflows/shell.yml "runner.os == 'macOS' && github.event_name != 'pull_request'" "runner.os == 'macOS'"
+linux_rule="(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
+macos_rule="(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+mutant 'a macOS mutation step runs on pull requests' run_coverage mutants-macos-nightly-shell \
+  .github/workflows/shell.yml "runner.os == 'macOS' && $macos_rule" "runner.os == 'macOS'"
+mutant 'a macOS mutation step runs on a push to main' run_coverage mutants-macos-nightly-shell \
+  .github/workflows/shell.yml "runner.os == 'macOS' && $macos_rule" "runner.os == 'macOS' && $linux_rule"
+mutant 'a macOS mutation step adds a push to its nightly rule' run_coverage mutants-macos-nightly-nix \
+  .github/workflows/nix.yml "$macos_rule
+        env:
+          DOTFILES_HOST: \${{ matrix.host }}
+        run: tests/mutate-macos-defaults.sh" "$macos_rule || github.event_name == 'push'
+        env:
+          DOTFILES_HOST: \${{ matrix.host }}
+        run: tests/mutate-macos-defaults.sh"
+mutant 'a Linux mutation step also runs nightly' run_coverage mutants-linux-on-push-shell \
+  .github/workflows/shell.yml "runner.os == 'Linux' && $linux_rule" "runner.os == 'Linux' && github.event_name != 'pull_request'"
+mutant 'a Linux mutation step runs on pull requests' run_coverage mutants-linux-on-push-repo-checks \
+  .github/workflows/repo-checks.yml "if: $linux_rule
+        run: tests/mutate-deny-paths.sh" 'if: true
+        run: tests/mutate-deny-paths.sh'
+mutant 'a mutation step in a job on both OSes does not say which one it runs on' run_coverage mutants-os-shell \
+  .github/workflows/shell.yml "runner.os == 'Linux' && $linux_rule" "$linux_rule"
+mutant 'a workflow with macOS mutation steps loses its nightly schedule' run_coverage mutants-on-schedule-nix \
+  .github/workflows/nix.yml "    - cron: '0 18 * * *'" "    - cron: '0 18 * * 0'"
+mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutants-on-main-agents mutants-on-schedule-agents' \
+  .github/workflows/agents.yml '  workflow_dispatch:' '  release:'
+mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-agents \
+  .github/workflows/agents.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
+mutant 'a configuration check runs only nightly' run_coverage checks-on-pr-nix \
+  .github/workflows/nix.yml "!= 'false'
+        run: tests/packages.sh" "!= 'false' && $macos_rule
+        run: tests/packages.sh"
 mutant 'a configuration check skips pull requests' run_coverage checks-on-pr-shell \
   .github/workflows/shell.yml "!= 'false'
         run: tests/ssh.sh" "!= 'false' && github.event_name != 'pull_request'
