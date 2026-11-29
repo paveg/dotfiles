@@ -79,6 +79,33 @@ mode_of() { # <file>
   ls -l "$1" 2>/dev/null | cut -c1-10
 }
 
+# The status line as settings.json names it: a store wrapper that runs
+# claude-powerline with a configuration from the store. Run with no PATH, as a
+# GUI-started Claude Code may be, in a repository on a known branch, it must
+# draw the model's name and that branch on one line at 80 columns; a git that
+# is not found draws the branch as "detached".
+status_line_re='^/nix/store/[a-z0-9]+-claude-powerline/bin/claude-powerline$'
+status_line_repo=$work_dir/status-line-repo
+git -c init.defaultBranch=status-line-branch init -q "$status_line_repo"
+status_line_draws() { # <settings-file>
+  local command out
+  command=$(jq -er '.statusLine | select(.type == "command") | .command' "$1") || return 1
+  [[ $command =~ $status_line_re ]] || return 1
+  out=$(cd "$status_line_repo" && env -i HOME="$work_dir" COLUMNS=80 "$command" <<<"{\"session_id\":\"agents-test\",\"model\":{\"id\":\"claude-test\",\"display_name\":\"Status Line Test\"},\"workspace\":{\"current_dir\":\"$status_line_repo\"},\"cwd\":\"$status_line_repo\"}") ||
+    return 1
+  [[ $out == *'Status Line Test'* && $out == *status-line-branch* && $(wc -l <<<"$out") -eq 1 ]]
+}
+# Only the segments that price a transcript fetch anything, so none of them
+# may be on in any line of the configuration the wrapper passes.
+status_line_offline() { # <settings-file>
+  local command config
+  command=$(jq -er '.statusLine.command' "$1") || return 1
+  [[ $command =~ $status_line_re ]] || return 1
+  config=$(grep -oE -- '--config=/nix/store/[a-z0-9]+-claude-powerline\.json' "$command" | cut -d= -f2) || return 1
+  jq -e '[.display.lines[]?.segments | to_entries[] | select((.key | IN("session", "today", "month")) and .value.enabled != false)] == []' \
+    "$config"
+}
+
 check_settings() { # <side> <settings-file>
   local side=$1 file=$2 name
   check "valid-json-$side" "$file is not a JSON object" jq -e 'type == "object"' "$file"
@@ -96,6 +123,10 @@ check_settings() { # <side> <settings-file>
     jq -e --arg c "$(hook_path check-reply-language)" \
     '[.hooks.Stop[]? | .hooks[]? | select(.type == "command" and .command == $c)]
      | length == 1 and (.[0] | has("onFailure") | not)' "$file"
+  check "status-line-$side" "the status line is not the claude-powerline store wrapper drawing the model and the git branch on one line with no PATH" \
+    status_line_draws "$file"
+  check "status-line-offline-$side" "the status line enables a segment that fetches a pricing table (session, today, month)" \
+    status_line_offline "$file"
   check "orca-$side" "Orca's 16 entries are not each present exactly once" \
     jq -e --slurpfile o "$orca" \
     '.hooks as $h | [$o[0].hooks | to_entries[] | .key as $e | .value[] as $g
