@@ -206,7 +206,12 @@ expect_caught 'dropin-mode-personal dropin-mode-work' 'the drop-in is readable b
 expect_caught dropin-unwritable-fails 'a drop-in that cannot be written lets the switch go on' "$generator" \
   'write_file "$dropin" 644 "$managed"' 'write_file "$dropin" 644 "$managed" || true'
 expect_caught 'status-line-personal status-line-work' 'the status line runs through npx' nix/agents.nix \
-  'command = "${pkgs.lib.getExe pkgs.claude-powerline} --config' 'command = "npx -y @owloops/claude-powerline@latest --config'
+  'command = pkgs.lib.getExe claude-powerline;' 'command = "npx -y @owloops/claude-powerline@latest";'
+expect_caught 'status-line-personal status-line-work' 'the status line finds git on PATH, so a GUI launch draws every repository as detached' nix/agents.nix \
+  '      pkgs.git
+      pkgs.ps' '      pkgs.ps'
+expect_caught_jq 'status-line-personal status-line-work' 'the status line wraps onto more lines in a narrow terminal' \
+  home/.claude/claude-powerline.json '.display.autoWrap = true'
 expect_caught 'status-line-personal status-line-work' 'settings.json names no status line' nix/agents.nix \
   '  settingsHooks.statusLine = {' '  settingsHooks.statusLineOff = {'
 expect_caught_jq 'status-line-offline-personal status-line-offline-work' 'the status line prices the session from a fetched table' \
