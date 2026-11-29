@@ -27,7 +27,8 @@
 # apps and the trusted tap one of them comes from, installed without an upgrade
 # and without a cleanup, by a Homebrew that nix-homebrew sets up for the primary
 # user before that `brew bundle` runs and leaves able to tap, and only
-# personal-mac runs the open-source tailscaled from launchd with its CLI on PATH.
+# personal-mac runs the open-source tailscaled from launchd with its CLI on PATH
+# and never sleeps.
 # Usage: tests/packages.sh [repo-dir]
 # Env: DOTFILES_HOST selects the host (default: personal-mac on macOS, wsl
 #      elsewhere). ZSH_BIN overrides the zsh to test.
@@ -122,6 +123,10 @@ brewfile_flags='--no-upgrade'
 # whether the system profile has the CLI the setup steps call.
 tailscale_want='daemons=0 RunAtLoad= cli=absent'
 [[ $host == personal-mac ]] && tailscale_want='daemons=1 RunAtLoad=true cli=present'
+# The same host never sleeps: the lines of activate that set computer sleep,
+# none elsewhere, so another Mac's own setting is left alone.
+sleep_want=''
+[[ $host == personal-mac ]] && sleep_want="systemsetup -setComputerSleep 'never' &> /dev/null"
 # <link>:<file under home/>, where the file that is linked depends on the OS.
 platform=darwin
 [[ $host == wsl ]] && platform=wsl
@@ -376,6 +381,8 @@ else
     [[ -x $system/sw/bin/tailscale ]] && tailscale_cli=present
     is tailscale "$tailscale_want" \
       "daemons=${#tailscaled_plists[@]} RunAtLoad=$tailscaled_run_at_load cli=$tailscale_cli"
+    is computer-sleep "$sleep_want" \
+      "$(grep -E '^[[:space:]]*systemsetup -setComputerSleep' "$system/activate" | sed -E 's/^[[:space:]]+//' | tr '\n' ' ' | sed 's/ $//')"
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
     # generated /etc/zshrc, read before it, does neither. The header proves the
     # file is nix-darwin's and not missing.

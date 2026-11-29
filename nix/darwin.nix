@@ -47,6 +47,10 @@ in
   # (ADR 0010): only it, not the GUI app, can be a Tailscale SSH server. The
   # node joins the tailnet by hand, with `tailscale up --ssh`.
   services.tailscale.enable = host.tailscale or false;
+  # The same host stays awake, or the phone cannot reach it (ADR 0010).
+  # nix-darwin runs `systemsetup -setComputerSleep` on each switch; null leaves
+  # other hosts' sleep setting alone.
+  power.sleep.computer = if host.tailscale or false then "never" else null;
 
   # Installs op at /usr/local/bin/op, the path nix/vaults.nix gives the render and restore steps.
   programs._1password.enable = true;
