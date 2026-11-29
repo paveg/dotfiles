@@ -311,6 +311,9 @@ if [[ $host == wsl ]]; then
     is generation-home-path "$profile" "$(readlink "$generation/home-path" 2>"$work_dir/readlink.err")"
     # wsl calls op.exe on the Windows side and installs no op of its own.
     is activate-no-op-install "" "$(grep -E '1password-cli|/usr/local/bin/op' "$generation/activate" 2>&1 | tr '\n' ' ')"
+    # The standalone switch takes the suffix from its own activate script.
+    is home-manager-backup-ext "$backup_ext" \
+      "$(sed -nE "s/^ *\[\[ -v HOME_MANAGER_BACKUP_EXT \]\] \|\| export HOME_MANAGER_BACKUP_EXT='?([^']*)'?\$/\1/p" "$generation/activate")"
   fi
   path_profile=$profile
 else
@@ -449,9 +452,11 @@ if [[ -n ${path_profile-} ]]; then
   fi
   # The prompt as a terminal shows it: an interactive zsh on a zsh/zpty
   # terminal, with this repository's home files and this profile as
-  # ~/.nix-profile, cds into a repository with one staged and one untracked
-  # file, under a kubeconfig context and an AWS profile. The right prompt is
-  # read after gitstatusd has answered.
+  # ~/.nix-profile, cds into a repository with one stash, one staged and one
+  # untracked file, over SSH, under a production kubeconfig context and a
+  # production AWS profile, at 90 columns, where main's prompt still drew
+  # both. The right prompt is read after gitstatusd has
+  # answered.
   p10k_home=$work_dir/p10k-home
   p10k_repo=$p10k_home/work/dots-probe-repo
   mkdir -p "$p10k_home/.kube" "$p10k_repo/a/b"
@@ -462,18 +467,29 @@ apiVersion: v1
 kind: Config
 clusters: [{name: probe-cluster, cluster: {server: "https://127.0.0.1:1"}}]
 users: [{name: probe-user, user: {}}]
-contexts: [{name: probe-ctx, context: {cluster: probe-cluster, user: probe-user, namespace: probe-ns}}]
-current-context: probe-ctx
+contexts: [{name: probe-prod-ctx, context: {cluster: probe-cluster, user: probe-user, namespace: probe-ns}}]
+current-context: probe-prod-ctx
 KUBE
-  env -i HOME="$p10k_home" PATH=/usr/bin:/bin "$profile/bin/git" init -q -b dots-probe-branch "$p10k_repo" \
-    2>>"$work_dir/p10k.err"
-  touch "$p10k_repo/staged" "$p10k_repo/untracked"
-  env -i HOME="$p10k_home" PATH=/usr/bin:/bin "$profile/bin/git" -C "$p10k_repo" add staged \
-    2>>"$work_dir/p10k.err"
-  p10k_screen=$(cd "$work_dir" && "$zsh_bin" -fc '
+  # A HOME of its own: the one above holds this repository's git config, which
+  # signs every commit.
+  mkdir -p "$work_dir/p10k-git-home"
+  p10k_git() { # <git-arg>...
+    env -i HOME="$work_dir/p10k-git-home" PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 \
+      GIT_AUTHOR_NAME=probe GIT_AUTHOR_EMAIL=probe@example.invalid \
+      GIT_COMMITTER_NAME=probe GIT_COMMITTER_EMAIL=probe@example.invalid \
+      "$profile/bin/git" -C "$p10k_repo" "$@" >/dev/null 2>>"$work_dir/p10k.err"
+  }
+  p10k_git init -q -b dots-probe-branch
+  p10k_git commit -q --allow-empty -m probe
+  touch "$p10k_repo/stashed" "$p10k_repo/staged" "$p10k_repo/untracked"
+  p10k_git add stashed
+  p10k_git stash push -q
+  p10k_git add staged
+  p10k_raw=$(cd "$work_dir" && "$zsh_bin" -fc '
     zmodload zsh/zpty zsh/zselect zsh/datetime || exit 1
-    zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-aws \
-      COLUMNS=120 LINES=40 "$2" -i || exit 1
+    setopt extendedglob
+    zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-prod \
+      SSH_CONNECTION=192.0.2.1 COLUMNS=90 LINES=40 "$2" -i || exit 1
     out=
     drain() { # <seconds>
       local end=$((EPOCHREALTIME + $1)) line
@@ -483,30 +499,55 @@ KUBE
     }
     drain 5
     zpty -w probe "cd ${(q)3}/a/b"
-    drain 8
+    # gitstatusd answers on its own time: on a busy machine p10k first draws
+    # "loading" and redraws once the counts arrive, so wait for them.
+    deadline=$((EPOCHREALTIME + 30))
+    drain 2
+    while [[ ${out//$'\''\e'\''\[[0-9;?]#[a-zA-Z]/} != *"dots-probe-branch *1 ?1"* ]] && ((EPOCHREALTIME < deadline)); do
+      drain 1
+    done
+    drain 1
     zpty -w probe exit
     drain 1
     zpty -d probe
-    print -r -- "$out"' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" 2>>"$work_dir/p10k.err" |
-    sed $'s/\e\\[[0-9;?]*[a-zA-Z]//g; s/\e[()][0-9A-B]//g; s/\e[=>78]//g' | tr -d '\r')
-  p10k_line=$(grep -m1 '^dots-probe-repo/' <<<"$p10k_screen" || true)
-  p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err")"
+    print -r -- "$out"' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" 2>>"$work_dir/p10k.err")
+  p10k_screen=$(sed $'s/\e\\[[0-9;?]*[a-zA-Z]//g; s/\e[()][0-9A-B]//g; s/\e[=>78]//g' <<<"$p10k_raw" | tr -d '\r')
+  # The line the prompt drew last, after any "loading" draw, and not the echo
+  # of the cd command, whose path has a slash before the repository's name.
+  p10k_line=$(grep -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
+  # Line two: the prompt character, then user@host and the time on its right.
+  p10k_line2=$(grep -A1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
+  p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err") line two: '$p10k_line2'"
   # The path starts at the repository root, and the branch carries its counts.
+  if [[ -n $p10k_line ]]; then
+    ok p10k-dir-from-repo-root
+  else
+    fail p10k-dir-from-repo-root "$p10k_detail"
+  fi
   case $p10k_line in
-  'dots-probe-repo/a/b '*) ok p10k-dir-from-repo-root ;;
-  *) fail p10k-dir-from-repo-root "$p10k_detail" ;;
-  esac
-  case $p10k_line in
-  *' dots-probe-branch *1 ?1 '*) ok p10k-git-status ;;
+  *' dots-probe-branch *1 ?1 ≡1 '*) ok p10k-git-status ;;
   *) fail p10k-git-status "$p10k_detail" ;;
   esac
   case $p10k_line in
-  *' k8s:probe-ctx/probe-ns'*) ok p10k-kubecontext ;;
+  *' probe-prod-ctx/probe-ns '*) ok p10k-kubecontext ;;
   *) fail p10k-kubecontext "$p10k_detail" ;;
   esac
-  case $p10k_line in
-  *' aws:probe-aws') ok p10k-aws ;;
-  *) fail p10k-aws "$p10k_detail" ;;
+  # The profile ends line one, and the typed exit follows the time on line two.
+  if [[ $p10k_line =~ ' probe-prod'( |$) ]]; then ok p10k-aws; else fail p10k-aws "$p10k_detail"; fi
+  case $p10k_line2 in
+  *" $(id -un)@"*) ok p10k-ssh-context ;;
+  *) fail p10k-ssh-context "$p10k_detail" ;;
+  esac
+  if [[ $p10k_line2 =~ ' '[0-2][0-9]:[0-5][0-9]:[0-5][0-9] ]]; then ok p10k-time; else fail p10k-time "$p10k_detail"; fi
+  # A production context and profile are drawn in Tokyo Night's red, #f7768e.
+  p10k_red=$'\e[38;2;247;118;142m'
+  case $p10k_raw in
+  *"$p10k_red"probe-prod-ctx*) ok p10k-kubecontext-prod-red ;;
+  *) fail p10k-kubecontext-prod-red "$p10k_detail" ;;
+  esac
+  case $p10k_raw in
+  *"$p10k_red"probe-prod$'\e['*) ok p10k-aws-prod-red ;;
+  *) fail p10k-aws-prod-red "$p10k_detail" ;;
   esac
   # The one compinit in .zshrc reads each profile's site-functions, so the
   # wrapper has to bring gh's completion there.
