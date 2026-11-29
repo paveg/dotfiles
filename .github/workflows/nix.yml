@@ -47,7 +47,9 @@ jobs:
     needs: changes
     # With every step skipped, the job needs no macOS runner.
     runs-on: ${{ needs.changes.outputs.changed == 'false' && 'ubuntu-latest' || 'macos-latest' }}
-    timeout-minutes: 15
+    # The mutation steps run every mutant whenever an input changed, which
+    # took the job past 15 minutes on a busy runner (run 46242632805).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
