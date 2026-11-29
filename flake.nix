@@ -73,7 +73,14 @@
           host = wsl;
           managedSettings = null;
         };
-        modules = [ ./nix/home.nix ];
+        modules = [
+          ./nix/home.nix
+          # The Macs' home-manager.backupFileExtension for the standalone
+          # switch: a real directory where a link goes, such as a ~/.claude/rules
+          # that /setup-pstack wrote by hand, is renamed instead of stopping
+          # the switch in home-manager's collision check.
+          { home.backupFileExtension = "before-dotfiles"; }
+        ];
       };
     };
 }
