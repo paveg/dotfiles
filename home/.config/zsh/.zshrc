@@ -6,6 +6,19 @@ elif [[ -n ${TMUX-} ]] && ! infocmp $TERM &>/dev/null; then
   export TERM=screen-256color
 fi
 
+# powerlevel10k draws the prompt on a terminal, from the first profile on PATH
+# that has it. Without a terminal, as under an agent or CI, nobody reads the
+# prompt, so the plain one below stays and gitstatusd never starts.
+dots_p10k_theme=()
+if [[ -n $TTY ]]; then
+  dots_p10k_theme=(${^_dots_path:h}/share/zsh-powerlevel10k/powerlevel10k.zsh-theme(N))
+fi
+# Its instant prompt draws the last session's prompt before the rest of this
+# file runs, so it comes before anything that could print or read input.
+if (( $#dots_p10k_theme )) && [[ -r $XDG_CACHE_HOME/p10k-instant-prompt-${(%):-%n}.zsh ]]; then
+  source $XDG_CACHE_HOME/p10k-instant-prompt-${(%):-%n}.zsh
+fi
+
 # History stays in memory so that atuin is the only history on disk.
 SAVEHIST=0
 HISTSIZE=100000
@@ -31,7 +44,13 @@ autoload -Uz compinit
 # -i: never ask about insecure directories, which would read from stdin without a tty.
 compinit -i -d $XDG_CACHE_HOME/zsh/zcompdump
 
-PROMPT='%~ %# '
+if (( $#dots_p10k_theme )); then
+  source $dots_p10k_theme[1]
+  source $ZDOTDIR/.p10k.zsh
+else
+  PROMPT='%~ %# '
+fi
+unset dots_p10k_theme
 
 # A program that died with mouse reporting on leaves the terminal printing
 # escape sequences on scroll; turn it off once, at the first prompt.
