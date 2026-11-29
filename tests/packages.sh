@@ -305,6 +305,9 @@ if [[ $host == wsl ]]; then
     is generation-home-path "$profile" "$(readlink "$generation/home-path" 2>"$work_dir/readlink.err")"
     # wsl calls op.exe on the Windows side and installs no op of its own.
     is activate-no-op-install "" "$(grep -E '1password-cli|/usr/local/bin/op' "$generation/activate" 2>&1 | tr '\n' ' ')"
+    # The standalone switch takes the suffix from its own activate script.
+    is home-manager-backup-ext "$backup_ext" \
+      "$(sed -nE "s/^ *\[\[ -v HOME_MANAGER_BACKUP_EXT \]\] \|\| export HOME_MANAGER_BACKUP_EXT='?([^']*)'?\$/\1/p" "$generation/activate")"
   fi
   path_profile=$profile
 else
