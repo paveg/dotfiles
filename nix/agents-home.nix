@@ -41,7 +41,9 @@ in
       );
 
   # A regular file, not a home.file link: Claude Code and Orca write to it.
-  home.activation.claudeSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+  # After opDocuments, so a wiped personal host merges the settings.local.json
+  # that step restores in the same switch; work-mac has no such step.
+  home.activation.claudeSettings = lib.hm.dag.entryAfter [ "writeBoundary" "opDocuments" ] ''
     run ${lib.getExe agents.claude-settings} settings ${host.profile} ${lib.escapeShellArg config.home.homeDirectory}${
       lib.optionalString (managedSettings != null) " ${lib.escapeShellArg managedSettings}"
     }
