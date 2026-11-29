@@ -165,6 +165,10 @@ expect_caught_jq no-telemetry-personal 'the tracked personal profile exports pro
   home/.claude/settings.personal.json '.env.OTEL_LOG_USER_PROMPTS = "true"'
 expect_caught_jq 'no-telemetry-work no-telemetry-no-profile' 'telemetry is turned on in the common settings' \
   home/.claude/settings.common.json '. + {env: {CLAUDE_CODE_ENABLE_TELEMETRY: "1"}}'
+expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not enabled in the common settings' \
+  home/.claude/settings.common.json 'del(.enabledPlugins)'
+expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'the pstack marketplace points elsewhere' \
+  home/.claude/settings.common.json '.extraKnownMarketplaces["cursor-plugins"].source.repo = "cursor/other"'
 expect_caught_jq no-telemetry-work 'the work profile carries the exporter shape' \
   profiles/work.example/claude/settings.work.json '.env.OTEL_METRICS_EXPORTER = "otlp"'
 expect_caught_jq env-strings-personal 'an env value is not a string' \
