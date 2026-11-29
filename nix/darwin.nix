@@ -46,6 +46,9 @@ in
   # Installs op at /usr/local/bin/op, the path nix/vaults.nix gives the render and restore steps.
   programs._1password.enable = true;
 
+  # The font home/.config/ghostty/config names.
+  fonts.packages = [ pkgs.udev-gothic-nf ];
+
   # The macOS GUI apps (ADR 0014). Homebrew itself comes from nix-homebrew in
   # flake.nix.
   homebrew.enable = true;
