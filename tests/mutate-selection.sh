@@ -2,8 +2,8 @@
 # Break one condition of the runner selection at a time: of tests/lib/mutate.sh,
 # which tests/selection.sh must catch, of the workflow selection in
 # tests/workflow-changed.sh and that helper, which tests/workflow-selection.sh
-# must catch, and of what a runner declares, which tests/mutation-coverage.sh
-# must catch.
+# must catch, and of what a runner declares and of where the workflows run it,
+# which tests/mutation-coverage.sh must catch.
 # SC2016: each mutation target is literal source text, not an expansion.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -101,6 +101,16 @@ mutant 'a mutant names an OS no workflow runs its runner on' run_coverage run-mu
   tests/mutate-ssh.sh "mutate_runs_on='linux macos'" "mutate_runs_on='macOS'"
 mutant 'a workflow stops running a runner on an OS one of its mutants declares' run_coverage run-mutate-ssh.sh \
   .github/workflows/shell.yml 'MUTATE_OS=macos tests/mutate-ssh.sh' 'true'
+mutant 'a mutation step runs on pull requests' run_coverage mutants-main-only-shell \
+  .github/workflows/shell.yml "runner.os == 'macOS' && github.event_name != 'pull_request'" "runner.os == 'macOS'"
+mutant 'a configuration check skips pull requests' run_coverage checks-on-pr-shell \
+  .github/workflows/shell.yml "!= 'false'
+        run: tests/ssh.sh" "!= 'false' && github.event_name != 'pull_request'
+        run: tests/ssh.sh"
+mutant 'a workflow with mutation steps stops running on a push to main' run_coverage mutants-on-main-shell \
+  .github/workflows/shell.yml '    branches: [main]' '    branches: [release]'
+mutant 'no workflow runs a runner that is not on tests/lib/mutate.sh' run_coverage run-mutate-deny-paths.sh \
+  .github/workflows/repo-checks.yml 'run: tests/mutate-deny-paths.sh' 'run: true'
 mutant 'a shard also takes the mutants of the shards before it' run_coverage \
   'shards-mutate-ssh.sh shards-mutate.sh shards-mutate-hooks.sh' \
   "$lib" '(((mutate_declared - 1) % mutate_shard_count != mutate_shard_index))' \

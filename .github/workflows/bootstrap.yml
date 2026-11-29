@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A manual run takes the push path: every step, the mutation steps included.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,10 +18,6 @@ concurrency:
   # a group of its own per commit, so no run on main is ever cancelled.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  # A pull request runs a mutation script only when one of its inputs changed.
-  MUTATE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
 
 jobs:
   changes:
@@ -49,6 +47,8 @@ jobs:
       - name: Decide whether the pull request changed an input of this workflow
         id: inputs
         if: github.event_name == 'pull_request' && steps.guard.outputs.self != 'true'
+        env:
+          MUTATE_BASE: origin/${{ github.base_ref }}
         run: tests/workflow-changed.sh bootstrap >>"$GITHUB_OUTPUT"
 
   # The script with every command it calls stubbed, on bash 5 and on macOS's
@@ -72,7 +72,7 @@ jobs:
         if: needs.changes.outputs.changed != 'false'
         run: tests/bootstrap.sh
       - name: Check that the bootstrap checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false' && runner.os == 'Linux'
+        if: needs.changes.outputs.changed != 'false' && runner.os == 'Linux' && github.event_name != 'pull_request'
         run: MUTATE_OS=linux tests/mutate-bootstrap.sh
 
   bootstrap-passed:
