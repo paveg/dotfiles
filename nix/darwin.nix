@@ -45,7 +45,7 @@ in
 
   # The open-source tailscaled as a launchd daemon, on the unattended host alone
   # (ADR 0010): only it, not the GUI app, can be a Tailscale SSH server. The
-  # node joins the tailnet by hand, with `tailscale up --ssh`.
+  # node joins the tailnet through scripts/unattended-setup.sh (`tailscale up --ssh`).
   services.tailscale.enable = host.tailscale or false;
   # The same host stays awake, or the phone cannot reach it (ADR 0010).
   # nix-darwin runs `systemsetup -setComputerSleep` on each switch; null leaves

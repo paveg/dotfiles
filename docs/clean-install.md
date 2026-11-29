@@ -155,6 +155,6 @@ Things that may go wrong (**Unverified**):
    scripts/unattended-setup.sh
    ```
 
-   It asks for the `sudo` password and a sign-in in the browser, installs the Orca service, and prints what is left: disabling key expiry for this device in Tailscale's admin console, Tailscale on the phone, and the `orca pair --mobile` command whose QR code Orca Mobile scans.
+   While Tailscale is not up yet, it asks for the `sudo` password and a sign-in in the browser. It installs the Orca service, and prints what is left: disabling key expiry for this device in Tailscale's admin console, Tailscale on the phone, and the `orca pair --mobile` command whose QR code Orca Mobile scans.
 
 8. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.
