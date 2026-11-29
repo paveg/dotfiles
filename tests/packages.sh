@@ -467,6 +467,7 @@ KUBE
   p10k_git add staged
   p10k_raw=$(cd "$work_dir" && "$zsh_bin" -fc '
     zmodload zsh/zpty zsh/zselect zsh/datetime || exit 1
+    setopt extendedglob
     zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-prod \
       SSH_CONNECTION=192.0.2.1 COLUMNS=90 LINES=40 "$2" -i || exit 1
     out=
@@ -478,17 +479,24 @@ KUBE
     }
     drain 5
     zpty -w probe "cd ${(q)3}/a/b"
-    drain 8
+    # gitstatusd answers on its own time: on a busy machine p10k first draws
+    # "loading" and redraws once the counts arrive, so wait for them.
+    deadline=$((EPOCHREALTIME + 30))
+    drain 2
+    while [[ ${out//$'\''\e'\''\[[0-9;?]#[a-zA-Z]/} != *"dots-probe-branch *1 ?1"* ]] && ((EPOCHREALTIME < deadline)); do
+      drain 1
+    done
+    drain 1
     zpty -w probe exit
     drain 1
     zpty -d probe
     print -r -- "$out"' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" 2>>"$work_dir/p10k.err")
   p10k_screen=$(sed $'s/\e\\[[0-9;?]*[a-zA-Z]//g; s/\e[()][0-9A-B]//g; s/\e[=>78]//g' <<<"$p10k_raw" | tr -d '\r')
-  # The line the prompt drew, not the echo of the cd command, whose path has a
-  # slash before the repository's name.
-  p10k_line=$(grep -m1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" || true)
+  # The line the prompt drew last, after any "loading" draw, and not the echo
+  # of the cd command, whose path has a slash before the repository's name.
+  p10k_line=$(grep -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
   # Line two: the prompt character, then user@host and the time on its right.
-  p10k_line2=$(grep -A1 -m1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | sed -n 2p || true)
+  p10k_line2=$(grep -A1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
   p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err") line two: '$p10k_line2'"
   # The path starts at the repository root, and the branch carries its counts.
   if [[ -n $p10k_line ]]; then
