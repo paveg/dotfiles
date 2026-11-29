@@ -14,7 +14,7 @@ Check this table before the wipe. Each row is something the current `main` does 
 | No Tailscale and no `power.sleep` setting in `nix/darwin.nix`, and no `scripts/unattended-setup.sh`. | PAV-48 | The Mac is not reachable from Orca Mobile away from home until those land. |
 | No `justfile`. | — | Later switches use `darwin-rebuild` directly ([After the bootstrap](#after-the-bootstrap)). |
 | No `lefthook.yml` (`git ls-files` lists none). | — | Bootstrap step 10 installs no git hooks, so gitleaks does not run before commits on the new Mac. |
-| No Karabiner-Elements configuration: `home/.config/karabiner/` does not exist, and the old chezmoi setup ignored `~/.config/karabiner/`, so `karabiner.json` exists only on this Mac. | — | Lost with the disk unless you copy it off ([Before the wipe](#before-the-wipe), step 2). |
+| No Karabiner-Elements configuration: `home/.config/karabiner/` does not exist, and the old chezmoi setup ignored `~/.config/karabiner/` (line 9 of `~/.local/share/chezmoi/home/.chezmoiignore`), so `karabiner.json` exists only on this Mac. | — | Lost with the disk unless you copy it off ([Before the wipe](#before-the-wipe), step 2). |
 | No macOS settings: `nix/darwin.nix` sets no `system.defaults` (key repeat, Spotlight and input-source shortcuts, Dock, Finder, trackpad). | — | Set them again by hand from the values you wrote down ([Before the wipe](#before-the-wipe), step 2). |
 | Credential locations not yet classified (agent-only, 1Password document, or re-login). | PAV-67 | Anything left unclassified is lost with the disk. |
 | The personal ghtkn GitHub App and its 1Password item `op://Dotfiles/ghtkn/client_id` (Rollout step 1). | — | Bootstrap step 8 renders no `ghtkn.yaml` and step 9 cannot finish, so `gh` has no token. |
@@ -47,7 +47,10 @@ Do these on the old Mac, from the checkout at `~/repos/github.com/paveg/dotfiles
      defaults read com.apple.HIToolbox AppleFnUsageType
      defaults read com.apple.dock autohide; defaults read com.apple.dock tilesize
      defaults read com.apple.finder ShowPathbar
+     defaults export com.apple.symbolichotkeys "$TMPDIR/symbolichotkeys.plist"
      ```
+
+     The last line saves the Spotlight and input-source shortcuts (entries 60, 61, 64, and 65 of `AppleSymbolicHotKeys`; on the old Mac all four are off) to a file to copy off. `plutil -extract AppleSymbolicHotKeys.64.enabled raw <file>` prints one of them.
 
    - The login items (System Settings > General > Login Items & Extensions), to know which apps to reinstall and let start at login.
 
@@ -146,9 +149,11 @@ Things that may go wrong (**Unverified**):
 
 3. Put the Karabiner configuration back at `~/.config/karabiner/karabiner.json`, and set the macOS settings you wrote down in System Settings.
 
-4. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
+4. Make Chrome the default browser (System Settings > Desktop & Dock > Default web browser; macOS asks you to confirm, so no switch can do it), and sign in to Chrome to sync its bookmarks and extensions.
 
-5. Later switches, from the checkout:
+5. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
+
+6. Later switches, from the checkout:
 
    ```bash
    sudo darwin-rebuild switch --flake .#personal-mac
@@ -156,6 +161,6 @@ Things that may go wrong (**Unverified**):
 
    After a reboot or a switch that restarts the ghtkn agent, run `ghtkn agent unlock --enable-refresh` again; the agent starts locked.
 
-6. Unattended host (Tailscale, Orca service): not yet possible from this repository (PAV-48). The manual steps are in [design: Unattended host](design.md#unattended-host-orca-mobile).
+7. Unattended host (Tailscale, Orca service): not yet possible from this repository (PAV-48). The manual steps are in [design: Unattended host](design.md#unattended-host-orca-mobile).
 
-7. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.
+8. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.
