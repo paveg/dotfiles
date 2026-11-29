@@ -54,7 +54,7 @@ commands=(
 # it, and gh-is-wrapper tells the two apart.
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
-  zsh-syntax-highlighting jq neovim just lazygit lefthook gitleaks
+  zsh-syntax-highlighting powerlevel10k jq neovim just lazygit lefthook gitleaks
   kubectl kubernetes-helm k9s stern kubectx ghtkn mise uv rustup elan atuin
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
@@ -80,7 +80,7 @@ unfree_refused=(claude claude-code-x cursor raycast unrar vscode)
 # One link per file, so these directories stay real directories.
 linked_files=(
   .zshenv
-  .config/zsh/.zshenv .config/zsh/.zprofile .config/zsh/.zshrc
+  .config/zsh/.zshenv .config/zsh/.zprofile .config/zsh/.zshrc .config/zsh/.p10k.zsh
   .config/mise/config.toml .config/atuin/config.toml
   .config/git/config .config/git/ignore .config/git/personal.gitconfig
 )
@@ -425,6 +425,72 @@ if [[ -n ${path_profile-} ]]; then
       fail "plugin-$plugin" "$path_profile/share/$plugin/$plugin.zsh is not readable"
     fi
   done
+  if [[ -r $path_profile/share/zsh-powerlevel10k/powerlevel10k.zsh-theme ]]; then
+    ok theme-powerlevel10k
+  else
+    fail theme-powerlevel10k "$path_profile/share/zsh-powerlevel10k/powerlevel10k.zsh-theme is not readable"
+  fi
+  # The prompt as a terminal shows it: an interactive zsh on a zsh/zpty
+  # terminal, with this repository's home files and this profile as
+  # ~/.nix-profile, cds into a repository with one staged and one untracked
+  # file, under a kubeconfig context and an AWS profile. The right prompt is
+  # read after gitstatusd has answered.
+  p10k_home=$work_dir/p10k-home
+  p10k_repo=$p10k_home/work/dots-probe-repo
+  mkdir -p "$p10k_home/.kube" "$p10k_repo/a/b"
+  cp -R "$repo_dir/home/." "$p10k_home/"
+  ln -s "$path_profile" "$p10k_home/.nix-profile"
+  cat >"$p10k_home/.kube/config" <<'KUBE'
+apiVersion: v1
+kind: Config
+clusters: [{name: probe-cluster, cluster: {server: "https://127.0.0.1:1"}}]
+users: [{name: probe-user, user: {}}]
+contexts: [{name: probe-ctx, context: {cluster: probe-cluster, user: probe-user, namespace: probe-ns}}]
+current-context: probe-ctx
+KUBE
+  env -i HOME="$p10k_home" PATH=/usr/bin:/bin "$profile/bin/git" init -q -b dots-probe-branch "$p10k_repo" \
+    2>>"$work_dir/p10k.err"
+  touch "$p10k_repo/staged" "$p10k_repo/untracked"
+  env -i HOME="$p10k_home" PATH=/usr/bin:/bin "$profile/bin/git" -C "$p10k_repo" add staged \
+    2>>"$work_dir/p10k.err"
+  p10k_screen=$(cd "$work_dir" && "$zsh_bin" -fc '
+    zmodload zsh/zpty zsh/zselect zsh/datetime || exit 1
+    zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-aws \
+      COLUMNS=120 LINES=40 "$2" -i || exit 1
+    out=
+    drain() { # <seconds>
+      local end=$((EPOCHREALTIME + $1)) line
+      while ((EPOCHREALTIME < end)); do
+        if zpty -r -t probe line; then out+=$line; else zselect -t 5; fi
+      done
+    }
+    drain 5
+    zpty -w probe "cd ${(q)3}/a/b"
+    drain 8
+    zpty -w probe exit
+    drain 1
+    zpty -d probe
+    print -r -- "$out"' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" 2>>"$work_dir/p10k.err" |
+    sed $'s/\e\\[[0-9;?]*[a-zA-Z]//g; s/\e[()][0-9A-B]//g; s/\e[=>78]//g' | tr -d '\r')
+  p10k_line=$(grep -m1 '^dots-probe-repo/' <<<"$p10k_screen" || true)
+  p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err")"
+  # The path starts at the repository root, and the branch carries its counts.
+  case $p10k_line in
+  'dots-probe-repo/a/b '*) ok p10k-dir-from-repo-root ;;
+  *) fail p10k-dir-from-repo-root "$p10k_detail" ;;
+  esac
+  case $p10k_line in
+  *' dots-probe-branch *1 ?1 '*) ok p10k-git-status ;;
+  *) fail p10k-git-status "$p10k_detail" ;;
+  esac
+  case $p10k_line in
+  *' k8s:probe-ctx/probe-ns'*) ok p10k-kubecontext ;;
+  *) fail p10k-kubecontext "$p10k_detail" ;;
+  esac
+  case $p10k_line in
+  *' aws:probe-aws') ok p10k-aws ;;
+  *) fail p10k-aws "$p10k_detail" ;;
+  esac
   # The one compinit in .zshrc reads each profile's site-functions, so the
   # wrapper has to bring gh's completion there.
   got=$(env -i HOME="$zsh_home" TERM=dumb PATH=/usr/bin:/bin "$zsh_bin" -fc \

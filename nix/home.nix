@@ -33,6 +33,7 @@ in
       "zsh/.zshenv"
       "zsh/.zprofile"
       "zsh/.zshrc"
+      "zsh/.p10k.zsh"
       "mise/config.toml"
       "atuin/config.toml"
       "git/config"
