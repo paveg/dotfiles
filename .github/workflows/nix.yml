@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A newer push to the same pull request cancels this run. A push to main gets
+  # a group of its own per commit, so no run on main is ever cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
