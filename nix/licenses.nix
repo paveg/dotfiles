@@ -16,6 +16,15 @@ let
     }
     asl20
   ];
+  # The Homebrew casks both Macs install (ADR 0014). A cask carries no licence
+  # field, so each is nixpkgs' meta.license for the same app, Orca's its tap's.
+  casks = {
+    "1password" = unfree;
+    ghostty = mit;
+    karabiner-elements = unlicense;
+    raycast = unfree;
+    "stablyai/orca/orca" = mit;
+  };
 in
 {
   generated = {
@@ -32,11 +41,16 @@ in
     "darwin-rebuild" = mit;
     "darwin-uninstaller" = mit;
     "darwin-version" = mit;
+    # nix-homebrew's own, under its MIT licence: the launcher script that execs
+    # the brew of the running architecture's prefix.
+    brew = mit;
   };
 
   outsideNix = {
-    personal-mac = { inherit moonbit; };
-    work-mac = { };
+    personal-mac = casks // {
+      inherit moonbit;
+    };
+    work-mac = casks;
     # MoonBit inside WSL; the Windows side, by winget id, and the font, installed by hand.
     wsl = {
       inherit moonbit;
