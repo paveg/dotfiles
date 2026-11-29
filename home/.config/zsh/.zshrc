@@ -85,11 +85,31 @@ if (( $+commands[atuin] )); then
   eval "$(atuin init zsh --disable-up-arrow)"
 fi
 
+# A switch from any directory, for the host the bootstrap recorded, with
+# the commands its own switch runs: nix-darwin on a Mac, home-manager on wsl.
+dots-switch() {
+  local checkout=$HOME/repos/github.com/paveg/dotfiles
+  local host_file=$XDG_CONFIG_HOME/dotfiles/host host user
+  host=$(<$host_file) 2>/dev/null
+  host=${host//[[:space:]]/}
+  case $host in
+  personal-mac | work-mac)
+    sudo darwin-rebuild switch --flake "$checkout#$host" "$@" ;;
+  wsl)
+    user=$(nix eval --raw --file $checkout/hosts/wsl.nix user) || return
+    nix run home-manager -- switch --flake "$checkout#$user@wsl" "$@" ;;
+  *)
+    print -ru2 -- "dots-switch: $host_file names no host (${host:-empty}), which the bootstrap records"
+    return 2 ;;
+  esac
+}
+
 # Abbreviations instead of aliases: Space or Enter expands one typed as the
 # whole command line, at the primary prompt, so the full command is what runs
 # and what atuin records. Only names that are not a command already.
 typeset -A dots_abbreviations=(
   b bat
+  dsw dots-switch
   g git
   ga 'git add'
   gaa 'git add --all'

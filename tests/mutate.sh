@@ -389,6 +389,24 @@ expect_caught 'interactive-promptsubst-off interactive-prompt-without-command-su
 expect_caught interactive-no-aliases-added 'an alias shadows a command' \
   .config/zsh/.zshrc "PROMPT='%~ %# '" $'PROMPT=\'%~ %# \'\nalias rm="rm -i"'
 
+expect_caught interactive-abbreviation-dsw 'dsw is not an abbreviation' \
+  .config/zsh/.zshrc $'  dsw dots-switch\n' ''
+
+expect_caught interactive-dots-switch-darwin "dots-switch drops the caller's arguments on a Mac" \
+  .config/zsh/.zshrc 'switch --flake "$checkout#$host" "$@"' 'switch --flake "$checkout#$host"'
+
+expect_caught 'interactive-dots-switch-darwin interactive-dots-switch-wsl' 'dots-switch builds a checkout the bootstrap never cloned' \
+  .config/zsh/.zshrc 'local checkout=$HOME/repos/github.com/paveg/dotfiles' 'local checkout=$HOME/dotfiles'
+
+expect_caught interactive-dots-switch-wsl "dots-switch takes wsl's user from the shell instead of the wsl host file" \
+  .config/zsh/.zshrc '"$checkout#$user@wsl"' '"$checkout#$USERNAME@wsl"'
+
+expect_caught interactive-dots-switch-wsl 'dots-switch reads the host from ~/.config whatever XDG_CONFIG_HOME says' \
+  .config/zsh/.zshrc 'host_file=$XDG_CONFIG_HOME/dotfiles/host' 'host_file=$HOME/.config/dotfiles/host'
+
+expect_caught interactive-dots-switch-no-host 'dots-switch succeeds with no host recorded' \
+  .config/zsh/.zshrc $'records"\n    return 2 ;;' $'records"\n    return 0 ;;'
+
 expect_caught interactive-ctrl-g-dots-widget 'Ctrl+g is left unbound' \
   .config/zsh/.zshrc $'  bindkey \'^g\' dots-ghq-cd\n' ''
 
