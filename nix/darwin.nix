@@ -43,6 +43,11 @@ in
     ${pkgs.lib.getExe agents.claude-settings} managed ${host.profile} /Users/${host.user} ${pkgs.lib.escapeShellArg managedSettings}
   '';
 
+  # The open-source tailscaled as a launchd daemon, on the unattended host alone
+  # (ADR 0010): only it, not the GUI app, can be a Tailscale SSH server. The
+  # node joins the tailnet by hand, with `tailscale up --ssh`.
+  services.tailscale.enable = host.tailscale or false;
+
   # Installs op at /usr/local/bin/op, the path nix/vaults.nix gives the render and restore steps.
   programs._1password.enable = true;
 
