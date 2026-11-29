@@ -37,7 +37,7 @@ Nix-based dotfiles for agent-first development on macOS and WSL2. One command tu
 curl -fsSL https://raw.githubusercontent.com/paveg/dotfiles/main/scripts/bootstrap.sh | bash -s -- <host>
 ```
 
-`<host>` is required and is never guessed. The script installs Nix, clones this repository with ghq, switches, and stops at each step only a person can do (signing in to 1Password, Keeper, and ghtkn). Running the same command again resumes it. See [design: Bootstrap](docs/design.md#bootstrap).
+`<host>` is required and is never guessed. The script installs Nix, clones this repository with ghq, switches, and stops at each step only a person can do (signing in to 1Password, Keeper, and ghtkn). Running the same command again resumes it. See [design: Bootstrap](docs/design.md#bootstrap), and for wiping and reinstalling `personal-mac`, the [clean install runbook](docs/clean-install.md).
 
 ## Principles
 
@@ -55,6 +55,7 @@ The full list is in [`docs/design.md`](docs/design.md#principles).
 |---|---|
 | [`docs/design.md`](docs/design.md) | Goals, architecture, bootstrap, CI, acceptance criteria, open questions |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
+| [`docs/clean-install.md`](docs/clean-install.md) | Runbook: wipe `personal-mac` and set it up again with the bootstrap |
 | [`docs/verification.md`](docs/verification.md) | Evidence for every factual statement in the design |
 | [`docs/diagrams/`](docs/diagrams/) | Rendered diagrams (PNG); their Excalidraw sources are not tracked |
 | [`flake.nix`](flake.nix), [`hosts/`](hosts/), [`nix/`](nix/) | The flake, each host's system, login name, profile (`personal` or `work`), and own packages, the nix-darwin and home-manager modules, the agent hook builds and the `settings.json` generator in `nix/agents.nix`, the `gh` wrapper and the `ghtkn.yaml` render step in `nix/ghtkn.nix`, the step that puts hand-made files back from 1Password documents in `nix/op-documents.nix`, in `nix/licenses.nix` the licences nixpkgs cannot give, the copy of Orca's hook entries the generator writes (`nix/orca-hooks.json`), and `nix/ssh_config`, which becomes `~/.ssh/config` on macOS as a store copy rather than a link |
