@@ -1,14 +1,23 @@
 name: repo-checks
 
 # No path filter: every pull request reports these checks, so they can be
-# required for merging.
+# required for merging. The mutation steps run only on a push to main or a
+# manual run.
 on:
   push:
     branches: [main]
   pull_request:
+  # A manual run takes the push path: every step, the mutation steps included.
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  # A newer push to the same pull request cancels this run. A push to main gets
+  # a group of its own per commit, so no run on main is ever cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   gitleaks:
@@ -23,6 +32,7 @@ jobs:
       - name: Scan the whole history of the checked-out commit
         run: nix shell --inputs-from . nixpkgs#gitleaks --command tests/gitleaks.sh
       - name: Check that the scan refuses what it must
+        if: github.event_name != 'pull_request'
         run: nix shell --inputs-from . nixpkgs#gitleaks --command tests/mutate-gitleaks.sh
 
   lefthook:
@@ -36,6 +46,7 @@ jobs:
       - name: Check what the installed pre-commit hook refuses
         run: nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks --command tests/lefthook.sh
       - name: Check that the hook checks fail on a broken configuration
+        if: github.event_name != 'pull_request'
         run: nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks --command tests/mutate-lefthook.sh
 
   just:
@@ -49,6 +60,7 @@ jobs:
       - name: Check what each justfile recipe runs
         run: nix shell --inputs-from . nixpkgs#just --command tests/just.sh
       - name: Check that the recipe checks fail on a broken justfile
+        if: github.event_name != 'pull_request'
         run: nix shell --inputs-from . nixpkgs#just --command tests/mutate-just.sh
 
   deny-paths:
@@ -61,6 +73,7 @@ jobs:
       - name: Check that no tracked path matches an agent Read deny rule
         run: tests/deny-paths.sh
       - name: Check that the deny-path check refuses what it must
+        if: github.event_name != 'pull_request'
         run: tests/mutate-deny-paths.sh
 
   diff-check:
