@@ -64,7 +64,7 @@ jobs:
         run: nix shell nixpkgs#tlaplus18 nixpkgs#python3 --command spec/check.sh
 
   spec-passed:
-    if: ${{ !cancelled() }}
+    if: always()
     needs: [tlc]
     runs-on: ubuntu-latest
     timeout-minutes: 5

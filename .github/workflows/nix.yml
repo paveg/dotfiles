@@ -170,7 +170,7 @@ jobs:
         run: tests/mutate-packages.sh per-host
 
   nix-passed:
-    if: ${{ !cancelled() }}
+    if: always()
     needs: [darwin, wsl]
     runs-on: ubuntu-latest
     timeout-minutes: 5

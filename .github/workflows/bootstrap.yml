@@ -76,7 +76,7 @@ jobs:
         run: MUTATE_OS=linux tests/mutate-bootstrap.sh
 
   bootstrap-passed:
-    if: ${{ !cancelled() }}
+    if: always()
     needs: [stubbed]
     runs-on: ubuntu-latest
     timeout-minutes: 5

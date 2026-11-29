@@ -108,7 +108,7 @@ jobs:
         run: tests/"$RUNNER"
 
   agents-passed:
-    if: ${{ !cancelled() }}
+    if: always()
     needs: [settings, mutants]
     runs-on: ubuntu-latest
     timeout-minutes: 5

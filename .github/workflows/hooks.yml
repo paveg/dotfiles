@@ -121,7 +121,7 @@ jobs:
         run: tests/"$RUNNER"
 
   hooks-passed:
-    if: ${{ !cancelled() }}
+    if: always()
     needs: [guards, mutants]
     runs-on: ubuntu-latest
     timeout-minutes: 5

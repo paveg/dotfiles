@@ -110,7 +110,7 @@ jobs:
           MUTATE_OS=macos tests/mutate-pre-wipe-inventory.sh
 
   shell-passed:
-    if: ${{ !cancelled() }}
+    if: always()
     needs: [zsh]
     runs-on: ubuntu-latest
     timeout-minutes: 5
