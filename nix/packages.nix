@@ -13,9 +13,9 @@
     bat
     eza
     zoxide
-    starship
     zsh-autosuggestions
     zsh-syntax-highlighting
+    zsh-powerlevel10k
     jq
     neovim
     just

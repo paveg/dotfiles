@@ -118,7 +118,7 @@ if runs common; then
 
   expect_caught 'real-dir-.config/zsh real-dir-.config/mise real-dir-.config/atuin' \
     'the zsh directory is linked as a whole' \
-    nix/home.nix $'      "zsh/.zshenv"\n      "zsh/.zprofile"\n      "zsh/.zshrc"\n      "mise/config.toml"\n      "atuin/config.toml"\n' \
+    nix/home.nix $'      "zsh/.zshenv"\n      "zsh/.zprofile"\n      "zsh/.zshrc"\n      "zsh/.p10k.zsh"\n      "mise/config.toml"\n      "atuin/config.toml"\n' \
     $'      "zsh"\n'
 
   expect_caught 'real-dir-.config/mise' 'the mise directory is linked as a whole' \
@@ -139,8 +139,8 @@ if runs common; then
   expect_caught 'link-.config/atuin/config.toml real-dir-.config/atuin' 'the atuin config is not linked' \
     nix/home.nix $'      "atuin/config.toml"\n' ''
 
-  expect_caught 'link-.config/starship.toml' 'the starship config is not linked' \
-    nix/home.nix $'      "starship.toml"\n' ''
+  expect_caught 'link-.config/zsh/.p10k.zsh' 'the powerlevel10k config is not linked' \
+    nix/home.nix $'      "zsh/.p10k.zsh"\n' ''
 
   expect_caught 'link-.config/zsh/.zshrc link-.config/mise/config.toml link-.config/atuin/config.toml link-.config/git/config' \
     'the files are copied into the store instead of linked out of it' \
@@ -164,19 +164,28 @@ if runs common; then
   expect_caught 'atuin-reads-config' 'the atuin config sets a style atuin does not have' \
     home/.config/atuin/config.toml 'style = "compact"' 'style = "bogus"'
 
-  starship_config=home/.config/starship.toml
-  expect_caught 'starship-truncates-directory starship-only-listed-modules' \
-    'the starship prompt falls back to every module' \
-    "$starship_config" $'format = "$directory$git_branch$git_state$cmd_duration$line_break$character"\n' ''
+  expect_caught 'package-names theme-powerlevel10k p10k-dir-from-repo-root' \
+    'powerlevel10k is dropped from the list' \
+    nix/packages.nix $'    zsh-powerlevel10k\n' ''
 
-  expect_caught 'starship-shows-branch' 'the starship prompt leaves out the branch' \
-    "$starship_config" '$directory$git_branch$git_state' '$directory$git_state'
+  p10k_config=home/.config/zsh/.p10k.zsh
+  expect_caught p10k-git-status 'the prompt leaves out git' \
+    "$p10k_config" '=(dir vcs newline prompt_char)' '=(dir newline prompt_char)'
 
-  expect_caught 'starship-truncates-directory' 'the starship prompt shows the whole path' \
-    "$starship_config" 'truncation_length = 3' 'truncation_length = 0'
+  expect_caught p10k-git-status 'the git marks come without their counts' \
+    "$p10k_config" $'  typeset -g POWERLEVEL9K_VCS_{STAGED,UNSTAGED,UNTRACKED,CONFLICTED,COMMITS_AHEAD,COMMITS_BEHIND}_MAX_NUM=-1\n' ''
 
-  expect_caught 'starship-directory-from-repo-root' 'the starship path is cut from the filesystem root' \
-    "$starship_config" 'truncate_to_repo = true' 'truncate_to_repo = false'
+  expect_caught p10k-dir-from-repo-root 'the path is not cut at the repository root' \
+    "$p10k_config" 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=first' 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=false'
+
+  expect_caught p10k-kubecontext 'the prompt leaves out the Kubernetes context' \
+    "$p10k_config" ' background_jobs kubecontext aws' ' background_jobs aws'
+
+  expect_caught p10k-kubecontext 'the Kubernetes context is drawn without its k8s: label' \
+    "$p10k_config" $'  typeset -g POWERLEVEL9K_KUBECONTEXT_CLASSES=(\'*\' DEFAULT)\n' ''
+
+  expect_caught p10k-aws 'the prompt leaves out the AWS profile' \
+    "$p10k_config" ' background_jobs kubecontext aws' ' background_jobs kubecontext'
 
   karabiner_config=home/.config/karabiner/karabiner.json
   expect_caught_removed \
@@ -240,6 +249,10 @@ if runs per-user; then
     expect_caught 'plugin-zsh-autosuggestions plugin-zsh-syntax-highlighting' \
       'the per-user profile does not link the plugin directories' \
       nix/darwin.nix $'    "/share/zsh-autosuggestions"\n    "/share/zsh-syntax-highlighting"\n' ''
+
+    expect_caught 'theme-powerlevel10k p10k-dir-from-repo-root' \
+      'the per-user profile does not link the powerlevel10k directory' \
+      nix/darwin.nix $'    "/share/zsh-powerlevel10k"\n' ''
 
     expect_caught etc-zshrc-no-compinit "nix-darwin's /etc/zshrc runs compinit before .zshrc" \
       nix/darwin.nix $'    enableCompletion = false;\n' ''

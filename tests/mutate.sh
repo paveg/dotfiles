@@ -389,21 +389,22 @@ expect_caught 'interactive-promptsubst-off interactive-prompt-without-command-su
 expect_caught interactive-no-aliases-added 'an alias shadows a command' \
   .config/zsh/.zshrc "PROMPT='%~ %# '" $'PROMPT=\'%~ %# \'\nalias rm="rm -i"'
 
-expect_caught interactive-no-terminal-plain-prompt 'starship draws the prompt with no terminal to see it' \
-  .config/zsh/.zshrc 'if [[ -n $TTY ]] && (( $+commands[starship] )); then' \
-  'if (( $+commands[starship] )); then'
+expect_caught 'interactive-no-terminal-plain-prompt interactive-no-terminal-no-instant-prompt' \
+  'powerlevel10k draws the prompt with no terminal to see it' \
+  .config/zsh/.zshrc $'if [[ -n $TTY ]]; then\n  dots_p10k_theme=' $'if true; then\n  dots_p10k_theme='
 
-expect_caught 'interactive-prompt-starship interactive-starship-config-xdg' 'starship is never started' \
-  .config/zsh/.zshrc 'if [[ -n $TTY ]] && (( $+commands[starship] )); then' 'if false; then'
+expect_caught 'interactive-prompt-p10k interactive-p10k-config-sourced interactive-p10k-instant-prompt-first' \
+  'the theme is looked for where no profile puts it' \
+  .config/zsh/.zshrc '/share/zsh-powerlevel10k/powerlevel10k.zsh-theme(N)' '/share/powerlevel10k/powerlevel10k.zsh-theme(N)'
 
-expect_caught interactive-prompt-starship "starship's init script is left out" \
-  .config/zsh/.zshrc $'  eval "$(starship init zsh)"\n' ''
+expect_caught interactive-prompt-p10k 'the theme is never sourced' \
+  .config/zsh/.zshrc $'  source $dots_p10k_theme[1]\n' ''
 
-expect_caught interactive-starship-config-xdg 'starship reads its config from ~/.config' \
-  .config/zsh/.zshrc $'  export STARSHIP_CONFIG=$XDG_CONFIG_HOME/starship.toml\n' ''
+expect_caught interactive-p10k-config-sourced "the repository's .p10k.zsh is never sourced" \
+  .config/zsh/.zshrc $'  source $ZDOTDIR/.p10k.zsh\n' ''
 
-expect_caught interactive-no-right-prompt 'a second starship draws an empty right prompt' \
-  .config/zsh/.zshrc $'  RPROMPT=\n' ''
+expect_caught interactive-p10k-instant-prompt-first 'the instant prompt is never read' \
+  .config/zsh/.zshrc $'  source $XDG_CACHE_HOME/p10k-instant-prompt-${(%):-%n}.zsh\n' ''
 
 expect_caught interactive-ctrl-g-dots-widget 'Ctrl+g is left unbound' \
   .config/zsh/.zshrc $'  bindkey \'^g\' dots-ghq-cd\n' ''
