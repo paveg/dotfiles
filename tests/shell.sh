@@ -354,6 +354,21 @@ is zdotdir "$home/.config/zsh" "$(field ZDOTDIR "$vars")"
 is atuin-home "$home/.local/share/atuin" "$(field ATUIN_HOME "$vars")"
 # With ATUIN_HOME set, atuin reads $ATUIN_HOME/config.toml unless this is set.
 is atuin-config-dir "$home/.config/atuin" "$(field ATUIN_CONFIG_DIR "$vars")"
+# Each variable nix/darwin.nix repeats in launchd.user.envVariables, for apps
+# launchd starts without a shell, has the same value here (docs/design.md
+# "Environment variables").
+launchd_vars=$(awk '/launchd\.user\.envVariables = \{/ { inside = 1; next }
+  inside && /^ *\};/ { exit }
+  inside && match($0, /^ *[A-Za-z_][A-Za-z0-9_]* = "[^"]*";/) {
+    line = $0; sub(/^ */, "", line); sub(/";.*$/, "", line); sub(/ = "/, "=", line); print line }' \
+  "$repo_dir/nix/darwin.nix")
+if [[ -z $launchd_vars ]]; then
+  fail launchd-vars-read "no NAME = \"value\"; line was read from launchd.user.envVariables in nix/darwin.nix"
+fi
+while IFS= read -r entry; do
+  [[ -n $entry ]] || continue
+  is "launchd-equals-zshenv-${entry%%=*}" "${entry#*=}" "$(field "${entry%%=*}" "$vars")"
+done <<<"$launchd_vars"
 is editor nvim "$(field EDITOR "$vars")"
 is visual nvim "$(field VISUAL "$vars")"
 is pager less "$(field PAGER "$vars")"
