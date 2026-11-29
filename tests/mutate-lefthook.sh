@@ -56,6 +56,8 @@ expect_caught "$conflict_checks" 'no diff-check job' $L \
 ' ''
 expect_caught "$conflict_checks" 'diff-check reads the working tree, not the index' $L \
   'git diff --cached --check' 'git diff --check'
+expect_caught 'clean-commit-passes a-setext-heading-passes' 'diff-check refuses every staged change' $L \
+  'git diff --cached --check' 'git diff --cached --exit-code'
 expect_caught a-setext-heading-passes 'Markdown keeps the default conflict-marker size' $A \
   '*.md conflict-marker-size=32' '*.md text'
 expect_caught markdown-conflict-markers-refused 'the conflict-marker size is longer than a marker' $A \
