@@ -6,5 +6,16 @@
     "OTEL_TRACES_EXPORTER": "none",
     "OTEL_METRICS_INCLUDE_SESSION_ID": "false",
     "OTEL_METRICS_INCLUDE_VERSION": "true"
+  },
+  "extraKnownMarketplaces": {
+    "unifi-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "sirkirby/unifi-mcp"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "unifi-network@unifi-plugins": true
   }
 }

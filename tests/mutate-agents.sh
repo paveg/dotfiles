@@ -169,6 +169,12 @@ expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not 
   home/.claude/settings.common.json 'del(.enabledPlugins)'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'the pstack marketplace points elsewhere' \
   home/.claude/settings.common.json '.extraKnownMarketplaces["cursor-plugins"].source.repo = "cursor/other"'
+expect_caught_jq unifi-personal 'the UniFi plugin is not enabled on the personal side' \
+  home/.claude/settings.personal.json 'del(.enabledPlugins)'
+expect_caught_jq unifi-personal 'the UniFi marketplace points elsewhere' \
+  home/.claude/settings.personal.json '.extraKnownMarketplaces["unifi-plugins"].source.repo = "someone/unifi-mcp"'
+expect_caught_jq unifi-not-work 'the UniFi plugin moves to the common settings' \
+  home/.claude/settings.common.json '.enabledPlugins["unifi-network@unifi-plugins"] = true'
 expect_caught_jq no-telemetry-work 'the work profile carries the exporter shape' \
   profiles/work.example/claude/settings.work.json '.env.OTEL_METRICS_EXPORTER = "otlp"'
 expect_caught_jq env-strings-personal 'an env value is not a string' \
