@@ -194,6 +194,18 @@ if runs per-user; then
 
     expect_caught agent-launchd-restart 'the agent does not start at login' \
       nix/darwin.nix $'    RunAtLoad = true;\n' ''
+
+    expect_caught homebrew-brewfile 'one of the macOS apps is dropped from the cask list' \
+      nix/darwin.nix $'    "raycast"\n' ''
+
+    # An untrusted tap aborts activation on Homebrew 6.0.0 and later, so the
+    # casks would never be installed.
+    expect_caught homebrew-brewfile 'the tap Orca comes from is not trusted' \
+      nix/darwin.nix $'      trusted = true;\n' ''
+
+    expect_caught homebrew-bundle-flags 'a switch zaps every app that is not in the Brewfile' \
+      nix/darwin.nix $'  homebrew.enable = true;\n' \
+      $'  homebrew.enable = true;\n  homebrew.onActivation.cleanup = "zap";\n'
   fi
 fi
 

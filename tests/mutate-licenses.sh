@@ -287,7 +287,11 @@ fi
 if [[ $host != wsl ]]; then
   expect_caught "no-entry-$h-karabiner-elements" \
     'a Homebrew cask has no entry in nix/licenses.nix' \
-    nix/darwin.nix $'  nix.enable = false;\n' $'  nix.enable = false;\n  homebrew.casks = [ "karabiner-elements" ];\n'
+    nix/licenses.nix $'    karabiner-elements = unlicense;\n' ''
+
+  expect_caught "no-licence-$h-brew" \
+    "nix-homebrew's brew launcher loses its recorded licence" \
+    nix/licenses.nix $'    brew = mit;\n' ''
 
   expect_caught "no-entry-$h-jq" \
     'a Homebrew formula has no entry in nix/licenses.nix' \

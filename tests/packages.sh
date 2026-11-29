@@ -17,7 +17,9 @@
 # alone, the global mise config refuses the asdf backend, the built atuin
 # accepts the atuin config, and on macOS the switch sets the launchd variables
 # for GUI apps and the generated /etc/zshrc leaves completion and the prompt to
-# $ZDOTDIR/.zshrc.
+# $ZDOTDIR/.zshrc and the Brewfile it hands `brew bundle` holds the macOS GUI
+# apps and the trusted tap one of them comes from, installed without an upgrade
+# and without a cleanup.
 # Usage: tests/packages.sh [repo-dir]
 # Env: DOTFILES_HOST selects the host (default: personal-mac on macOS, wsl
 #      elsewhere). ZSH_BIN overrides the zsh to test.
@@ -89,6 +91,24 @@ else
 fi
 # launchd.user.envVariables on macOS, as <name>=<value>.
 launchd_vars=(ORCA_TELEMETRY_DISABLED=1 HOMEBREW_NO_ANALYTICS=1)
+# What `brew bundle` installs on macOS, as the Brewfile the built switch hands
+# it spells them: the macOS GUI apps of docs/design.md "Packages" and the tap
+# Orca comes from, which Homebrew 6.0.0 and later refuse untrusted. nix-darwin
+# marks a cask trusted by default, and that takes effect on a fully-qualified
+# name alone, so the four plain casks carry the option without needing it.
+brewfile_lines=(
+  'cask "1password", trusted: true'
+  'cask "ghostty", trusted: true'
+  'cask "karabiner-elements", trusted: true'
+  'cask "raycast", trusted: true'
+  'cask "stablyai/orca/orca", trusted: true'
+  'tap "stablyai/orca", trusted: true'
+)
+# The flags that follow the Brewfile on every `brew bundle` the switch runs:
+# --no-upgrade from homebrew.onActivation.upgrade staying false, and nothing
+# from cleanup staying "none", which would add --force-cleanup ("uninstall"),
+# --zap --force-cleanup ("zap"), or a second, checking invocation ("check").
+brewfile_flags='--no-upgrade'
 # <link>:<file under home/>, where the file that is linked depends on the OS.
 platform=darwin
 [[ $host == wsl ]] && platform=wsl
@@ -297,6 +317,17 @@ else
     else
       fail etc-zshrc-generated "$etc_zshrc is missing or not nix-darwin's"
     fi
+    # The apps, from the Brewfile the built activation hands `brew bundle`
+    # rather than from the option, so a Brewfile the switch never names, or one
+    # whose lines homebrew.extraConfig adds, is read here too.
+    brewfile=$(grep -ohE "/nix/store/[a-z0-9]+-Brewfile" "$system/activate" | sort -u | head -1)
+    is homebrew-brewfile \
+      "$(printf '%s\n' "${brewfile_lines[@]}" | LC_ALL=C sort | tr '\n' ' ')" \
+      "$(grep -hE '^(tap|brew|cask|mas) ' "$brewfile" 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')"
+    # Every brew bundle the switch runs, by the flags that follow the Brewfile,
+    # so a cleanup that would remove an app installed by hand shows up here.
+    is homebrew-bundle-flags "$brewfile_flags" \
+      "$(sed -nE "s#^.*brew bundle --file='[^']+' *##p" "$system/activate" | tr '\n' ' ' | sed 's/ $//')"
   fi
 fi
 
