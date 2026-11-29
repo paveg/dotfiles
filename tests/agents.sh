@@ -347,6 +347,12 @@ check unifi-personal "the personal side does not enable unifi-network from sirki
 check unifi-not-work "the work side names the UniFi plugin or its marketplace" \
   jq -e '(.enabledPlugins // {} | has("unifi-network@unifi-plugins") | not)
     and (.extraKnownMarketplaces // {} | has("unifi-plugins") | not)' "$work_dir/work/.claude/settings.json"
+# Plugin options name hosts, accounts and secret stores, so no tracked layer
+# carries them; they belong in the untracked settings.local.json.
+tracked_plugin_configs=$(for layer in "$common" "$repo_dir/home/.claude/settings.personal.json" "$work_example/claude/settings.work.json"; do
+  jq -e 'has("pluginConfigs")' "$layer" >/dev/null 2>&1 && echo "${layer#"$repo_dir"/}"
+done)
+if [[ -z $tracked_plugin_configs ]]; then ok no-tracked-plugin-configs; else fail no-tracked-plugin-configs "pluginConfigs is in ${tracked_plugin_configs//$'\n'/, }"; fi
 
 # The local file turns telemetry on for the personal profile, and only there.
 local_probe='{"env": {"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://collector.invalid/v1/metrics"}}'

@@ -175,6 +175,8 @@ expect_caught_jq unifi-personal 'the UniFi marketplace points elsewhere' \
   home/.claude/settings.personal.json '.extraKnownMarketplaces["unifi-plugins"].source.repo = "someone/unifi-mcp"'
 expect_caught_jq unifi-not-work 'the UniFi plugin moves to the common settings' \
   home/.claude/settings.common.json '.enabledPlugins["unifi-network@unifi-plugins"] = true'
+expect_caught_jq no-tracked-plugin-configs 'the UniFi options are committed to the personal settings' \
+  home/.claude/settings.personal.json '.pluginConfigs = {"unifi-network@unifi-plugins": {options: {host: "unifi.invalid"}}}'
 expect_caught_jq no-telemetry-work 'the work profile carries the exporter shape' \
   profiles/work.example/claude/settings.work.json '.env.OTEL_METRICS_EXPORTER = "otlp"'
 expect_caught_jq env-strings-personal 'an env value is not a string' \

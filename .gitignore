@@ -8,3 +8,6 @@
 *_TTrace_*.bin
 home/.config/zsh/.zshrc.local
 home/.config/karabiner/automatic_backups/
+
+# Plugin options and other machine-local Claude Code settings, wherever they sit.
+**/settings.local.json
