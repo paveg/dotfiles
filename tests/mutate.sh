@@ -67,11 +67,15 @@ etc_reorders_login_path() {
   [[ $reordered == 1 ]]
 }
 
-mutate_inputs home profiles/work.example tests/shell.sh tests/packages.sh tests/mutate.sh tests/lib/
+mutate_inputs home profiles/work.example nix/darwin.nix tests/shell.sh tests/packages.sh tests/mutate.sh tests/lib/
 mutate_baseline 'the files as committed' "$repo_dir/tests/shell.sh"
 
 expect_caught zdotdir 'ZDOTDIR is never set' \
   .zshenv 'export ZDOTDIR=$XDG_CONFIG_HOME/zsh' ''
+expect_caught launchd-equals-zshenv-ORCA_TELEMETRY_DISABLED 'ORCA_TELEMETRY_DISABLED is set for launchd alone' \
+  .config/zsh/.zshenv 'export ORCA_TELEMETRY_DISABLED=1' ''
+expect_caught launchd-equals-zshenv-HOMEBREW_NO_ANALYTICS 'HOMEBREW_NO_ANALYTICS differs from the launchd value' \
+  .config/zsh/.zshenv 'export HOMEBREW_NO_ANALYTICS=1' 'export HOMEBREW_NO_ANALYTICS=0'
 
 expect_caught zdotdir 'ZDOTDIR is set but not exported' \
   .zshenv 'export ZDOTDIR=$XDG_CONFIG_HOME/zsh' 'ZDOTDIR=$XDG_CONFIG_HOME/zsh'
@@ -389,6 +393,23 @@ expect_caught 'interactive-promptsubst-off interactive-prompt-without-command-su
 expect_caught interactive-no-aliases-added 'an alias shadows a command' \
   .config/zsh/.zshrc "PROMPT='%~ %# '" $'PROMPT=\'%~ %# \'\nalias rm="rm -i"'
 
+expect_caught 'interactive-no-terminal-plain-prompt interactive-no-terminal-no-instant-prompt' \
+  'powerlevel10k draws the prompt with no terminal to see it' \
+  .config/zsh/.zshrc $'if [[ -n $TTY ]]; then\n  dots_p10k_theme=' $'if true; then\n  dots_p10k_theme='
+
+expect_caught 'interactive-prompt-p10k interactive-p10k-config-sourced interactive-p10k-instant-prompt-first' \
+  'the theme is looked for where no profile puts it' \
+  .config/zsh/.zshrc '/share/zsh-powerlevel10k/powerlevel10k.zsh-theme(N)' '/share/powerlevel10k/powerlevel10k.zsh-theme(N)'
+
+expect_caught interactive-prompt-p10k 'the theme is never sourced' \
+  .config/zsh/.zshrc $'  source $dots_p10k_theme[1]\n' ''
+
+expect_caught interactive-p10k-config-sourced "the repository's .p10k.zsh is never sourced" \
+  .config/zsh/.zshrc $'  source $ZDOTDIR/.p10k.zsh\n' ''
+
+expect_caught interactive-p10k-instant-prompt-first 'the instant prompt is never read' \
+  .config/zsh/.zshrc $'  source $XDG_CACHE_HOME/p10k-instant-prompt-${(%):-%n}.zsh\n' ''
+
 expect_caught interactive-ctrl-g-dots-widget 'Ctrl+g is left unbound' \
   .config/zsh/.zshrc $'  bindkey \'^g\' dots-ghq-cd\n' ''
 
@@ -406,7 +427,7 @@ expect_caught no-terminal-stderr-empty \
 
 expect_caught no-terminal-stderr-empty \
   "fzf's key bindings wait for the zle option, which reads on while .zshrc runs" \
-  .config/zsh/.zshrc '[[ -n $TTY ]]' '[[ -o zle ]]'
+  .config/zsh/.zshrc '  if [[ -n $TTY ]]; then' '  if [[ -o zle ]]; then'
 
 expect_caught interactive-ctrl-r-atuin-widget "fzf's key bindings load after atuin's and take Ctrl+r" \
   .config/zsh/.zshrc '  eval "$(atuin init zsh --disable-up-arrow)"' \
