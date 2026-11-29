@@ -3,4 +3,10 @@
   user = "ryota";
   profile = "personal";
   packages = pkgs: [ ];
+  # Homebrew casks for this Mac alone, on top of those in nix/darwin.nix.
+  casks = [
+    "claude"
+    "discord"
+    "spotify"
+  ];
 }

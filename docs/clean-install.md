@@ -10,7 +10,7 @@ Check this table before the wipe. Each row is something the current `main` does 
 
 | Gap | Where it is tracked | If you wipe now |
 |---|---|---|
-| The switch installs only the five apps both Macs share, as Homebrew casks through nix-homebrew: 1Password, Raycast, Ghostty, Karabiner-Elements, and Orca (`homebrew.casks` in `nix/darwin.nix`). | PAV-80 | Install the other apps you use by hand after the bootstrap. |
+| The switch installs only the apps listed as Homebrew casks: eight both Macs share in `homebrew.casks` in `nix/darwin.nix` (1Password, Figma, Ghostty, Google Chrome, Karabiner-Elements, Obsidian, Raycast, and Orca), and each host's own in `casks` in `hosts/<host>.nix` (Claude, Discord, and Spotify on `personal-mac`). | PAV-80 | Install the other apps you use by hand after the bootstrap. |
 | No Tailscale and no `power.sleep` setting in `nix/darwin.nix`, and no `scripts/unattended-setup.sh`. | PAV-48 | The Mac is not reachable from Orca Mobile away from home until those land. |
 | No `justfile`. | — | Later switches use `darwin-rebuild` directly ([After the bootstrap](#after-the-bootstrap)). |
 | No `lefthook.yml` (`git ls-files` lists none). | — | Bootstrap step 10 installs no git hooks, so gitleaks does not run before commits on the new Mac. |
@@ -104,7 +104,7 @@ Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [Af
 | 2 | Installs Determinate Nix with its installer | Enter your password when the installer asks |
 | 3 | Records the host in `~/.config/dotfiles/host` | — |
 | 4 | Clones this repository over HTTPS into `~/repos/github.com/paveg/dotfiles` | — |
-| 5 | First switch: `sudo nix run nix-darwin -- switch --flake .#personal-mac`, which also sets up Homebrew and installs the five casks | Enter your password for `sudo` |
+| 5 | First switch: `sudo nix run nix-darwin -- switch --flake .#personal-mac`, which also sets up Homebrew and installs the casks | Enter your password for `sudo` |
 | 6 | Waits for the 1Password SSH agent socket | Sign in to the 1Password app; in its settings turn on the SSH agent and "Integrate with 1Password CLI" |
 | 7 | Nothing (work-mac only) | — |
 | 8 | Second switch, which renders `~/.config/ghtkn/ghtkn.yaml` and puts back the 1Password documents; then `mise install` | Approve 1Password's prompt for `op` |
@@ -114,6 +114,7 @@ Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [Af
 Things that may go wrong (**Unverified**):
 
 - Step 5: the switch runs `brew bundle` under `set -e`, before home-manager, so one cask that fails to install (a cut download, a pkg installer's password prompt answered wrong) stops the whole switch, and the bootstrap with it. Run the bootstrap again first: `brew bundle` installs only what is still missing. If the same cask keeps failing, delete its line from `homebrew.casks` in `nix/darwin.nix` in the checkout, run `~/repos/github.com/paveg/dotfiles/scripts/bootstrap.sh personal-mac` again (step 4 never moves an existing checkout, so the edit stays), install that app by hand, and afterwards undo the edit with `git -C ~/repos/github.com/paveg/dotfiles restore nix/darwin.nix`.
+- Step 5, and any later switch that adds a cask: `brew bundle` refuses to install a cask over an app you already installed by hand (`It seems there is already an App at …`), and the switch stops. Before that switch, let Homebrew take the app over once with `brew install --cask --adopt <cask>`, for example `brew install --cask --adopt google-chrome`. It keeps the app where it is, and the app's data in `~/Library` is untouched.
 - Step 5: nix-darwin manages `/etc/bashrc`, `/etc/zprofile`, `/etc/zshenv`, and `/etc/zshrc` (the built configuration's `environment.etc`), and Determinate's installer has already edited some of them (`/etc/bashrc` on the old Mac). If the switch stops with "Unexpected files in /etc", read the files it names, rename each by adding `.before-nix-darwin` as the message says, and rerun.
 - Step 8: whether `op whoami` answers inside the switch without a prompt is not known. If the switch warns that `op` is not signed in and skips the render, step 9 cannot pass, because `ghtkn auth` needs `ghtkn.yaml`. Press Ctrl-C at step 9's prompt, run any `op` command in that terminal to authorize it (for example `op whoami`), then run the bootstrap again.
 - Step 10's checklist names Karabiner-Elements and Raycast, which the first switch installs. Install by hand the apps from the login items you wrote down (superwhisper is the one voice-input app; VoiceOS is no longer used).

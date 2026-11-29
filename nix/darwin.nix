@@ -59,13 +59,18 @@ in
       trusted = true;
     }
   ];
+  # The apps both Macs share, then the host's own (hosts/<host>.nix).
   homebrew.casks = [
     "1password"
+    "figma"
     "ghostty"
+    "google-chrome"
     "karabiner-elements"
+    "obsidian"
     "raycast"
     "stablyai/orca/orca"
-  ];
+  ]
+  ++ host.casks;
 
   # $ZDOTDIR/.zshrc runs the one compinit, after it has put each profile's
   # completions on fpath, and sets its own prompt.

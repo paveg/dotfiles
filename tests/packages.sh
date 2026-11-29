@@ -102,15 +102,26 @@ launchd_vars=(ORCA_TELEMETRY_DISABLED=1 HOMEBREW_NO_ANALYTICS=1)
 # it spells them: the macOS GUI apps of docs/design.md "Packages" and the tap
 # Orca comes from, which Homebrew 6.0.0 and later refuse untrusted. nix-darwin
 # marks a cask trusted by default, and that takes effect on a fully-qualified
-# name alone, so the four plain casks carry the option without needing it.
+# name alone, so the plain casks carry the option without needing it.
 brewfile_lines=(
   'cask "1password", trusted: true'
+  'cask "figma", trusted: true'
   'cask "ghostty", trusted: true'
+  'cask "google-chrome", trusted: true'
   'cask "karabiner-elements", trusted: true'
+  'cask "obsidian", trusted: true'
   'cask "raycast", trusted: true'
   'cask "stablyai/orca/orca", trusted: true'
   'tap "stablyai/orca", trusted: true'
 )
+# What hosts/<host>.nix adds to that list for that host alone.
+if [[ $host == personal-mac ]]; then
+  brewfile_lines+=(
+    'cask "claude", trusted: true'
+    'cask "discord", trusted: true'
+    'cask "spotify", trusted: true'
+  )
+fi
 # The flags that follow the Brewfile on every `brew bundle` the switch runs:
 # --no-upgrade from homebrew.onActivation.upgrade staying false, and nothing
 # from cleanup staying "none", which would add --force-cleanup ("uninstall"),
