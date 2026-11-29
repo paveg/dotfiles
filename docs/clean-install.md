@@ -14,8 +14,6 @@ Check this table before the wipe. Each row is something the current `main` does 
 | No Tailscale and no `power.sleep` setting in `nix/darwin.nix`, and no `scripts/unattended-setup.sh`. | PAV-48 | The Mac is not reachable from Orca Mobile away from home until those land. |
 | No `justfile`. | — | Later switches use `darwin-rebuild` directly ([After the bootstrap](#after-the-bootstrap)). |
 | No `lefthook.yml` (`git ls-files` lists none). | — | Bootstrap step 10 installs no git hooks, so gitleaks does not run before commits on the new Mac. |
-| No Karabiner-Elements configuration: `home/.config/karabiner/` does not exist, and the old chezmoi setup ignored `~/.config/karabiner/` (line 9 of `~/.local/share/chezmoi/home/.chezmoiignore`), so `karabiner.json` exists only on this Mac. | — | Lost with the disk unless you copy it off ([Before the wipe](#before-the-wipe), step 2). |
-| No macOS settings: `nix/darwin.nix` sets no `system.defaults` (key repeat, Spotlight and input-source shortcuts, Dock, Finder, trackpad). | — | Set them again by hand from the values you wrote down ([Before the wipe](#before-the-wipe), step 2). |
 | Credential locations not yet classified (agent-only, 1Password document, or re-login). | PAV-67 | Anything left unclassified is lost with the disk. |
 | The personal ghtkn GitHub App and its 1Password item `op://Dotfiles/ghtkn/client_id` (Rollout step 1). | — | Bootstrap step 8 renders no `ghtkn.yaml` and step 9 cannot finish, so `gh` has no token. |
 
@@ -37,22 +35,13 @@ Do these on the old Mac, from the checkout at `~/repos/github.com/paveg/dotfiles
    scripts/pre-wipe-inventory.sh --backup-paths | tar --null -czf "$TMPDIR/backup.tgz" -T -
    ```
 
-   This archive holds only those two trees. The report lists the rest to copy by hand. Copy these off the Mac too, since nothing else keeps them:
+   This archive holds only those two trees. The report lists the rest to copy by hand. The Karabiner-Elements configuration (`home/.config/karabiner/`) and the macOS settings (`nix/macos-defaults.nix`) are in this repository, so the switch puts them back. Copy these off the Mac too, since nothing else keeps them:
 
-   - `~/.config/karabiner/karabiner.json`.
-   - The macOS settings that have no home in this repository yet. This prints the values to write down:
-
-     ```bash
-     for k in KeyRepeat InitialKeyRepeat AppleKeyboardUIMode com.apple.keyboard.fnState com.apple.trackpad.scaling AppleShowAllExtensions; do printf '%s=%s\n' "$k" "$(defaults read -g "$k" 2>/dev/null)"; done
-     defaults read com.apple.HIToolbox AppleFnUsageType
-     defaults read com.apple.dock autohide; defaults read com.apple.dock tilesize
-     defaults read com.apple.finder ShowPathbar
-     defaults export com.apple.symbolichotkeys "$TMPDIR/symbolichotkeys.plist"
-     ```
-
-     The last line saves the Spotlight and input-source shortcuts (entries 60, 61, 64, and 65 of `AppleSymbolicHotKeys`; on the old Mac all four are off) to a file to copy off. `plutil -extract AppleSymbolicHotKeys.64.enabled raw <file>` prints one of them.
-
+   - Chrome: check that sync is on for bookmarks (`chrome://settings/syncSetup`), and export the bookmarks to an HTML file as a spare copy (Bookmark manager > ⋮ > Export bookmarks).
    - The login items (System Settings > General > Login Items & Extensions), to know which apps to reinstall and let start at login.
+   - Raycast: Export Settings & Data to an encrypted `.rayconfig`, and store it in 1Password with its passphrase (design.md, Packages); step 10's checklist imports it.
+
+   Off the Mac means, for example, a folder in Google Drive. Drive is not a full backup like Time Machine: it keeps only what you put there. Put no credential files there (`~/.ssh`, `~/.kube`, cloud CLI logins); PAV-67 sends each to 1Password or to a fresh login. Before the wipe, open each file in Drive's web page: the desktop app keeps uploading in the background, and a file it has not uploaded yet is lost with the disk.
 
 3. Store the hand-made files of `home/.config/dots/op-documents.personal.tsv` as 1Password documents, with 1Password signed in:
 
@@ -146,7 +135,7 @@ Things that may go wrong (**Unverified**):
 
 2. Restore the backup archive from where you copied it: `tar -xzf backup.tgz -C /`. `--backup-paths` prints absolute paths, and macOS's bsdtar stores them without the leading `/` (measured with bsdtar 3.5.3: `tar: Removing leading '/' from member names`), so `-C /` puts each file back at its old path. The account name must be the same as before for that path to be your home.
 
-3. Put the Karabiner configuration back at `~/.config/karabiner/karabiner.json`, and set the macOS settings you wrote down in System Settings.
+3. Check that the switch put the settings back: Caps Lock acts as Control and a lone left or right Command switches to 英数 or かな once Karabiner-Elements is approved, and ⌘Space opens Raycast. The shortcut changes may need a logout (**Unverified**).
 
 4. Make Chrome the default browser (System Settings > Desktop & Dock > Default web browser; macOS asks you to confirm, so no switch can do it), and sign in to Chrome to sync its bookmarks and extensions.
 
