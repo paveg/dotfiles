@@ -12,8 +12,6 @@ Check this table before the wipe. Each row is something the current `main` does 
 |---|---|---|
 | The switch installs no GUI apps: `nix/darwin.nix` has no Homebrew or cask configuration (`grep -rn homebrew flake.nix nix hosts` finds nothing). | PAV-44 | Install 1Password, and every other app you use, by hand ([Install 1Password](#install-1password)). |
 | No Tailscale and no `power.sleep` setting in `nix/darwin.nix`, and no `scripts/unattended-setup.sh`. | PAV-48 | The Mac is not reachable from Orca Mobile away from home until those land. |
-| No `justfile`. | — | Later switches use `darwin-rebuild` directly ([After the bootstrap](#after-the-bootstrap)). |
-| No `lefthook.yml` (`git ls-files` lists none). | — | Bootstrap step 10 installs no git hooks, so gitleaks does not run before commits on the new Mac. |
 | No Karabiner-Elements configuration: `home/.config/karabiner/` does not exist, and the old chezmoi setup ignored `~/.config/karabiner/` (line 9 of `~/.local/share/chezmoi/home/.chezmoiignore`), so `karabiner.json` exists only on this Mac. | — | Lost with the disk unless you copy it off ([Before the wipe](#before-the-wipe), step 2). |
 | No macOS settings: `nix/darwin.nix` sets no `system.defaults` (key repeat, Spotlight and input-source shortcuts, Dock, Finder, trackpad). | — | Set them again by hand from the values you wrote down ([Before the wipe](#before-the-wipe), step 2). |
 | Credential locations not yet classified (agent-only, 1Password document, or re-login). | PAV-67 | Anything left unclassified is lost with the disk. |
@@ -122,7 +120,7 @@ Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [Af
 | 7 | Nothing (work-mac only) | — |
 | 8 | Second switch, which renders `~/.config/ghtkn/ghtkn.yaml` and puts back the 1Password documents; then `mise install` | Approve 1Password's prompt for `op` |
 | 9 | Waits until `ghtkn exec -- true` succeeds | `ghtkn agent unlock --enable-refresh` (sets the passphrase on the first run), then `ghtkn auth` once per app, which opens the device flow in the browser |
-| 10 | `lefthook install` when the checkout has a `lefthook.yml`; main has none yet, so it prints that there are no hooks to install. Then prints a checklist | Do the checklist: approve Karabiner-Elements in System Settings, add Raycast's script directory, import the `.rayconfig` from 1Password |
+| 10 | `lefthook install`, which installs the pre-commit hook of `lefthook.yml`: gitleaks over the staged changes and `git diff --cached --check`. Then prints a checklist | Do the checklist: approve Karabiner-Elements in System Settings, add Raycast's script directory, import the `.rayconfig` from 1Password |
 
 Things that may go wrong (**Unverified**):
 
@@ -156,8 +154,10 @@ Things that may go wrong (**Unverified**):
 6. Later switches, from the checkout:
 
    ```bash
-   sudo darwin-rebuild switch --flake .#personal-mac
+   just switch
    ```
+
+   `just switch` reads the host that step 3 recorded in `~/.config/dotfiles/host` and runs `sudo darwin-rebuild switch --flake .#personal-mac` with it, so the host is never typed again ([design: Bootstrap](design.md#bootstrap)).
 
    After a reboot or a switch that restarts the ghtkn agent, run `ghtkn agent unlock --enable-refresh` again; the agent starts locked.
 
