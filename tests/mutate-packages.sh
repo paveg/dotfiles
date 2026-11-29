@@ -376,8 +376,11 @@ if runs per-host; then
   karabiner_line='home.file.".config/karabiner" = lib.mkIf isDarwin { source = link ".config/karabiner"; };'
   if [[ $host == wsl ]]; then
     expect_caught karabiner-whole-directory 'wsl links the Karabiner directory too' \
-      nix/home.nix 'lib.mkIf isDarwin {' 'lib.mkIf true {'
+      nix/home.nix "$karabiner_line" "${karabiner_line/lib.mkIf isDarwin/lib.mkIf true}"
   else
+    expect_caught link-.config/ghostty/config "$host gets no Ghostty configuration" \
+      nix/home.nix '  home.file.".config/ghostty/config" = lib.mkIf isDarwin { source = link ".config/ghostty/config"; };'$'\n' ''
+
     expect_caught 'karabiner-whole-directory link-.config/karabiner' \
       "$host gets no Karabiner configuration" \
       nix/home.nix "  $karabiner_line"$'\n' ''

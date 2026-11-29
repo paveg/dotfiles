@@ -126,7 +126,7 @@ linked_files+=(".config/git/platform.gitconfig:.config/git/$platform.gitconfig")
 karabiner_want=none
 if [[ $host != wsl ]]; then
   karabiner_want=".config/karabiner:recursive=false"
-  linked_files+=(.config/karabiner)
+  linked_files+=(.config/karabiner .config/ghostty/config)
 fi
 # home-manager.backupFileExtension in nix/darwin.nix: the suffix the switch
 # renames a target to when an app or an earlier setup owns it already.

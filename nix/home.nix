@@ -25,6 +25,8 @@ in
   home.file.".ssh/config" = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin { source = ./ssh_config; };
   # The whole directory: Karabiner-Elements stops detecting changes when karabiner.json itself is a symlink.
   home.file.".config/karabiner" = lib.mkIf isDarwin { source = link ".config/karabiner"; };
+  # Ghostty is a cask on the Macs alone, so wsl gets no entry.
+  home.file.".config/ghostty/config" = lib.mkIf isDarwin { source = link ".config/ghostty/config"; };
   # One link per file, so ~/.config/zsh stays a real directory and .zshrc.local stays out of the checkout.
   xdg.configFile =
     lib.genAttrs [

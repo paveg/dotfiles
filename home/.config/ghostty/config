@@ -1,0 +1,87 @@
+# Ghostty Configuration
+# https://ghostty.org/docs/config
+
+# Font
+font-family = "UDEV Gothic NF"
+font-size = 16
+font-thicken = true
+font-feature = -dlig
+
+# Fix Japanese character rendering
+freetype-load-flags = no-hinting
+
+# Window
+window-padding-x = 4
+window-padding-y = 4
+window-decoration = true
+background-opacity = 0.95
+maximize = true
+macos-titlebar-style = tabs
+
+# Left Option -> Alt (enables terminal Alt-keybindings like Alt+R/Alt+C)
+# Right Option still inserts macOS special chars (®, ™, …)
+macos-option-as-alt = left
+
+# Shell
+command = zsh -l
+shell-integration = detect
+window-inherit-working-directory = true
+
+# Scrollback
+scrollback-limit = 10000
+
+# Mouse
+mouse-hide-while-typing = true
+copy-on-select = clipboard
+
+# Clipboard (OSC 52)
+clipboard-write = allow
+clipboard-read = allow
+
+# Cursor
+cursor-style = block
+cursor-style-blink = true
+
+# URL handling
+link-url = true
+
+# Keybindings
+keybind = super+n=new_window
+keybind = super+t=new_tab
+keybind = super+w=close_surface
+keybind = super+shift+left_bracket=previous_tab
+keybind = super+shift+right_bracket=next_tab
+keybind = super+d=new_split:right
+keybind = super+shift+d=new_split:down
+keybind = super+left_bracket=goto_split:previous
+keybind = super+right_bracket=goto_split:next
+keybind = super+plus=increase_font_size:1
+keybind = super+minus=decrease_font_size:1
+keybind = super+zero=reset_font_size
+
+# Tokyo Night theme
+background = 1a1b26
+foreground = c0caf5
+cursor-color = c0caf5
+selection-background = 33467c
+selection-foreground = c0caf5
+
+# Normal colors
+palette = 0=#15161e
+palette = 1=#f7768e
+palette = 2=#9ece6a
+palette = 3=#e0af68
+palette = 4=#7aa2f7
+palette = 5=#bb9af7
+palette = 6=#7dcfff
+palette = 7=#a9b1d6
+
+# Bright colors
+palette = 8=#414868
+palette = 9=#f7768e
+palette = 10=#9ece6a
+palette = 11=#e0af68
+palette = 12=#7aa2f7
+palette = 13=#bb9af7
+palette = 14=#7dcfff
+palette = 15=#c0caf5

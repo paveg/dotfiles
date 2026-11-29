@@ -321,7 +321,7 @@ if [[ $host != wsl ]]; then
 
   expect_caught "unfree-$h-corefonts" \
     'an unfree font that is not allowed by name' \
-    nix/darwin.nix $'  nix.enable = false;\n' $'  nix.enable = false;\n  fonts.packages = [ pkgs.corefonts ];\n'
+    nix/darwin.nix 'fonts.packages = [ pkgs.udev-gothic-nf ];' 'fonts.packages = [ pkgs.udev-gothic-nf pkgs.corefonts ];'
 
   expect_caught "no-licence-$h-darwin-rebuild" \
     'a nix-darwin derivation loses its recorded licence' \
