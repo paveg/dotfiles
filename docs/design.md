@@ -80,7 +80,7 @@ Host names are placeholders. Only `work-mac` carries the work profile and sits b
 
 - `mkOutOfStoreSymlink` takes the checkout's **absolute path as a string**. A flake-relative path such as `./home/.zshrc` evaluates to the flake's copy in the store, so the link points there and edits do not show up.
 - With absolute paths, edits to existing files apply immediately. Adding, removing, or renaming a linked file needs a switch.
-- `~/.config/karabiner` is linked as a whole directory, not file by file, and without home-manager's `recursive` option (default `false`), which would turn `karabiner.json` itself into a symlink. Karabiner-Elements' docs say to link the directory, not `karabiner.json`, because Karabiner fails to detect changes and reload when the file itself is a symlink. Karabiner writes `automatic_backups/` into that directory, so the repository ignores it. Changes made in Karabiner's GUI land in the checkout and show up in `git diff`. Where Karabiner is already running when the link is created (Rollout step 2 on this Mac), its docs require restarting its console user server once: `launchctl kickstart -k gui/$(id -u)/org.pqrs.service.agent.Karabiner-Console-User-Server`.
+- `~/.config/karabiner` is linked on the Macs alone, as a whole directory, not file by file, and without home-manager's `recursive` option (default `false`), which would turn `karabiner.json` itself into a symlink. Karabiner-Elements' docs say to link the directory, not `karabiner.json`, because Karabiner fails to detect changes and reload when the file itself is a symlink. Karabiner writes `automatic_backups/` into that directory, so the repository ignores it. Changes made in Karabiner's GUI land in the checkout and show up in `git diff`. Where Karabiner is already running when the link is created (Rollout step 2 on this Mac), its docs require restarting its console user server once: `launchctl kickstart -k gui/$(id -u)/org.pqrs.service.agent.Karabiner-Console-User-Server`.
 
 ### Project layer
 
@@ -147,7 +147,7 @@ Repositories live at `~/repos/github.com/<owner>/<repo>`, managed with ghq (`ghq
 │   ├── .config/dots/op-documents.personal.tsv  # the hand-made files kept in 1Password documents
 │   ├── .config/1Password/ssh/agent.toml
 │   ├── .config/{nvim,ghostty}/
-│   ├── .config/karabiner/        # linked as a directory; automatic_backups/ ignored
+│   ├── .config/karabiner/karabiner.json  # the directory is linked as a whole; automatic_backups/ ignored
 │   ├── .config/raycast/scripts/  # Raycast Script Commands
 │   ├── .claude/              # CLAUDE.md, rules/, agents/, references/, hooks/ (sources), settings.{common,personal}.json
 │   ├── .codex/               # config.toml source (written as a regular file at activation)
