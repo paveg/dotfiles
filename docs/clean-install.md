@@ -11,7 +11,6 @@ Check this table before the wipe. Each row is something the current `main` does 
 | Gap | Where it is tracked | If you wipe now |
 |---|---|---|
 | The switch installs only the five apps both Macs share, as Homebrew casks through nix-homebrew: 1Password, Raycast, Ghostty, Karabiner-Elements, and Orca (`homebrew.casks` in `nix/darwin.nix`). | PAV-80 | Install the other apps you use by hand after the bootstrap. |
-| The switch runs `tailscaled` (`services.tailscale`), but there is no `power.sleep` setting in `nix/darwin.nix` and no `scripts/unattended-setup.sh`. | PAV-48 | Bring Tailscale up and install the Orca service by hand (step 7). The Mac can still sleep, and then Orca Mobile cannot reach it. |
 | Credential locations not yet classified (agent-only, 1Password document, or re-login). | PAV-67 | Anything left unclassified is lost with the disk. |
 | The personal ghtkn GitHub App and its 1Password item `op://Dotfiles/ghtkn/client_id` (Rollout step 1). | — | Bootstrap step 8 renders no `ghtkn.yaml` and step 9 cannot finish, so `gh` has no token. |
 
@@ -149,12 +148,12 @@ Things that may go wrong (**Unverified**):
 
    After a reboot or a switch that restarts the ghtkn agent, run `ghtkn agent unlock --enable-refresh` again; the agent starts locked.
 
-7. Unattended host. The switch already runs the open-source `tailscaled`; the rest is by hand until `scripts/unattended-setup.sh` lands (PAV-48), following [design: Unattended host](design.md#unattended-host-orca-mobile) steps 2 to 4:
+7. Unattended host. The switch already runs the open-source `tailscaled` and keeps the Mac awake (`power.sleep.computer`); the rest is [design: Unattended host](design.md#unattended-host-orca-mobile):
 
    ```bash
-   sudo /run/current-system/sw/bin/tailscale up --ssh
+   scripts/unattended-setup.sh
    ```
 
-   Sign in in the browser, then disable key expiry for this device in Tailscale's admin console. Install the Orca service and pair the phone as design.md steps 3 and 4 say.
+   It asks for the `sudo` password and a sign-in in the browser, installs the Orca service, and prints what is left: disabling key expiry for this device in Tailscale's admin console, Tailscale on the phone, and the `orca pair --mobile` command whose QR code Orca Mobile scans.
 
 8. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.
