@@ -178,18 +178,24 @@ if runs common; then
   expect_caught p10k-dir-from-repo-root 'the path is not cut at the repository root' \
     "$p10k_config" 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=first' 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=false'
 
-  p10k_right_line2='    kubecontext aws context time'
+  p10k_right_line2='    kubecontext aws newline context time'
   expect_caught 'p10k-kubecontext p10k-kubecontext-prod-red' 'the prompt leaves out the Kubernetes context' \
-    "$p10k_config" "$p10k_right_line2" '    aws context time'
+    "$p10k_config" "$p10k_right_line2" '    aws newline context time'
 
   expect_caught 'p10k-aws p10k-aws-prod-red' 'the prompt leaves out the AWS profile' \
-    "$p10k_config" "$p10k_right_line2" '    kubecontext context time'
+    "$p10k_config" "$p10k_right_line2" '    kubecontext newline context time'
 
   expect_caught p10k-ssh-context 'the prompt leaves out user@host over SSH' \
-    "$p10k_config" "$p10k_right_line2" '    kubecontext aws time'
+    "$p10k_config" "$p10k_right_line2" '    kubecontext aws newline time'
 
   expect_caught p10k-time 'the prompt leaves out the time' \
-    "$p10k_config" "$p10k_right_line2" '    kubecontext aws context'
+    "$p10k_config" "$p10k_right_line2" '    kubecontext aws newline context'
+
+  # On line one they widen its right side until p10k drops it, production
+  # warning and all, at a width where main still drew it.
+  expect_caught 'p10k-kubecontext p10k-aws p10k-ssh-context p10k-time' \
+    'user@host and the time share line one with the production warning' \
+    "$p10k_config" "$p10k_right_line2" '    kubecontext aws context time'
 
   expect_caught p10k-kubecontext-prod-red 'a production Kubernetes context is not singled out' \
     "$p10k_config" "KUBECONTEXT_CLASSES=('*prod*' PROD " 'KUBECONTEXT_CLASSES=('

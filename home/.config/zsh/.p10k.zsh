@@ -14,14 +14,16 @@
 
   # Line one: directory and git on the left; on the right, the exit code of a
   # failed command, how long a slow one took, background jobs, an active
-  # direnv or Python virtual environment, the Kubernetes context and AWS
-  # profile, user@host over SSH or as root, and the time. Line two: the prompt
-  # character. Every segment reads state the shell already has or files p10k
-  # caches; none runs a command per prompt.
+  # direnv or Python virtual environment, and the Kubernetes context and AWS
+  # profile. Line two: the prompt character, with user@host over SSH or as
+  # root and the time on the right. p10k drops a line's whole right side when
+  # it does not fit, so user@host and the time sit on line two, where they
+  # cannot push the production warning off line one. Every segment reads state
+  # the shell already has or files p10k caches; none runs a command per prompt.
   typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(dir vcs newline prompt_char)
   typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(
     status command_execution_time background_jobs direnv virtualenv
-    kubecontext aws context time
+    kubecontext aws newline context time
   )
 
   typeset -g POWERLEVEL9K_MODE=nerdfont-v3

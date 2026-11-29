@@ -434,7 +434,8 @@ if [[ -n ${path_profile-} ]]; then
   # terminal, with this repository's home files and this profile as
   # ~/.nix-profile, cds into a repository with one stash, one staged and one
   # untracked file, over SSH, under a production kubeconfig context and a
-  # production AWS profile. The right prompt is read after gitstatusd has
+  # production AWS profile, at 90 columns, where main's prompt still drew
+  # both. The right prompt is read after gitstatusd has
   # answered.
   p10k_home=$work_dir/p10k-home
   p10k_repo=$p10k_home/work/dots-probe-repo
@@ -467,7 +468,7 @@ KUBE
   p10k_raw=$(cd "$work_dir" && "$zsh_bin" -fc '
     zmodload zsh/zpty zsh/zselect zsh/datetime || exit 1
     zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-prod \
-      SSH_CONNECTION=192.0.2.1 COLUMNS=160 LINES=40 "$2" -i || exit 1
+      SSH_CONNECTION=192.0.2.1 COLUMNS=90 LINES=40 "$2" -i || exit 1
     out=
     drain() { # <seconds>
       local end=$((EPOCHREALTIME + $1)) line
@@ -486,7 +487,9 @@ KUBE
   # The line the prompt drew, not the echo of the cd command, whose path has a
   # slash before the repository's name.
   p10k_line=$(grep -m1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" || true)
-  p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err")"
+  # Line two: the prompt character, then user@host and the time on its right.
+  p10k_line2=$(grep -A1 -m1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | sed -n 2p || true)
+  p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err") line two: '$p10k_line2'"
   # The path starts at the repository root, and the branch carries its counts.
   if [[ -n $p10k_line ]]; then
     ok p10k-dir-from-repo-root
@@ -501,18 +504,13 @@ KUBE
   *' probe-prod-ctx/probe-ns '*) ok p10k-kubecontext ;;
   *) fail p10k-kubecontext "$p10k_detail" ;;
   esac
-  case $p10k_line in
-  *' probe-prod '*) ok p10k-aws ;;
-  *) fail p10k-aws "$p10k_detail" ;;
-  esac
-  case $p10k_line in
+  # The profile ends line one, and the typed exit follows the time on line two.
+  if [[ $p10k_line =~ ' probe-prod'( |$) ]]; then ok p10k-aws; else fail p10k-aws "$p10k_detail"; fi
+  case $p10k_line2 in
   *" $(id -un)@"*) ok p10k-ssh-context ;;
   *) fail p10k-ssh-context "$p10k_detail" ;;
   esac
-  case $p10k_line in
-  *' '[0-2][0-9]:[0-5][0-9]:[0-5][0-9]) ok p10k-time ;;
-  *) fail p10k-time "$p10k_detail" ;;
-  esac
+  if [[ $p10k_line2 =~ ' '[0-2][0-9]:[0-5][0-9]:[0-5][0-9] ]]; then ok p10k-time; else fail p10k-time "$p10k_detail"; fi
   # A production context and profile are drawn in Tokyo Night's red, #f7768e.
   p10k_red=$'\e[38;2;247;118;142m'
   case $p10k_raw in
