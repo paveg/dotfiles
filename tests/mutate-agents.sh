@@ -218,6 +218,16 @@ expect_caught_jq 'status-line-personal status-line-work' 'the status line puts t
   home/.claude/claude-powerline.json '.display.lines |= [.[1], .[0]]'
 expect_caught_jq 'status-line-personal status-line-work' 'the status line runs past 80 columns on line one' \
   home/.claude/claude-powerline.json '.display.lines[0].segments += .display.lines[1].segments'
+expect_caught_jq 'status-line-personal status-line-work' 'the status line draws the upstream branch after the branch' \
+  home/.claude/claude-powerline.json '.display.lines[0].segments.git.showUpstream = true'
+expect_caught_jq 'status-line-personal status-line-work' 'the status line draws the model on line one' \
+  home/.claude/claude-powerline.json '.display.lines[0].segments.model = .display.lines[1].segments.model | del(.display.lines[1].segments.model)'
+expect_caught_jq 'status-line-colours-personal status-line-colours-work' 'the status line picks its colours from TERM, so over SSH they fall back to the 256-colour palette' \
+  home/.claude/claude-powerline.json '.display.colorCompatibility = "auto"'
+expect_caught_jq 'status-line-colours-personal status-line-colours-work' 'the status line draws a segment with no background' \
+  home/.claude/claude-powerline.json '.colors.custom.model.bg = "transparent"'
+expect_caught_jq 'status-line-colours-personal status-line-colours-work' 'the status line draws a segment in light text' \
+  home/.claude/claude-powerline.json '.colors.custom.git.fg = "#c0caf5"'
 expect_caught 'status-line-personal status-line-work' 'settings.json names no status line' nix/agents.nix \
   '  settingsHooks.statusLine = {' '  settingsHooks.statusLineOff = {'
 expect_caught_jq 'status-line-offline-personal status-line-offline-work' 'the status line prices the session from a fetched table' \

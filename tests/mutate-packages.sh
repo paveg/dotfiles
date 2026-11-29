@@ -169,8 +169,17 @@ if runs common; then
     nix/packages.nix $'    zsh-powerlevel10k\n' ''
 
   p10k_config=home/.config/zsh/.p10k.zsh
+  # The segment lists, and the same lists with one line changed: <left> <right>.
+  p10k_layout() {
+    printf '%s\n' "  typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=($1)" \
+      '  typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(' \
+      '    status command_execution_time background_jobs direnv virtualenv' "    $2" '  )'
+  }
+  p10k_left='dir vcs newline kubecontext aws newline prompt_char'
+  p10k_right='newline context time'
+  p10k_lists=$(p10k_layout "$p10k_left" "$p10k_right")
   expect_caught p10k-git-status 'the prompt leaves out git' \
-    "$p10k_config" '=(dir vcs newline prompt_char)' '=(dir newline prompt_char)'
+    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir newline kubecontext aws newline prompt_char' "$p10k_right")"
 
   expect_caught p10k-git-status 'the git marks come without their counts' \
     "$p10k_config" $'  typeset -g POWERLEVEL9K_VCS_{STAGED,UNSTAGED,UNTRACKED,CONFLICTED,COMMITS_AHEAD,COMMITS_BEHIND}_MAX_NUM=-1\n' ''
@@ -178,39 +187,52 @@ if runs common; then
   expect_caught p10k-dir-from-repo-root 'the path is not cut at the repository root' \
     "$p10k_config" 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=first' 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=false'
 
-  p10k_right='    kubecontext newline aws context time'
   expect_caught 'p10k-kubecontext p10k-kubecontext-prod-red-bold' 'the prompt leaves out the Kubernetes context' \
-    "$p10k_config" "$p10k_right" '    newline aws context time'
+    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline aws newline prompt_char' "$p10k_right")"
 
   expect_caught 'p10k-aws p10k-aws-prod-red-bold' 'the prompt leaves out the AWS profile' \
-    "$p10k_config" "$p10k_right" '    kubecontext newline context time'
+    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline kubecontext newline prompt_char' "$p10k_right")"
 
   expect_caught p10k-ssh-context 'the prompt leaves out user@host over SSH' \
-    "$p10k_config" "$p10k_right" '    kubecontext newline aws time'
+    "$p10k_config" "$p10k_lists" "$(p10k_layout "$p10k_left" 'newline time')"
 
   expect_caught p10k-time 'the prompt leaves out the time' \
-    "$p10k_config" "$p10k_right" '    kubecontext newline aws context'
+    "$p10k_config" "$p10k_lists" "$(p10k_layout "$p10k_left" 'newline context')"
 
-  # On line one, each widens its right side until p10k drops it, the
-  # production warning and all, at the probe's 90 columns.
-  expect_caught 'p10k-kubecontext p10k-aws' 'the AWS profile shares line one with the Kubernetes context' \
-    "$p10k_config" "$p10k_right" '    kubecontext aws newline context time'
+  # On line one's right side the context fits the probe's 82 columns until a
+  # failed or slow command widens that side and p10k drops it whole.
+  expect_caught 'p10k-kubecontext p10k-warnings-after-false p10k-warnings-after-slow' \
+    "the Kubernetes context is on line one's right side" \
+    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline aws newline prompt_char' "kubecontext $p10k_right")"
 
-  expect_caught 'p10k-kubecontext p10k-ssh-context p10k-time' \
-    'user@host and the time share line one with the production warning' \
-    "$p10k_config" "$p10k_right" '    kubecontext context time newline aws'
+  expect_caught 'p10k-kubecontext p10k-aws' "the warnings are on line two's right side" \
+    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline newline prompt_char' 'newline kubecontext aws context time')"
+
+  # On the last line's right side zsh hides the profile once typed text
+  # reaches it.
+  expect_caught 'p10k-aws p10k-warnings-while-typing' "the AWS profile is on the last line's right side" \
+    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline kubecontext newline prompt_char' "$p10k_right newline aws")"
 
   expect_caught 'p10k-aws p10k-aws-prod-red-bold' 'the AWS profile is drawn without its region' \
     "$p10k_config" '${P9K_AWS_PROFILE//\%/%%}${P9K_AWS_REGION:+ ${P9K_AWS_REGION//\%/%%}}' '${P9K_AWS_PROFILE//\%/%%}'
 
   expect_caught p10k-gap-band "line one's empty stretch has no band" \
-    "$p10k_config" "POWERLEVEL9K_MULTILINE_FIRST_PROMPT_GAP_BACKGROUND='#414868'" 'POWERLEVEL9K_MULTILINE_FIRST_PROMPT_GAP_BACKGROUND='
+    "$p10k_config" "POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE}_PROMPT_GAP_BACKGROUND='#414868'" 'POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE}_PROMPT_GAP_BACKGROUND='
+
+  expect_caught p10k-no-separators 'segments are joined by a powerline arrow' \
+    "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=' "POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=\$'\\uE0B0'"
+
+  expect_caught p10k-no-separators 'segments of one colour are split by a thin powerline arrow' \
+    "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SUBSEGMENT_SEPARATOR=' "POWERLEVEL9K_{LEFT,RIGHT}_SUBSEGMENT_SEPARATOR=\$'\\uE0B1'"
 
   expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not singled out' \
     "$p10k_config" "KUBECONTEXT_CLASSES=('*prod*' PROD " 'KUBECONTEXT_CLASSES=('
 
   expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not on red' \
     "$p10k_config" "KUBECONTEXT_PROD_BACKGROUND='#f7768e'" "KUBECONTEXT_PROD_BACKGROUND='#bb9af7'"
+
+  expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is red text on red' \
+    "$p10k_config" 'POWERLEVEL9K_KUBECONTEXT_{DEFAULT,PROD}_FOREGROUND=$ink' "POWERLEVEL9K_KUBECONTEXT_DEFAULT_FOREGROUND=\$ink POWERLEVEL9K_KUBECONTEXT_PROD_FOREGROUND='#f7768e'"
 
   expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not bold' \
     "$p10k_config" 'KUBECONTEXT_PROD_CONTENT_EXPANSION="%B$' 'KUBECONTEXT_PROD_CONTENT_EXPANSION="$'
@@ -220,6 +242,9 @@ if runs common; then
 
   expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not on red' \
     "$p10k_config" "AWS_PROD_BACKGROUND='#f7768e'" "AWS_PROD_BACKGROUND='#ff9e64'"
+
+  expect_caught p10k-aws-prod-red-bold 'a production AWS profile is red text on red' \
+    "$p10k_config" 'POWERLEVEL9K_AWS_{DEFAULT,PROD}_FOREGROUND=$ink' "POWERLEVEL9K_AWS_DEFAULT_FOREGROUND=\$ink POWERLEVEL9K_AWS_PROD_FOREGROUND='#f7768e'"
 
   expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not bold' \
     "$p10k_config" 'AWS_PROD_CONTENT_EXPANSION="%B$' 'AWS_PROD_CONTENT_EXPANSION="$'

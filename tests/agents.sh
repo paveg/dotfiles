@@ -80,14 +80,35 @@ mode_of() { # <file>
 }
 
 # The status line as settings.json names it: a store wrapper that runs
-# claude-powerline with a configuration from the store. Run with no PATH, as a
-# GUI-started Claude Code may be, in a repository on a known branch, with the
-# context window and both rate limits filled in, it must draw two lines at 80
-# columns, each 80 columns or fewer, with that branch and the model's name on
-# line one; a git that is not found draws the branch as "detached".
+# claude-powerline with a configuration from the store. It is run at 80
+# columns with the context window and both rate limits filled in, in a
+# repository on a branch of 40 characters with an upstream, one commit ahead
+# and dirty. With no PATH, as a GUI-started Claude Code may run it, it must
+# draw two lines of 80 columns or fewer: the branch on line one, the model,
+# context and both limits on line two (a git that is not found draws the
+# branch as "detached"). On a terminal that names 256 colours, with
+# COLORTERM=truecolor and without it as over SSH, every segment must be on
+# a 24-bit background with #1a1b26 text.
 status_line_re='^/nix/store/[a-z0-9]+-claude-powerline/bin/claude-powerline$'
 status_line_repo=$work_dir/status-line-repo
-git -c init.defaultBranch=status-line-branch init -q "$status_line_repo"
+status_line_branch=feature/PAV-123-flat-classic-prompt-line
+status_line_git() { # <git-arg>...
+  env -i HOME="$work_dir/status-line-git-home" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 \
+    git -c user.name=agents-test -c user.email=agents-test@example.invalid -c commit.gpgsign=false \
+    -C "$status_line_repo" "$@" >/dev/null 2>>"$work_dir/status-line-git.err"
+}
+mkdir -p "$status_line_repo" "$work_dir/status-line-git-home"
+status_line_git -c init.defaultBranch="$status_line_branch" init -q
+echo one >"$status_line_repo/file"
+status_line_git add file
+status_line_git commit -q -m one
+status_line_git clone -q --bare . "$work_dir/status-line-remote.git"
+status_line_git remote add origin "$work_dir/status-line-remote.git"
+status_line_git fetch -q origin
+status_line_git branch -q --set-upstream-to="origin/$status_line_branch"
+echo two >>"$status_line_repo/file"
+status_line_git commit -q -a -m two
+echo three >>"$status_line_repo/file"
 status_line_input=$(jq -nc --arg dir "$status_line_repo" --argjson now "$(date +%s)" '{
   session_id: "agents-test", cwd: $dir, workspace: {current_dir: $dir},
   model: {id: "claude-test", display_name: "Status Line Test"},
@@ -97,18 +118,37 @@ status_line_input=$(jq -nc --arg dir "$status_line_repo" --argjson now "$(date +
   rate_limits: {five_hour: {used_percentage: 37, resets_at: ($now + 7260)},
     seven_day: {used_percentage: 61, resets_at: ($now + 259260)}}
 }')
-status_line_draws() { # <settings-file>
-  local command out
+status_line_out() { # <settings-file> <env>...
+  local command
   command=$(jq -er '.statusLine | select(.type == "command") | .command' "$1") || return 1
   [[ $command =~ $status_line_re ]] || return 1
-  out=$(cd "$status_line_repo" && env -i HOME="$work_dir" COLUMNS=80 "$command" <<<"$status_line_input") ||
-    return 1
+  (cd "$status_line_repo" && env -i HOME="$work_dir" COLUMNS=80 "${@:2}" "$command" <<<"$status_line_input")
+}
+status_line_draws() { # <settings-file>
+  local out
+  out=$(status_line_out "$1") || return 1
   # The width of each line in characters once its colours are gone; jq counts
   # them the same in any locale.
-  jq -Rse --arg esc $'\e' '
+  jq -Rse --arg esc $'\e' --arg branch "$status_line_branch" '
     [split("\n")[] | select(. != "") | gsub($esc + "\\[[0-9;]*m"; "")] as $lines
     | ($lines | length) == 2 and all($lines[]; length <= 80)
-      and ($lines[0] | contains("status-line-branch") and contains("Status Line Test"))' <<<"$out" >/dev/null
+      and ($lines[0] | contains($branch + " ↑1") and (contains("Status Line Test") | not))
+      and ($lines[1] | contains("Status Line Test") and contains("84,000") and contains("37%") and contains("61%"))' <<<"$out" >/dev/null
+}
+# Each run of text that is not blank is drawn with the styles written right
+# before it, after the last reset: a 24-bit background, and #1a1b26 as the
+# last foreground; nothing falls back to the 256-colour palette.
+status_line_colours() { # <settings-file>
+  local out colorterm
+  for colorterm in COLORTERM=truecolor ''; do
+    out=$(status_line_out "$1" TERM=xterm-256color ${colorterm:+"$colorterm"}) || return 1
+    jq -Rse '
+      (test("\u001b\\[[34]8;5;") | not)
+      and ([scan("((?:\u001b\\[[0-9;]*m)+)([^\u001b]*)") | select(.[1] | test("\\S"))
+            | .[0] | split("\u001b[0m") | last
+            | test("\u001b\\[48;2;") and ([scan("\u001b\\[38;[0-9;]*m")] | last == "\u001b[38;2;26;27;38m")]
+           | length >= 6 and all)' <<<"$out" >/dev/null || return 1
+  done
 }
 # Only the segments that price a transcript fetch anything, so none of them
 # may be on in any line of the configuration the wrapper passes.
@@ -138,8 +178,10 @@ check_settings() { # <side> <settings-file>
     jq -e --arg c "$(hook_path check-reply-language)" \
     '[.hooks.Stop[]? | .hooks[]? | select(.type == "command" and .command == $c)]
      | length == 1 and (.[0] | has("onFailure") | not)' "$file"
-  check "status-line-$side" "the status line is not the claude-powerline store wrapper drawing two lines within 80 columns, the git branch and the model on line one, with no PATH" \
+  check "status-line-$side" "the status line is not the claude-powerline store wrapper drawing two lines within 80 columns, the git branch on line one and the model, context and limits on line two, with no PATH" \
     status_line_draws "$file"
+  check "status-line-colours-$side" "with TERM=xterm-256color, with or without COLORTERM=truecolor, a status line segment is not on a 24-bit background with #1a1b26 text" \
+    status_line_colours "$file"
   check "status-line-offline-$side" "the status line enables a segment that fetches a pricing table (session, today, month)" \
     status_line_offline "$file"
   check "orca-$side" "Orca's 16 entries are not each present exactly once" \

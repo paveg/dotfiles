@@ -14,20 +14,20 @@
   emulate -L zsh -o extended_glob
   unset -m '(POWERLEVEL9K_*|DEFAULT_USER)~POWERLEVEL9K_GITSTATUS_DIR'
 
-  # Line one: directory and git on the left; on the right, the exit code of a
-  # failed command, how long a slow one took, background jobs, an active
-  # direnv or Python virtual environment, and the Kubernetes context. Line
-  # two: the prompt character, with the AWS profile and region, user@host
-  # over SSH or as root, and the time on the right. p10k drops a line's whole
-  # right side when it does not fit, so each side is kept short enough that
-  # neither production warning, Kubernetes on line one or AWS on line two,
-  # is pushed off at the widths a terminal is used at. Every segment reads
-  # state the shell already has or files p10k caches; none runs a command per
-  # prompt.
-  typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(dir vcs newline prompt_char)
+  # Three lines. Line one: directory and git on the left; on the right, the
+  # exit code of a failed command, how long a slow one took, background jobs,
+  # and an active direnv or Python virtual environment. Line two: the
+  # Kubernetes context and the AWS profile on the left, user@host over SSH or
+  # as root and the time on the right. Line three: the prompt character alone.
+  # The production warnings sit on a left side because p10k drops a line's
+  # whole right side when it does not fit, but never a left segment; and not
+  # on the last line, because zsh hides that line's right prompt once typed
+  # text reaches it. Every segment reads state the shell already has or files
+  # p10k caches; none runs a command per prompt.
+  typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(dir vcs newline kubecontext aws newline prompt_char)
   typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(
     status command_execution_time background_jobs direnv virtualenv
-    kubecontext newline aws context time
+    newline context time
   )
 
   # The text colour on every block.
@@ -43,10 +43,10 @@
   typeset -g POWERLEVEL9K_{LEFT,RIGHT}_PROMPT_FIRST_SEGMENT_START_SYMBOL=
   typeset -g POWERLEVEL9K_{LEFT,RIGHT}_PROMPT_LAST_SEGMENT_END_SYMBOL=
   typeset -g POWERLEVEL9K_EMPTY_LINE_LEFT_PROMPT_LAST_SEGMENT_END_SYMBOL=
-  # The empty stretch between line one's sides is a band of Tokyo Night's
-  # #414868, so the two sides read as one bar.
-  typeset -g POWERLEVEL9K_MULTILINE_FIRST_PROMPT_GAP_CHAR=' '
-  typeset -g POWERLEVEL9K_MULTILINE_FIRST_PROMPT_GAP_BACKGROUND='#414868'
+  # The empty stretch between the two sides of lines one and two is a band of
+  # Tokyo Night's #414868, so each line reads as one bar.
+  typeset -g POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE}_PROMPT_GAP_CHAR=' '
+  typeset -g POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE}_PROMPT_GAP_BACKGROUND='#414868'
   typeset -g POWERLEVEL9K_PROMPT_ADD_NEWLINE=false
   typeset -g POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE,LAST}_PROMPT_PREFIX=
   typeset -g POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE,LAST}_PROMPT_SUFFIX=

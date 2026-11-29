@@ -476,12 +476,15 @@ if [[ -n ${path_profile-} ]]; then
     fail theme-powerlevel10k "$path_profile/share/zsh-powerlevel10k/powerlevel10k.zsh-theme is not readable"
   fi
   # The prompt as a terminal shows it: an interactive zsh on a zsh/zpty
-  # terminal, with this repository's home files and this profile as
-  # ~/.nix-profile, cds into a repository with one stash, one staged and one
-  # untracked file, over SSH, under a production kubeconfig context and a
-  # production AWS profile with a region, at 90 columns, a width a terminal
-  # is used at (the narrowest that still drew the Kubernetes warning was 82).
-  # The right prompt is read after gitstatusd has answered.
+  # terminal of 82 columns, with this repository's home files and this
+  # profile as ~/.nix-profile, cds into a repository with one stash, one
+  # staged and one untracked file, over SSH, under a production kubeconfig
+  # context and a production AWS profile with a region. It is read once
+  # gitstatusd has answered, again after `false` and after `sleep 3`, and
+  # once more while a long command is typed and not entered. A second
+  # terminal of 120 columns, wide enough for line two's right side, is read
+  # once. Each pty is given its size with stty before zsh starts: on a pty
+  # with no size zsh writes p10k's unexpanded prompt into the capture.
   p10k_home=$work_dir/p10k-home
   p10k_repo=$p10k_home/work/dots-probe-repo
   mkdir -p "$p10k_home/.kube" "$p10k_repo/a/b"
@@ -510,94 +513,159 @@ KUBE
   p10k_git add stashed
   p10k_git stash push -q
   p10k_git add staged
-  p10k_raw=$(cd "$work_dir" && "$zsh_bin" -fc '
+  p10k_typed='aws s3 rm s3://probe-bucket/backups/2026 --recursive'
+  # Each read is the whole capture up to that moment, in p10k-<read>.raw.
+  (cd "$work_dir" && "$zsh_bin" -fc '
     zmodload zsh/zpty zsh/zselect zsh/datetime || exit 1
     setopt extendedglob
-    zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-prod \
-      AWS_REGION=ap-northeast-1 SSH_CONNECTION=192.0.2.1 COLUMNS=90 LINES=40 "$2" -i || exit 1
-    out=
-    drain() { # <seconds>
-      local end=$((EPOCHREALTIME + $1)) line
-      while ((EPOCHREALTIME < end)); do
-        if zpty -r -t probe line; then out+=$line; else zselect -t 5; fi
+    home=$1 zsh=$2 repo=$3 typed=$4 dir=$5
+    session() { # <columns> <read>...
+      zpty probe "stty cols $1 rows 40; exec env -i HOME=${(q)home} TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-prod AWS_REGION=ap-northeast-1 SSH_CONNECTION=192.0.2.1 ${(q)zsh} -i" || exit 1
+      shift
+      out=
+      drain() { # <seconds>
+        local end=$((EPOCHREALTIME + $1)) line
+        while ((EPOCHREALTIME < end)); do
+          if zpty -r -t probe line; then out+=$line; else zselect -t 5; fi
+        done
+      }
+      drain 5
+      zpty -w probe "cd ${(q)repo}/a/b"
+      # gitstatusd answers on its own time: on a busy machine p10k first draws
+      # "loading" and redraws once the counts arrive, so wait for them.
+      local deadline=$((EPOCHREALTIME + 30))
+      drain 2
+      while [[ ${out//$'\''\e'\''\[[0-9;?]#[a-zA-Z]/} != *"dots-probe-branch *1 ?1"* ]] && ((EPOCHREALTIME < deadline)); do
+        drain 1
       done
-    }
-    drain 5
-    zpty -w probe "cd ${(q)3}/a/b"
-    # gitstatusd answers on its own time: on a busy machine p10k first draws
-    # "loading" and redraws once the counts arrive, so wait for them.
-    deadline=$((EPOCHREALTIME + 30))
-    drain 2
-    while [[ ${out//$'\''\e'\''\[[0-9;?]#[a-zA-Z]/} != *"dots-probe-branch *1 ?1"* ]] && ((EPOCHREALTIME < deadline)); do
       drain 1
-    done
-    drain 1
-    zpty -w probe exit
-    drain 1
-    zpty -d probe
-    print -r -- "$out"' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" 2>>"$work_dir/p10k.err")
-  p10k_screen=$(sed $'s/\e\\[[0-9;?]*[a-zA-Z]//g; s/\e[()][0-9A-B]//g; s/\e[=>78]//g' <<<"$p10k_raw" | tr -d '\r')
-  # The line the prompt drew last, after any "loading" draw, and not the echo
-  # of the cd command, whose path has a slash before the repository's name.
-  p10k_line=$(grep -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
-  # Line two: the prompt character, then the AWS profile, user@host and the
-  # time on its right.
-  p10k_line2=$(grep -A1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
-  p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err") line two: '$p10k_line2'"
-  # The path starts at the repository root, and the branch carries its counts.
-  if [[ -n $p10k_line ]]; then
-    ok p10k-dir-from-repo-root
-  else
-    fail p10k-dir-from-repo-root "$p10k_detail"
-  fi
-  case $p10k_line in
-  *' dots-probe-branch *1 ?1 ≡1 '*) ok p10k-git-status ;;
-  *) fail p10k-git-status "$p10k_detail" ;;
-  esac
-  # The Kubernetes context ends line one, and the AWS profile with its region
-  # is on line two: on one line together they do not fit at 90 columns, and
-  # p10k drops that line's whole right side, both warnings with it.
-  case $p10k_line in
-  *' probe-prod-ctx/probe-ns ') ok p10k-kubecontext ;;
-  *) fail p10k-kubecontext "$p10k_detail" ;;
-  esac
-  case $p10k_line2 in
-  *' probe-prod ap-northeast-1 '*) ok p10k-aws ;;
-  *) fail p10k-aws "$p10k_detail" ;;
-  esac
-  case $p10k_line2 in
-  *" $(id -un)@"*) ok p10k-ssh-context ;;
-  *) fail p10k-ssh-context "$p10k_detail" ;;
-  esac
-  if [[ $p10k_line2 =~ ' '[0-2][0-9]:[0-5][0-9]:[0-5][0-9] ]]; then ok p10k-time; else fail p10k-time "$p10k_detail"; fi
-  # Line one's empty stretch, between git and the Kubernetes context, is a
-  # band of Tokyo Night's #414868: that background, two or more spaces, then
-  # the context's own block.
-  p10k_esc=$'\e'
-  p10k_sgr="$p10k_esc\\[[0-9;]*m"
-  p10k_gap_re="$p10k_esc\\[48;2;65;72;104m($p10k_sgr)*  +($p10k_sgr)*$p10k_esc\\[48;2;247;118;142m"
-  if [[ $p10k_raw =~ $p10k_gap_re ]]; then ok p10k-gap-band; else fail p10k-gap-band "$p10k_detail"; fi
-  # A production context and profile are drawn bold on a block of Tokyo
-  # Night's red, #f7768e: both styles are in force where the name starts,
-  # that is, in the run of styles written right before it, after the last
-  # reset in that run.
-  p10k_prod_style() { # <name>
-    local before=${p10k_raw%"$1"*} run=
-    [[ $before != "$p10k_raw" && $before =~ (($p10k_sgr)+)$ ]] || return 1
-    run=${BASH_REMATCH[1]}
-    run=${run##*"${p10k_esc}[0m"}
-    [[ $run == *"${p10k_esc}[1m"* && $run == *"${p10k_esc}[48;2;247;118;142m"* ]]
+      local read
+      for read; do
+        case $read in
+        false) zpty -w probe false; drain 2 ;;
+        slow) zpty -w probe "sleep 3"; drain 6 ;;
+        typing) zpty -w -n probe "$typed"; drain 2 ;;
+        esac
+        print -rn -- "$out" >$dir/p10k-$read.raw
+      done
+      # Ctrl+c drops what was typed and not entered.
+      zpty -w -n probe $'\''\C-c'\''
+      drain 1
+      zpty -w probe exit
+      drain 1
+      zpty -d probe
+    }
+    session 82 first false slow typing
+    session 120 wide' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" "$p10k_typed" "$work_dir" 2>>"$work_dir/p10k.err")
+  # The three lines of the last prompt in a capture, as a terminal of
+  # <columns> leaves them: the capture is replayed cell by cell (text, cursor
+  # moves, erases and colours, all that zsh writes there), and the last line
+  # that starts with ❯ is line three. Each cell is [character, foreground,
+  # background, bold], a colour as "r;g;b" or null.
+  p10k_prompt() { # <read> <columns>
+    "$profile/bin/jq" -Rsc --argjson w "$2" '
+      def sgr($p):
+        ($p | if . == "" then [0] else split(";") | map(tonumber? // 0) end) as $a
+        | {i: 0, s: .} | until(.i >= ($a | length);
+            $a[.i] as $x
+            | if $x == 0 then .s.fg = null | .s.bg = null | .s.b = false | .i += 1
+              elif $x == 1 then .s.b = true | .i += 1
+              elif $x == 22 then .s.b = false | .i += 1
+              elif $x == 39 then .s.fg = null | .i += 1
+              elif $x == 49 then .s.bg = null | .i += 1
+              elif $x == 38 and $a[.i + 1] == 2 then .s.fg = ($a[.i + 2:.i + 5] | map(tostring) | join(";")) | .i += 5
+              elif $x == 48 and $a[.i + 1] == 2 then .s.bg = ($a[.i + 2:.i + 5] | map(tostring) | join(";")) | .i += 5
+              elif $x == 38 and $a[.i + 1] == 5 then .s.fg = "5;\($a[.i + 2])" | .i += 3
+              elif $x == 48 and $a[.i + 1] == 5 then .s.bg = "5;\($a[.i + 2])" | .i += 3
+              elif ($x >= 30 and $x <= 37) or ($x >= 90 and $x <= 97) then .s.fg = "\($x)" | .i += 1
+              elif ($x >= 40 and $x <= 47) or ($x >= 100 and $x <= 107) then .s.bg = "\($x)" | .i += 1
+              else .i += 1 end)
+        | .s;
+      [scan("\u001b\\[[0-9;?]*[A-Za-z]|\u001b[^\\[]|[\r\n\b]|[^\u001b\r\n\b]")]
+      | reduce .[] as $t ({r: 0, c: 0, fg: null, bg: null, b: false, rows: []};
+          if $t == "\r" then .c = 0
+          elif $t == "\n" then .r += 1
+          elif $t == "\b" then .c = ([.c - 1, 0] | max)
+          elif $t | startswith("\u001b[") then
+            ($t[-1:]) as $f | ($t[2:-1]) as $p | ($p | tonumber? // 1) as $n
+            | if $f == "m" then sgr($p) as $s | .fg = $s.fg | .bg = $s.bg | .b = $s.b
+              elif $f == "A" then .r = ([.r - $n, 0] | max)
+              elif $f == "B" then .r += $n
+              elif $f == "C" then .c = ([.c + $n, $w - 1] | min)
+              elif $f == "D" then .c = ([.c - $n, 0] | max)
+              elif $f == "K" then .c as $c | .rows[.r] = ((.rows[.r] // [])[:$c])
+              elif $f == "J" then .c as $c | .rows[.r] = ((.rows[.r] // [])[:$c]) | .rows = .rows[:.r + 1]
+              else . end
+          elif $t | startswith("\u001b") then .
+          else (if .c >= $w then .r += 1 | .c = 0 else . end)
+            | .rows[.r][.c] = [$t, .fg, .bg, .b] | .c += 1
+          end)
+      | [.rows[] | [(. // [])[] | . // [" ", null, null, false]]]
+      | (map(length > 0 and .[0][0] == "❯") | rindex(true)) as $l
+      | if $l == null or $l < 2 then [] else .[$l - 2:$l + 1] end' \
+      <"$work_dir/p10k-$1.raw" >"$work_dir/p10k-$1.json" 2>>"$work_dir/p10k.err"
   }
-  if p10k_prod_style probe-prod-ctx/probe-ns; then
-    ok p10k-kubecontext-prod-red-bold
+  # A query on those three lines: <read> <jq expression>.
+  p10k_jq() {
+    "$profile/bin/jq" -e --arg typed "$p10k_typed" --arg user "$(id -un)" '
+      def text($n): .[$n - 1] | map(.[0]) | join("");
+      def all_text: map(map(.[0]) | join("")) | join("\n");
+      def band: "65;72;104";
+      def warnings: all_text | contains("probe-prod-ctx/probe-ns") and contains("probe-prod ap-northeast-1");
+      # Line <n> up to its first two cells of band: its left side.
+      def left($n): .[$n - 1] as $row
+        | ([range(0; ($row | length) - 1) | select($row[.][2] == band and $row[. + 1][2] == band)] | first // ($row | length)) as $end
+        | $row[:$end] | map(.[0]) | join("");
+      # <name> on line <n>, every cell of it bold #1a1b26 on #f7768e.
+      def warned($n; $name): .[$n - 1] as $row | (text($n) | index($name)) as $i
+        | $i != null and all($row[$i:$i + ($name | length)][]; .[1] == "26;27;38" and .[2] == "247;118;142" and .[3] == true);
+      length == 3 and ('"$2"')' "$work_dir/p10k-$1.json" >/dev/null 2>>"$work_dir/p10k.err"
+  }
+  for p10k_read in first false slow typing wide; do
+    p10k_cols=82
+    [[ $p10k_read == wide ]] && p10k_cols=120
+    if [[ -s $work_dir/p10k-$p10k_read.raw ]]; then
+      p10k_prompt "$p10k_read" "$p10k_cols"
+    else
+      echo '[]' >"$work_dir/p10k-$p10k_read.json"
+    fi
+  done
+  p10k_check() { # <check> <read> <jq expression>
+    if p10k_jq "$2" "$3"; then
+      ok "$1"
+    else
+      fail "$1" "$2: '$("$profile/bin/jq" -r 'map(map(.[0]) | join("")) | join(" | ")' "$work_dir/p10k-$2.json" 2>/dev/null)' $(brief "$work_dir/p10k.err")"
+    fi
+  }
+  # Line one: the path from the repository root, and the branch with its
+  # counts.
+  p10k_check p10k-dir-from-repo-root first 'text(1) | test("(^|[^/])dots-probe-repo/a/b ")'
+  p10k_check p10k-git-status first 'text(1) | contains(" dots-probe-branch *1 ?1 ≡1 ")'
+  # Line two's left side, which p10k never drops: the Kubernetes context and
+  # the AWS profile with its region, each bold #1a1b26 on Tokyo Night's red.
+  p10k_check p10k-kubecontext first 'left(2) | contains("probe-prod-ctx/probe-ns")'
+  p10k_check p10k-aws first 'left(2) | contains("probe-prod ap-northeast-1")'
+  p10k_check p10k-kubecontext-prod-red-bold first 'warned(2; "probe-prod-ctx/probe-ns")'
+  p10k_check p10k-aws-prod-red-bold first 'warned(2; "probe-prod ap-northeast-1")'
+  # Both warnings stay on screen after a failed command and after a slow
+  # one, whose exit code and duration widen line one's right side, and while
+  # a long command is typed on line three.
+  p10k_check p10k-warnings-after-false false '(text(1) | test("↵ 1( |$)")) and warnings'
+  p10k_check p10k-warnings-after-slow slow '(text(1) | test(" 3s( |$)")) and warnings'
+  p10k_check p10k-warnings-while-typing typing '(text(3) | startswith("❯ " + $typed)) and warnings'
+  # Line one's empty stretch is a band of #414868.
+  p10k_check p10k-gap-band first '(text(1) | contains("≡1 ")) and ([.[0][] | select(.[0] == " " and .[2] == band)] | length >= 2)'
+  # Blocks meet with no powerline separator glyph (U+E0B0 to U+E0D7)
+  # anywhere zsh wrote.
+  if [[ -s $work_dir/p10k-typing.raw ]] &&
+    "$profile/bin/jq" -Rse 'explode | all(. < 57520 or . > 57559)' <"$work_dir/p10k-typing.raw" >/dev/null 2>>"$work_dir/p10k.err"; then
+    ok p10k-no-separators
   else
-    fail p10k-kubecontext-prod-red-bold "$p10k_detail"
+    fail p10k-no-separators "no capture, or a character from U+E0B0 to U+E0D7 in it"
   fi
-  if p10k_prod_style 'probe-prod ap-northeast-1'; then
-    ok p10k-aws-prod-red-bold
-  else
-    fail p10k-aws-prod-red-bold "$p10k_detail"
-  fi
+  # At 120 columns line two has room for user@host and the time on its right.
+  p10k_check p10k-ssh-context wide 'text(2) | contains(" " + $user + "@")'
+  p10k_check p10k-time wide 'text(2) | test(" [0-2][0-9]:[0-5][0-9]:[0-5][0-9]")'
   # The one compinit in .zshrc reads each profile's site-functions, so the
   # wrapper has to bring gh's completion there.
   got=$(env -i HOME="$zsh_home" TERM=dumb PATH=/usr/bin:/bin "$zsh_bin" -fc \
