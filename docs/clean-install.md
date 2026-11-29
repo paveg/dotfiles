@@ -13,6 +13,9 @@ Check this table before the wipe. Each row is something the current `main` does 
 | The switch installs no GUI apps: `nix/darwin.nix` has no Homebrew or cask configuration (`grep -rn homebrew flake.nix nix hosts` finds nothing). | PAV-44 | Install 1Password, and every other app you use, by hand ([Install 1Password](#install-1password)). |
 | No Tailscale and no `power.sleep` setting in `nix/darwin.nix`, and no `scripts/unattended-setup.sh`. | PAV-48 | The Mac is not reachable from Orca Mobile away from home until those land. |
 | No `justfile`. | — | Later switches use `darwin-rebuild` directly ([After the bootstrap](#after-the-bootstrap)). |
+| No `lefthook.yml` (`git ls-files` lists none). | — | Bootstrap step 10 installs no git hooks, so gitleaks does not run before commits on the new Mac. |
+| No Karabiner-Elements configuration: `home/.config/karabiner/` does not exist, and the old chezmoi setup ignored `~/.config/karabiner/`, so `karabiner.json` exists only on this Mac. | — | Lost with the disk unless you copy it off ([Before the wipe](#before-the-wipe), step 2). |
+| No macOS settings: `nix/darwin.nix` sets no `system.defaults` (key repeat, Spotlight and input-source shortcuts, Dock, Finder, trackpad). | — | Set them again by hand from the values you wrote down ([Before the wipe](#before-the-wipe), step 2). |
 | Credential locations not yet classified (agent-only, 1Password document, or re-login). | PAV-67 | Anything left unclassified is lost with the disk. |
 | The personal ghtkn GitHub App and its 1Password item `op://Dotfiles/ghtkn/client_id` (Rollout step 1). | — | Bootstrap step 8 renders no `ghtkn.yaml` and step 9 cannot finish, so `gh` has no token. |
 
@@ -34,7 +37,19 @@ Do these on the old Mac, from the checkout at `~/repos/github.com/paveg/dotfiles
    scripts/pre-wipe-inventory.sh --backup-paths | tar --null -czf "$TMPDIR/backup.tgz" -T -
    ```
 
-   This archive holds only those two trees. The report lists the rest to copy by hand.
+   This archive holds only those two trees. The report lists the rest to copy by hand. Copy these off the Mac too, since nothing else keeps them:
+
+   - `~/.config/karabiner/karabiner.json`.
+   - The macOS settings that have no home in this repository yet. This prints the values to write down:
+
+     ```bash
+     for k in KeyRepeat InitialKeyRepeat AppleKeyboardUIMode com.apple.keyboard.fnState com.apple.trackpad.scaling AppleShowAllExtensions; do printf '%s=%s\n' "$k" "$(defaults read -g "$k" 2>/dev/null)"; done
+     defaults read com.apple.HIToolbox AppleFnUsageType
+     defaults read com.apple.dock autohide; defaults read com.apple.dock tilesize
+     defaults read com.apple.finder ShowPathbar
+     ```
+
+   - The login items (System Settings > General > Login Items & Extensions), to know which apps to reinstall and let start at login.
 
 3. Store the hand-made files of `home/.config/dots/op-documents.personal.tsv` as 1Password documents, with 1Password signed in:
 
@@ -42,7 +57,7 @@ Do these on the old Mac, from the checkout at `~/repos/github.com/paveg/dotfiles
    scripts/op-documents-store.sh
    ```
 
-   Every line must print `stored:` or `skip:`; the script exits non-zero on `missing:`, `refused:`, or a failed `op` call.
+   Every line must print `stored:` or `skip:`; the script exits non-zero on `missing:`, `refused:`, or `failed:`. `skip:` means only that a document with that title is already in the vault: the script neither compares nor updates it (`scripts/op-documents-store.sh` checks the title before it reads the file). If you changed a file since it was stored, delete that document in 1Password and run the script again, or the new Mac gets the old copy.
 
 4. Check that the ghtkn item exists. This prints item titles only:
 
@@ -89,7 +104,9 @@ In Terminal:
 curl -fsSL https://raw.githubusercontent.com/paveg/dotfiles/main/scripts/bootstrap.sh | bash -s -- personal-mac
 ```
 
-The script stops with exit status 75 when it needs you. Do what its last line says, then run the same command again; every step is safe to rerun. Exit status 2 means the host name does not fit the machine and nothing changed. After step 4 you can also run it from the checkout: `~/repos/github.com/paveg/dotfiles/scripts/bootstrap.sh personal-mac`.
+At a step that needs you (6 and 9), the script prints what to do followed by `then press Enter`, and asks again after each Enter until its check passes. It exits with status 75 instead only when it has no terminal, or at step 2 when the installed Nix does not fit; then do what its last line says and run the same command again. Every step is safe to rerun, and Ctrl-C at a prompt stops the run without harm. Exit status 2 means the host name does not fit the machine and nothing changed.
+
+Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [After the bootstrap](#after-the-bootstrap)) need a new Terminal window: the first switch puts the Nix tools on the PATH of new login shells, and of the script itself, but not of windows that were already open. After step 4 you can also run it from the checkout: `~/repos/github.com/paveg/dotfiles/scripts/bootstrap.sh personal-mac`.
 
 | Step | What the script does | What you do |
 |---|---|---|
@@ -102,13 +119,13 @@ The script stops with exit status 75 when it needs you. Do what its last line sa
 | 7 | Nothing (work-mac only) | — |
 | 8 | Second switch, which renders `~/.config/ghtkn/ghtkn.yaml` and puts back the 1Password documents; then `mise install` | Approve 1Password's prompt for `op` |
 | 9 | Waits until `ghtkn exec -- true` succeeds | `ghtkn agent unlock --enable-refresh` (sets the passphrase on the first run), then `ghtkn auth` once per app, which opens the device flow in the browser |
-| 10 | `lefthook install`, then prints a checklist | Do the checklist: approve Karabiner-Elements in System Settings, add Raycast's script directory, import the `.rayconfig` from 1Password |
+| 10 | `lefthook install` when the checkout has a `lefthook.yml`; main has none yet, so it prints that there are no hooks to install. Then prints a checklist | Do the checklist: approve Karabiner-Elements in System Settings, add Raycast's script directory, import the `.rayconfig` from 1Password |
 
 Things that may go wrong (**Unverified**):
 
-- Step 5: nix-darwin manages `/etc/zshrc` (`programs.zsh` in `nix/darwin.nix`), and Determinate's installer has already edited it. If the switch stops with "Unexpected files in /etc", read the files it names, rename each by adding `.before-nix-darwin` as the message says, and rerun.
-- Step 8: whether `op whoami` answers inside the switch without a prompt is not known. If the switch warns that `op` is not signed in and skips the render, run any `op` command in the same terminal to authorize it, then rerun the bootstrap.
-- Step 10's checklist names apps that the switch does not install yet (PAV-44). Install them by hand first.
+- Step 5: nix-darwin manages `/etc/bashrc`, `/etc/zprofile`, `/etc/zshenv`, and `/etc/zshrc` (the built configuration's `environment.etc`), and Determinate's installer has already edited some of them (`/etc/bashrc` on the old Mac). If the switch stops with "Unexpected files in /etc", read the files it names, rename each by adding `.before-nix-darwin` as the message says, and rerun.
+- Step 8: whether `op whoami` answers inside the switch without a prompt is not known. If the switch warns that `op` is not signed in and skips the render, step 9 cannot pass, because `ghtkn auth` needs `ghtkn.yaml`. Press Ctrl-C at step 9's prompt, run any `op` command in that terminal to authorize it (for example `op whoami`), then run the bootstrap again.
+- Step 10's checklist names apps that the switch does not install yet (PAV-44). Install them by hand first: Karabiner-Elements, Raycast, and the apps from the login items you wrote down (superwhisper is the one voice-input app; VoiceOS is no longer used).
 
 ## After the bootstrap
 
@@ -118,16 +135,20 @@ Things that may go wrong (**Unverified**):
    command -v op                      # /usr/local/bin/op
    ls -l ~/.config/ghtkn/ghtkn.yaml   # -rw------- regular file
    gh api user --jq .login            # your GitHub login, through ghtkn
-   ssh -T git@github.com              # 1Password asks to approve the key
+   ssh -T git@github.com              # answer yes to github.com's host key, then approve the key in 1Password
    ```
+
+   No known host keys are configured (`programs.ssh.knownHosts` is empty, and `ssh -G github.com` prints `stricthostkeychecking ask`), so the first connection asks you to confirm GitHub's fingerprint. Compare it with the ones GitHub publishes.
 
    Each file listed in `home/.config/dots/op-documents.personal.tsv` should exist under `$HOME`.
 
 2. Restore the backup archive from where you copied it: `tar -xzf backup.tgz -C /`. `--backup-paths` prints absolute paths, and macOS's bsdtar stores them without the leading `/` (measured with bsdtar 3.5.3: `tar: Removing leading '/' from member names`), so `-C /` puts each file back at its old path. The account name must be the same as before for that path to be your home.
 
-3. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
+3. Put the Karabiner configuration back at `~/.config/karabiner/karabiner.json`, and set the macOS settings you wrote down in System Settings.
 
-4. Later switches, from the checkout:
+4. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
+
+5. Later switches, from the checkout:
 
    ```bash
    sudo darwin-rebuild switch --flake .#personal-mac
@@ -135,6 +156,6 @@ Things that may go wrong (**Unverified**):
 
    After a reboot or a switch that restarts the ghtkn agent, run `ghtkn agent unlock --enable-refresh` again; the agent starts locked.
 
-5. Unattended host (Tailscale, Orca service): not yet possible from this repository (PAV-48). The manual steps are in [design: Unattended host](design.md#unattended-host-orca-mobile).
+6. Unattended host (Tailscale, Orca service): not yet possible from this repository (PAV-48). The manual steps are in [design: Unattended host](design.md#unattended-host-orca-mobile).
 
-6. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.
+7. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.
