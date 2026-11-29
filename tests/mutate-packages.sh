@@ -318,6 +318,29 @@ if runs per-host; then
     expect_caught ssh-config 'another file is installed as the ssh config' \
       nix/home.nix 'source = ./ssh_config;' 'source = ../home/.config/git/ignore;'
   fi
+
+  # Only the evaluated entry catches `recursive`: home-manager links a source
+  # directory that is missing, as the checkout is on a CI runner, with one
+  # symlink either way, so the built tree cannot tell the two apart.
+  karabiner_line='home.file.".config/karabiner" = lib.mkIf isDarwin { source = link ".config/karabiner"; };'
+  if [[ $host == wsl ]]; then
+    expect_caught karabiner-whole-directory 'wsl links the Karabiner directory too' \
+      nix/home.nix 'lib.mkIf isDarwin {' 'lib.mkIf true {'
+  else
+    expect_caught 'karabiner-whole-directory link-.config/karabiner' \
+      "$host gets no Karabiner configuration" \
+      nix/home.nix "  $karabiner_line"$'\n' ''
+
+    expect_caught karabiner-whole-directory \
+      'the directory is linked file by file, so karabiner.json itself is a symlink' \
+      nix/home.nix '{ source = link ".config/karabiner"; }' \
+      '{ source = link ".config/karabiner"; recursive = true; }'
+
+    expect_caught 'karabiner-whole-directory link-.config/karabiner' \
+      'karabiner.json alone is linked, leaving ~/.config/karabiner a real directory' \
+      nix/home.nix "$karabiner_line" \
+      'home.file.".config/karabiner/karabiner.json" = lib.mkIf isDarwin { source = link ".config/karabiner/karabiner.json"; };'
+  fi
 fi
 
 mutate_context="group $group, host $host"

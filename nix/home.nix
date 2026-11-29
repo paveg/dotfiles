@@ -4,6 +4,7 @@ let
   checkout = "${config.home.homeDirectory}/repos/github.com/paveg/dotfiles";
   link = path: config.lib.file.mkOutOfStoreSymlink "${checkout}/home/${path}";
   platform = if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "wsl";
+  isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 in
 {
   imports = [
@@ -22,6 +23,8 @@ in
   # A store copy, not a link into the checkout, so editing the repository never edits the live ~/.ssh/config.
   # On wsl, git hands ssh to Windows (wsl.gitconfig).
   home.file.".ssh/config" = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin { source = ./ssh_config; };
+  # The whole directory: Karabiner-Elements stops detecting changes when karabiner.json itself is a symlink.
+  home.file.".config/karabiner" = lib.mkIf isDarwin { source = link ".config/karabiner"; };
   # One link per file, so ~/.config/zsh stays a real directory and .zshrc.local stays out of the checkout.
   xdg.configFile =
     lib.genAttrs [

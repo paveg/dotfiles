@@ -14,7 +14,9 @@
 # ghtkn agent runs the profile's ghtkn from launchd on macOS and systemd on
 # wsl and is restarted only after a failure, the ssh config is a store copy on
 # macOS
-# alone, the global mise config refuses the asdf backend, the built atuin
+# alone, ~/.config/karabiner is one directory link into the checkout on the Macs
+# and absent on wsl, the global mise config refuses the asdf backend, the built
+# atuin
 # accepts the atuin config, and on macOS the switch sets the launchd variables
 # for GUI apps and the generated /etc/zshrc leaves completion and the prompt to
 # $ZDOTDIR/.zshrc and the Brewfile it hands `brew bundle` holds the macOS GUI
@@ -114,6 +116,14 @@ brewfile_flags='--no-upgrade'
 platform=darwin
 [[ $host == wsl ]] && platform=wsl
 linked_files+=(".config/git/platform.gitconfig:.config/git/$platform.gitconfig")
+# Karabiner-Elements is a macOS app that stops detecting changes when
+# karabiner.json itself is a symlink, so the Macs link the whole directory and
+# wsl gets no entry at all.
+karabiner_want=none
+if [[ $host != wsl ]]; then
+  karabiner_want=".config/karabiner:recursive=false"
+  linked_files+=(.config/karabiner)
+fi
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
@@ -188,10 +198,21 @@ let
   # place of the package: allowUnfree lets every one of them through.
   admits = name: cfg.allowUnfree || (cfg.allowUnfreePredicate or (_: false)) { pname = name; version = "0"; };
   words = xs: lib.concatStringsSep " " (lib.sort (a: b: a < b) xs);
+  # Every entry the configuration puts at or under ~/.config/karabiner, with
+  # whether home-manager descends into the directory and links each file.
+  karabinerEntries = builtins.filter
+    (f: f.target == ".config/karabiner" || lib.hasPrefix ".config/karabiner/" f.target)
+    (lib.attrValues $hm_expr.home.file);
+  karabiner =
+    if karabinerEntries == [ ] then
+      "none"
+    else
+      words (map (f: f.target + ":recursive=" + lib.boolToString f.recursive) karabinerEntries);
 in
 lib.concatStrings [
   "allow-unfree " (lib.boolToString cfg.allowUnfree) "\n"
   "unfree-admitted " (words (builtins.filter admits [ $(printf '"%s" ' "${unfree_admitted[@]}" "${unfree_refused[@]}") ])) "\n"
+  "karabiner " karabiner "\n"
   "packages " (words (map (p: lib.getName p) $hm_expr.home.packages))
 ]
 NIX
@@ -210,6 +231,7 @@ else
   is unfree-allow-unfree false "$(fact allow-unfree)"
   is unfree-admitted "$(sorted "${unfree_admitted[@]}")" "$(fact unfree-admitted)"
   is package-names "$(sorted "${packages[@]}" "${hm_packages[@]}")" "$(fact packages)"
+  is karabiner-whole-directory "$karabiner_want" "$(fact karabiner)"
 fi
 
 # path: rather than the directory on its own, so a copied or uncommitted tree
