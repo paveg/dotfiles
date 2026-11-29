@@ -605,7 +605,7 @@ for entry in "${host_profiles[@]}"; do
   fi
 done
 
-# Links. The repository has none of the linked entries yet, so a copy gets
+# Links. The repository holds only rules/ of the linked entries, so a copy gets
 # placeholders: each ~/.claude entry, and one skill per profile directory.
 links_repo=$work_dir/links-repo
 mkdir -p "$links_repo"
@@ -641,7 +641,7 @@ for entry in "${host_profiles[@]}"; do
   got=$(link_names "$links_repo" "$host")
   if [[ "$got " == "$want" ]]; then ok "links-$host"; else fail "links-$host" "want '$want', got '$got'"; fi
   got=$(link_names "$repo_dir" "$host")
-  if [[ -z $got ]]; then ok "links-none-$host"; else fail "links-none-$host" "the repository has no linked entry, but home.file holds '$got'"; fi
+  if [[ $got == .claude/rules ]]; then ok "links-own-$host"; else fail "links-own-$host" "the repository holds only rules/, but home.file holds '$got'"; fi
 done
 
 # A skill in common and in a profile is an evaluation error on that profile's hosts.

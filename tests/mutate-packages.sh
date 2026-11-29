@@ -425,6 +425,10 @@ if runs per-host; then
     expect_caught ssh-config 'wsl gets the macOS ssh config' \
       nix/home.nix 'lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {' 'lib.mkIf true {'
 
+    # Without it, a real ~/.claude/rules stops wsl's switch in the collision check.
+    expect_caught home-manager-backup-ext 'the wsl switch hands home-manager no backup extension' \
+      flake.nix $'          { home.backupFileExtension = "before-dotfiles"; }\n' ''
+
     expect_caught 'agent-systemd-command agent-systemd-enabled' 'wsl gets no ghtkn agent' \
       nix/vaults.nix 'systemd.user.services.ghtkn-agent = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {' \
       'systemd.user.services.ghtkn-agent = lib.mkIf false {'
