@@ -178,36 +178,51 @@ if runs common; then
   expect_caught p10k-dir-from-repo-root 'the path is not cut at the repository root' \
     "$p10k_config" 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=first' 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=false'
 
-  p10k_right_line2='    kubecontext aws newline context time'
-  expect_caught 'p10k-kubecontext p10k-kubecontext-prod-red' 'the prompt leaves out the Kubernetes context' \
-    "$p10k_config" "$p10k_right_line2" '    aws newline context time'
+  p10k_right='    kubecontext newline aws context time'
+  expect_caught 'p10k-kubecontext p10k-kubecontext-prod-red-bold' 'the prompt leaves out the Kubernetes context' \
+    "$p10k_config" "$p10k_right" '    newline aws context time'
 
-  expect_caught 'p10k-aws p10k-aws-prod-red' 'the prompt leaves out the AWS profile' \
-    "$p10k_config" "$p10k_right_line2" '    kubecontext newline context time'
+  expect_caught 'p10k-aws p10k-aws-prod-red-bold' 'the prompt leaves out the AWS profile' \
+    "$p10k_config" "$p10k_right" '    kubecontext newline context time'
 
   expect_caught p10k-ssh-context 'the prompt leaves out user@host over SSH' \
-    "$p10k_config" "$p10k_right_line2" '    kubecontext aws newline time'
+    "$p10k_config" "$p10k_right" '    kubecontext newline aws time'
 
   expect_caught p10k-time 'the prompt leaves out the time' \
-    "$p10k_config" "$p10k_right_line2" '    kubecontext aws newline context'
+    "$p10k_config" "$p10k_right" '    kubecontext newline aws context'
 
-  # On line one they widen its right side until p10k drops it, production
-  # warning and all, at a width where main still drew it.
-  expect_caught 'p10k-kubecontext p10k-aws p10k-ssh-context p10k-time' \
+  # On line one, each widens its right side until p10k drops it, the
+  # production warning and all, at the probe's 90 columns.
+  expect_caught 'p10k-kubecontext p10k-aws' 'the AWS profile shares line one with the Kubernetes context' \
+    "$p10k_config" "$p10k_right" '    kubecontext aws newline context time'
+
+  expect_caught 'p10k-kubecontext p10k-ssh-context p10k-time' \
     'user@host and the time share line one with the production warning' \
-    "$p10k_config" "$p10k_right_line2" '    kubecontext aws context time'
+    "$p10k_config" "$p10k_right" '    kubecontext context time newline aws'
 
-  expect_caught p10k-kubecontext-prod-red 'a production Kubernetes context is not singled out' \
+  expect_caught 'p10k-aws p10k-aws-prod-red-bold' 'the AWS profile is drawn without its region' \
+    "$p10k_config" '${P9K_AWS_PROFILE//\%/%%}${P9K_AWS_REGION:+ ${P9K_AWS_REGION//\%/%%}}' '${P9K_AWS_PROFILE//\%/%%}'
+
+  expect_caught p10k-gap-band "line one's empty stretch has no band" \
+    "$p10k_config" "POWERLEVEL9K_MULTILINE_FIRST_PROMPT_GAP_BACKGROUND='#414868'" 'POWERLEVEL9K_MULTILINE_FIRST_PROMPT_GAP_BACKGROUND='
+
+  expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not singled out' \
     "$p10k_config" "KUBECONTEXT_CLASSES=('*prod*' PROD " 'KUBECONTEXT_CLASSES=('
 
-  expect_caught p10k-kubecontext-prod-red 'a production Kubernetes context is not red' \
-    "$p10k_config" "KUBECONTEXT_PROD_FOREGROUND='#f7768e'" "KUBECONTEXT_PROD_FOREGROUND='#bb9af7'"
+  expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not on red' \
+    "$p10k_config" "KUBECONTEXT_PROD_BACKGROUND='#f7768e'" "KUBECONTEXT_PROD_BACKGROUND='#bb9af7'"
 
-  expect_caught p10k-aws-prod-red 'a production AWS profile is not singled out' \
+  expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not bold' \
+    "$p10k_config" 'KUBECONTEXT_PROD_CONTENT_EXPANSION="%B$' 'KUBECONTEXT_PROD_CONTENT_EXPANSION="$'
+
+  expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not singled out' \
     "$p10k_config" "AWS_CLASSES=('*prod*' PROD " 'AWS_CLASSES=('
 
-  expect_caught p10k-aws-prod-red 'a production AWS profile is not red' \
-    "$p10k_config" "AWS_PROD_FOREGROUND='#f7768e'" "AWS_PROD_FOREGROUND='#ff9e64'"
+  expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not on red' \
+    "$p10k_config" "AWS_PROD_BACKGROUND='#f7768e'" "AWS_PROD_BACKGROUND='#ff9e64'"
+
+  expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not bold' \
+    "$p10k_config" 'AWS_PROD_CONTENT_EXPANSION="%B$' 'AWS_PROD_CONTENT_EXPANSION="$'
 
   karabiner_config=home/.config/karabiner/karabiner.json
   expect_caught_removed \

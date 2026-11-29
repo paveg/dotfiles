@@ -479,9 +479,9 @@ if [[ -n ${path_profile-} ]]; then
   # terminal, with this repository's home files and this profile as
   # ~/.nix-profile, cds into a repository with one stash, one staged and one
   # untracked file, over SSH, under a production kubeconfig context and a
-  # production AWS profile, at 90 columns, where main's prompt still drew
-  # both. The right prompt is read after gitstatusd has
-  # answered.
+  # production AWS profile with a region, at 90 columns, a width a terminal
+  # is used at (the narrowest that still drew the Kubernetes warning was 82).
+  # The right prompt is read after gitstatusd has answered.
   p10k_home=$work_dir/p10k-home
   p10k_repo=$p10k_home/work/dots-probe-repo
   mkdir -p "$p10k_home/.kube" "$p10k_repo/a/b"
@@ -514,7 +514,7 @@ KUBE
     zmodload zsh/zpty zsh/zselect zsh/datetime || exit 1
     setopt extendedglob
     zpty probe env -i HOME="$1" TERM=xterm-256color PATH=/usr/bin:/bin AWS_PROFILE=probe-prod \
-      SSH_CONNECTION=192.0.2.1 COLUMNS=90 LINES=40 "$2" -i || exit 1
+      AWS_REGION=ap-northeast-1 SSH_CONNECTION=192.0.2.1 COLUMNS=90 LINES=40 "$2" -i || exit 1
     out=
     drain() { # <seconds>
       local end=$((EPOCHREALTIME + $1)) line
@@ -540,7 +540,8 @@ KUBE
   # The line the prompt drew last, after any "loading" draw, and not the echo
   # of the cd command, whose path has a slash before the repository's name.
   p10k_line=$(grep -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
-  # Line two: the prompt character, then user@host and the time on its right.
+  # Line two: the prompt character, then the AWS profile, user@host and the
+  # time on its right.
   p10k_line2=$(grep -A1 -E '(^|[^/])dots-probe-repo/a/b ' <<<"$p10k_screen" | tail -n 1 || true)
   p10k_detail="'${p10k_line:-$(tail -c 300 <<<"$p10k_screen" | tr '\n' ' ')}' $(brief "$work_dir/p10k.err") line two: '$p10k_line2'"
   # The path starts at the repository root, and the branch carries its counts.
@@ -553,27 +554,50 @@ KUBE
   *' dots-probe-branch *1 ?1 ≡1 '*) ok p10k-git-status ;;
   *) fail p10k-git-status "$p10k_detail" ;;
   esac
+  # The Kubernetes context ends line one, and the AWS profile with its region
+  # is on line two: on one line together they do not fit at 90 columns, and
+  # p10k drops that line's whole right side, both warnings with it.
   case $p10k_line in
-  *' probe-prod-ctx/probe-ns '*) ok p10k-kubecontext ;;
+  *' probe-prod-ctx/probe-ns ') ok p10k-kubecontext ;;
   *) fail p10k-kubecontext "$p10k_detail" ;;
   esac
-  # The profile ends line one, and the typed exit follows the time on line two.
-  if [[ $p10k_line =~ ' probe-prod'( |$) ]]; then ok p10k-aws; else fail p10k-aws "$p10k_detail"; fi
+  case $p10k_line2 in
+  *' probe-prod ap-northeast-1 '*) ok p10k-aws ;;
+  *) fail p10k-aws "$p10k_detail" ;;
+  esac
   case $p10k_line2 in
   *" $(id -un)@"*) ok p10k-ssh-context ;;
   *) fail p10k-ssh-context "$p10k_detail" ;;
   esac
   if [[ $p10k_line2 =~ ' '[0-2][0-9]:[0-5][0-9]:[0-5][0-9] ]]; then ok p10k-time; else fail p10k-time "$p10k_detail"; fi
-  # A production context and profile are drawn in Tokyo Night's red, #f7768e.
-  p10k_red=$'\e[38;2;247;118;142m'
-  case $p10k_raw in
-  *"$p10k_red"probe-prod-ctx*) ok p10k-kubecontext-prod-red ;;
-  *) fail p10k-kubecontext-prod-red "$p10k_detail" ;;
-  esac
-  case $p10k_raw in
-  *"$p10k_red"probe-prod$'\e['*) ok p10k-aws-prod-red ;;
-  *) fail p10k-aws-prod-red "$p10k_detail" ;;
-  esac
+  # Line one's empty stretch, between git and the Kubernetes context, is a
+  # band of Tokyo Night's #414868: that background, two or more spaces, then
+  # the context's own block.
+  p10k_esc=$'\e'
+  p10k_sgr="$p10k_esc\\[[0-9;]*m"
+  p10k_gap_re="$p10k_esc\\[48;2;65;72;104m($p10k_sgr)*  +($p10k_sgr)*$p10k_esc\\[48;2;247;118;142m"
+  if [[ $p10k_raw =~ $p10k_gap_re ]]; then ok p10k-gap-band; else fail p10k-gap-band "$p10k_detail"; fi
+  # A production context and profile are drawn bold on a block of Tokyo
+  # Night's red, #f7768e: both styles are in force where the name starts,
+  # that is, in the run of styles written right before it, after the last
+  # reset in that run.
+  p10k_prod_style() { # <name>
+    local before=${p10k_raw%"$1"*} run=
+    [[ $before != "$p10k_raw" && $before =~ (($p10k_sgr)+)$ ]] || return 1
+    run=${BASH_REMATCH[1]}
+    run=${run##*"${p10k_esc}[0m"}
+    [[ $run == *"${p10k_esc}[1m"* && $run == *"${p10k_esc}[48;2;247;118;142m"* ]]
+  }
+  if p10k_prod_style probe-prod-ctx/probe-ns; then
+    ok p10k-kubecontext-prod-red-bold
+  else
+    fail p10k-kubecontext-prod-red-bold "$p10k_detail"
+  fi
+  if p10k_prod_style 'probe-prod ap-northeast-1'; then
+    ok p10k-aws-prod-red-bold
+  else
+    fail p10k-aws-prod-red-bold "$p10k_detail"
+  fi
   # The one compinit in .zshrc reads each profile's site-functions, so the
   # wrapper has to bring gh's completion there.
   got=$(env -i HOME="$zsh_home" TERM=dumb PATH=/usr/bin:/bin "$zsh_bin" -fc \
