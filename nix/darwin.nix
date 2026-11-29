@@ -44,6 +44,24 @@ in
   # Installs op at /usr/local/bin/op, the path nix/vaults.nix gives the render and restore steps.
   programs._1password.enable = true;
 
+  # The macOS GUI apps (ADR 0014). Homebrew itself comes from nix-homebrew in
+  # flake.nix.
+  homebrew.enable = true;
+  # Homebrew 6.0.0 refuses casks from an untrusted non-official tap.
+  homebrew.taps = [
+    {
+      name = "stablyai/orca";
+      trusted = true;
+    }
+  ];
+  homebrew.casks = [
+    "1password"
+    "ghostty"
+    "karabiner-elements"
+    "raycast"
+    "stablyai/orca/orca"
+  ];
+
   # $ZDOTDIR/.zshrc runs the one compinit, after it has put each profile's
   # completions on fpath, and sets its own prompt.
   programs.zsh = {
