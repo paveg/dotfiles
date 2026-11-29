@@ -85,6 +85,8 @@ guard_rule() { # <id> <deny|ask> <lowercase ERE>
 
 # Two rules for "A and B in either order, anywhere in the command", because one
 # alternation would let a fixture for one order keep the other order alive.
+# SC2329: the credential guard writes its pair out, so its build calls none.
+# shellcheck disable=SC2329
 guard_rule_both_orders() { # <id> <deny|ask> <ERE A> <ERE B>
   guard_rule "$1" "$2" "$3.*$4"
   guard_rule "$1-reversed" "$2" "$4.*$3"

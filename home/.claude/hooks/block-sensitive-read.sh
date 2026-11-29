@@ -10,6 +10,71 @@ guard_advice='These paths hold credentials, cluster access, or shell history tha
 
 name_end='([^[:alnum:]_-]|$)'
 
+# The literal names a protected ERE stands for, appended to guard_literal_names.
+# The table writes a dot as `[.]` and may hold plain `(a|b)` groups; anything
+# else is refused, which aborts the guard into a deny, so a name the prefix
+# rules below cannot follow is never left out of them.
+guard_literal_names=()
+guard_literals() { # <ERE>
+  local ere=${1//'[.]'/.} head tail alternative
+  local -a alternatives
+  if [[ $ere =~ ^([^()]*)[(]([^()]*)[)](.*)$ ]]; then
+    head=${BASH_REMATCH[1]} tail=${BASH_REMATCH[3]}
+    IFS='|' read -ra alternatives <<<"${BASH_REMATCH[2]}"
+    for alternative in "${alternatives[@]}"; do
+      guard_literals "$head$alternative$tail"
+    done
+  elif [[ $ere =~ ^[[:alnum:]./_-]+$ ]]; then
+    guard_literal_names+=("$ere")
+  else
+    return 1
+  fi
+}
+
+# The ERE for every prefix of <text> that keeps its first character:
+# `ssh` becomes `s(s(h)?)?`, so a dot before it gives `.s`, `.ss` and `.ssh`
+# but never a bare dot. Built without a subshell, since the table is built on
+# every call.
+guard_prefix_ere=
+guard_prefixes() { # <text>
+  local text=$1 index char closing=
+  guard_prefix_ere=
+  for ((index = 0; index < ${#text}; index++)); do
+    char=${text:index:1}
+    if [[ $char == . ]]; then char='[.]'; fi
+    if ((index == 0)); then
+      guard_prefix_ere=$char
+    else
+      guard_prefix_ere+="($char"
+      closing+=')?'
+    fi
+  done
+  guard_prefix_ere+=$closing
+}
+
+# Where a dot inside a protected name can begin the text a command holds
+# literally. A dot that starts the name or a segment of it (`.ssh`,
+# `.credentials.json` of `.claude/.credentials.json`) can begin a word of its
+# own, after a slash, a space or a variable. One inside a segment (`.json` of
+# `auth.json`) can only follow what an expansion supplies.
+protected_starts=
+protected_tails=
+guard_add_prefixes() { # <literal name>
+  local name=$1 index alternative
+  for ((index = 0; index < ${#name}; index++)); do
+    if [[ ${name:index:1} != . ]]; then continue; fi
+    guard_prefixes "${name:index+1}"
+    alternative="[.]$guard_prefix_ere"
+    if ((index == 0)) || [[ ${name:index-1:1} == / ]]; then
+      if [[ "|$protected_starts|" != *"|$alternative|"* ]]; then
+        protected_starts+="${protected_starts:+|}$alternative"
+      fi
+    elif [[ "|$protected_tails|" != *"|$alternative|"* ]]; then
+      protected_tails+="${protected_tails:+|}$alternative"
+    fi
+  done
+}
+
 # A name counts wherever it stands as a path segment, because no regex can
 # require a path to be home-rooted: `~user/.ssh`, `//Users/x/.ssh` and
 # `./../.ssh` all reach the same files. This repository's own tracked copies,
@@ -17,12 +82,18 @@ name_end='([^[:alnum:]_-]|$)'
 # the Read tool reaches them, and the deny reason names the override.
 glued_names=
 guard_protect() { # <id> <ERE for the name>
+  local name
   guard_rule "name-$1" deny "${guard_name_start}$2${name_end}"
   # A name that holds a dot-prefixed segment of its own is already asked about
   # by the fragment rule, so a glued variable before it needs no rule.
   if [[ $2 == '[.]'* && $2 != *'/[.]'* ]]; then
     glued_names+="${glued_names:+|}$2"
   fi
+  guard_literal_names=()
+  guard_literals "$2"
+  for name in "${guard_literal_names[@]}"; do
+    guard_add_prefixes "$name"
+  done
 }
 
 guard_protect ssh '[.]ssh'
@@ -38,16 +109,36 @@ guard_protect claude-credentials '[.]claude/[.]credentials[.]json'
 guard_protect codex-auth '[.]codex/auth[.]json'
 guard_protect dotenv '[.]env'
 
-# Shape rules. A command that names a dot-prefixed file and expands something,
-# in either order and anywhere: the name the guard looks for may be the part
-# that the expansion replaces (`~/.ss*`, `x=.ss; cat ~/${x}h`). A dot with no
-# name character after it is a regex or a glob of its own (`rg 'import .* from'`,
-# `*.{ts,tsx}`, `ls ../*`), except directly after a slash, where it is the start
-# of a hidden name. The cost is that a glob after a hidden directory
-# (`ls .github/workflows/*.yml`) is asked about too; measured in
+# Shape rules. A command with a dot-word that could begin a protected name, and
+# an expansion, in either order and anywhere: the rest of the name may be what
+# the expansion supplies (`~/.ss*`, `x=.ss; cat ~/${x}h`, `cat $(echo ~/.s)sh`).
+# The dot-word is read up to the first character that is not part of a plain
+# name, an expansion or a separator, and it counts when that much is a prefix of
+# a protected name (`.ss`, `.config/`, `.claude/.cred`), so `.github/`,
+# `.claude/hooks/`, `*.jsonl` and a jq `.name` do not. Every prefix comes from
+# the guard_protect table above, so a name added there is covered here. A dot
+# with no name character after it is a regex or a glob of its own
+# (`rg 'import .* from'`, `*.{ts,tsx}`, `ls ../*`), except directly after a
+# slash, where it is the start of a hidden name. A dot-word that no prefix
+# matches can still be rewritten at run time (`${x/z/s}`, `$(tr …)`); so can a
+# word with no dot at all, which no rule here reads (ADR 0007). The cost, a
+# glob after a protected parent (`ls ~/.config/*`), is measured in
 # docs/verification.md.
-fragment="${guard_name_start}[.][[:alnum:]_-]"
-guard_rule_both_orders fragment-expansion ask "$fragment" "$guard_expansion"
+: "${protected_starts:?}" "${protected_tails:?}"
+protected_start="(${protected_starts})"
+protected_tail="(${protected_tails})"
+dot_word_end='[^[:alnum:]_./-]'
+dot_word_stop="(${dot_word_end}|\$)"
+# An unbraced variable glued before the dot (`~/$x.ss*`) starts a word as well.
+fragment_start="(${guard_name_start}|[$][[:alnum:]_]+)"
+# The dot-word may end on the expansion itself (`.ss*`), where the one
+# character cannot be both the end of the word and the expansion after it; and
+# it may start straight after the expansion (`{.ss,x}h`), likewise.
+guard_rule fragment-expansion ask "${fragment_start}${protected_start}(${dot_word_end}.*)?${guard_expansion}"
+guard_rule fragment-expansion-reversed ask "${guard_expansion}(.*[^[:alnum:]_-])?${protected_start}${dot_word_stop}"
+# The rest of a segment, straight after the end of an expansion that may supply
+# the segment's start (`${x}.json`, `$(…).json`).
+guard_rule tail-after-expansion ask "[\$}\`)]${protected_tail}${dot_word_stop}"
 guard_rule slash-dot-expansion ask "/[.]${guard_expansion}"
 
 # A word that starts with a dot and an expansion is a hidden name whatever

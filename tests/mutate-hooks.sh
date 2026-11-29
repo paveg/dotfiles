@@ -70,7 +70,7 @@ expect_caught db-rule-client-construct-fires-8 'a # comment is no longer a const
 expect_caught db-rule-client-construct-fires-6 'a -- option is no longer a construct' \
   "$db" "client_construct='([\$\`*?[{#]|--)'" "client_construct='([\$\`*?[{#])'"
 
-expect_caught 'db-fixtures-name-known-rules sensitive-fixtures-name-known-rules' \
+expect_caught 'db-fixtures-name-known-rules' \
   'the reversed order of a pair of shape rules is not registered' \
   "$guard" $'  guard_rule "$1-reversed" "$2" "$4.*$3"\n' ''
 
@@ -80,6 +80,22 @@ expect_caught db-rule-client-after-brace-fires-7 'a client straight after an ope
 
 expect_caught db-rule-drop-expansion-reversed-fires-0 'a verb straight after the expansion is no longer noticed' \
   "$db" '(.*[^[:alnum:]_-])?drop' '.*[^[:alnum:]_-]drop'
+
+# `drop` is a whole word: prose with `drops` or `dropped` beside an expansion
+# is left alone, and the verb may end on the expansion or on a hyphen.
+expect_caught 'db-rule-drop-expansion-near-miss-1: db-rule-drop-expansion-near-miss-2:' \
+  'a verb that runs into a longer word still counts, before the expansion' \
+  "$db" 'drop([^[:alnum:]_].*)?${guard_expansion}' 'drop.*${guard_expansion}'
+
+expect_caught 'db-rule-drop-expansion-fires-1:' 'the verb needs a character of its own between it and the expansion' \
+  "$db" 'drop([^[:alnum:]_].*)?${guard_expansion}' 'drop[^[:alnum:]_].*${guard_expansion}'
+
+expect_caught 'db-rule-drop-expansion-fires-2:' 'a hyphen continues the verb, so a -- comment after it hides it' \
+  "$db" 'drop([^[:alnum:]_].*)?${guard_expansion}' 'drop([^[:alnum:]_-].*)?${guard_expansion}'
+
+expect_caught 'db-rule-drop-expansion-reversed-near-miss-1: db-rule-drop-expansion-reversed-near-miss-2:' \
+  'a verb that runs into a longer word still counts, after the expansion' \
+  "$db" '[^[:alnum:]_-])?drop${name_end}"' '[^[:alnum:]_-])?drop"'
 
 # The tier boundary, in the table and in the engine, in both directions.
 expect_caught 'db-rule-drop-expansion-tier db-rule-drop-expansion-fires-0' \
@@ -156,10 +172,82 @@ expect_caught sensitive-rule-name-dot-vault-fires-1 'one vault dot-directory is 
 expect_caught 'sensitive-fixtures-name-known-rules sensitive-deny-agent-login' 'the agent login file is not protected' \
   "$sensitive" $'guard_protect claude-credentials \'[.]claude/[.]credentials[.]json\'\n' ''
 
-expect_caught 'sensitive-pass-regex-dot-star sensitive-pass-sed-expression sensitive-pass-brace-extensions sensitive-pass-parent-glob' \
-  'the dot segment needs no name character after the dot' \
-  "$sensitive" 'fragment="${guard_name_start}[.][[:alnum:]_-]"' \
-  'fragment="${guard_name_start}[.]"'
+expect_caught 'sensitive-pass-regex-dot-star sensitive-pass-sed-expression sensitive-pass-brace-extensions' \
+  'a bare dot counts as the start of a protected name' \
+  "$sensitive" 'alternative="[.]$guard_prefix_ere"' 'alternative="[.]($guard_prefix_ere)?"'
+
+# The prefixes come from the guard_protect table: every alternative of a name,
+# every segment that starts after a slash, and the dot-parts inside a segment.
+expect_caught 'sensitive-rule-fragment-expansion-fires-12:' 'a protected name with alternatives gives the prefixes of its first alone' \
+  "$sensitive" $'      guard_literals "$head$alternative$tail"\n    done\n' \
+  $'      guard_literals "$head$alternative$tail"\n      break\n    done\n'
+
+expect_caught 'sensitive-rule-fragment-expansion-fires-15: sensitive-rule-fragment-expansion-reversed-fires-7:' \
+  'a segment that starts after a slash is not a start of its own' \
+  "$sensitive" 'if ((index == 0)) || [[ ${name:index-1:1} == / ]]; then' 'if ((index == 0)); then'
+
+expect_caught 'sensitive-rule-tail-after-expansion-fires-0:' 'the dot-parts inside a segment are not the ones the names hold' \
+  "$sensitive" 'protected_tails+="${protected_tails:+|}$alternative"' 'protected_tails+="${protected_tails:+|}[.]nosuchtail"'
+
+expect_caught 'sensitive-unreadable-protected-name-denies' 'a protected name the prefixes cannot spell out is accepted' \
+  "$sensitive" $'  else\n    return 1\n  fi\n' $'  fi\n'
+
+# Where a dot-word ends, and what it may stand beside.
+expect_caught 'sensitive-rule-fragment-expansion-near-miss-2: sensitive-rule-fragment-expansion-near-miss-3:' \
+  'a dot-word counts whether or not it could begin a protected name' \
+  "$sensitive" 'protected_start="(${protected_starts})"' 'protected_start="([.][[:alnum:]_-][[:alnum:]_./-]*)"'
+
+expect_caught 'sensitive-rule-fragment-expansion-near-miss-2: sensitive-rule-fragment-expansion-near-miss-5:' \
+  'a protected prefix counts though the word runs on past it' \
+  "$sensitive" '${protected_start}(${dot_word_end}.*)?${guard_expansion}"' '${protected_start}.*${guard_expansion}"'
+
+expect_caught 'sensitive-rule-fragment-expansion-near-miss-4:' 'a slash ends a dot-word' \
+  "$sensitive" "dot_word_end='[^[:alnum:]_./-]'" "dot_word_end='[^[:alnum:]_.-]'"
+
+expect_caught 'sensitive-rule-fragment-expansion-reversed-near-miss-1:' 'a dot ends a dot-word' \
+  "$sensitive" "dot_word_end='[^[:alnum:]_./-]'" "dot_word_end='[^[:alnum:]_/-]'"
+
+expect_caught 'sensitive-rule-fragment-expansion-near-miss-5:' 'a hyphen ends a dot-word' \
+  "$sensitive" "dot_word_end='[^[:alnum:]_./-]'" "dot_word_end='[^[:alnum:]_./]'"
+
+expect_caught 'sensitive-rule-fragment-expansion-near-miss-6:' 'an underscore ends a dot-word' \
+  "$sensitive" "dot_word_end='[^[:alnum:]_./-]'" "dot_word_end='[^[:alnum:]./-]'"
+
+expect_caught 'sensitive-rule-fragment-expansion-near-miss-7:' 'a digit ends a dot-word' \
+  "$sensitive" "dot_word_end='[^[:alnum:]_./-]'" "dot_word_end='[^[:alpha:]_./-]'"
+
+expect_caught 'sensitive-rule-fragment-expansion-fires-2: sensitive-rule-fragment-expansion-fires-6:' \
+  'a protected prefix needs a separator between it and the expansion' \
+  "$sensitive" '${protected_start}(${dot_word_end}.*)?${guard_expansion}"' '${protected_start}${dot_word_end}.*${guard_expansion}"'
+
+expect_caught 'sensitive-rule-fragment-expansion-reversed-fires-6:' 'a protected prefix straight after the expansion is no longer noticed' \
+  "$sensitive" '"${guard_expansion}(.*[^[:alnum:]_-])?${protected_start}' '"${guard_expansion}.*[^[:alnum:]_-]${protected_start}'
+
+expect_caught 'sensitive-rule-fragment-expansion-reversed-fires-1: sensitive-rule-fragment-expansion-reversed-fires-2:' \
+  'a dot-word at the end of the command does not end there' \
+  "$sensitive" 'dot_word_stop="(${dot_word_end}|\$)"' 'dot_word_stop="${dot_word_end}"'
+
+expect_caught 'sensitive-rule-fragment-expansion-fires-11:' 'an unbraced variable glued before the dot does not start a word' \
+  "$sensitive" 'fragment_start="(${guard_name_start}|[$][[:alnum:]_]+)"' 'fragment_start="${guard_name_start}"'
+
+expect_caught 'sensitive-rule-tail-after-expansion-fires-3:' 'a dollar sign is not the end of an expansion before a tail' \
+  "$sensitive" '"[\$}\`)]${protected_tail}' '"[}\`)]${protected_tail}'
+
+expect_caught 'sensitive-rule-tail-after-expansion-fires-0:' 'a closing brace is not the end of an expansion before a tail' \
+  "$sensitive" '"[\$}\`)]${protected_tail}' '"[\$\`)]${protected_tail}'
+
+expect_caught 'sensitive-rule-tail-after-expansion-fires-2:' 'a backtick is not the end of an expansion before a tail' \
+  "$sensitive" '"[\$}\`)]${protected_tail}' '"[\$})]${protected_tail}'
+
+expect_caught 'sensitive-rule-tail-after-expansion-fires-1:' 'a closing parenthesis is not the end of an expansion before a tail' \
+  "$sensitive" '"[\$}\`)]${protected_tail}' '"[\$}\`]${protected_tail}'
+
+expect_caught 'sensitive-rule-tail-after-expansion-near-miss-0: sensitive-rule-tail-after-expansion-near-miss-1:' \
+  'a tail counts after an expansion anywhere before it' \
+  "$sensitive" '"[\$}\`)]${protected_tail}' '"[\$}\`)].*${protected_tail}'
+
+expect_caught 'sensitive-rule-tail-after-expansion-near-miss-2:' 'a tail counts though the word runs on past it' \
+  "$sensitive" '${protected_tail}${dot_word_stop}"' '${protected_tail}"'
 
 expect_caught sensitive-rule-fragment-expansion-fires-1 'a backtick is not an expansion' \
   "$guard" 'guard_expansion='"'"'[$`*?[{]'"'" 'guard_expansion='"'"'[$*?[{]'"'"
@@ -363,16 +451,13 @@ expect_caught 'db-rule-script-db-wipe-fires-6:' 'a wipe script counts only after
   "$db" 'guard_rule script-db-wipe deny "db:(' 'guard_rule script-db-wipe deny "(^|[[:space:]])db:('
 
 expect_caught 'db-rule-drop-expansion-reversed-fires-1:' 'a verb counts only straight after the expansion' \
-  "$db" '"${guard_expansion}(.*[^[:alnum:]_-])?drop"' '"${guard_expansion}drop"'
+  "$db" '"${guard_expansion}(.*[^[:alnum:]_-])?drop${name_end}"' '"${guard_expansion}drop${name_end}"'
 
 expect_caught 'sensitive-rule-name-ssh-fires-6:' 'a name counts only after a space or a slash, not after a colon' \
   "$guard" "guard_name_start='(^|[^[:alnum:]_-])'" "guard_name_start='(^|[^[:alnum:]_:-])'"
 
 expect_caught 'sensitive-rule-name-dotenv-fires-7:' 'a name ends only at a slash, a dot or a space, not at a pipe' \
   "$sensitive" "name_end='([^[:alnum:]_-]|\$)'" "name_end='([/.[:space:]]|\$)'"
-
-expect_caught 'sensitive-rule-fragment-expansion-fires-6:' 'a name after a dot starts with a letter, not a digit' \
-  "$sensitive" 'fragment="${guard_name_start}[.][[:alnum:]_-]"' 'fragment="${guard_name_start}[.][[:alpha:]]"'
 
 expect_caught 'sensitive-rule-glued-variable-name-fires-18:' 'a variable name has letters only, no digit or underscore' \
   "$sensitive" '"[$][[:alnum:]_]+(${glued_names})"' '"[$][[:alpha:]]+(${glued_names})"'

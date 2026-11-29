@@ -170,6 +170,11 @@ prepend_to_db_guard "$bad_tier" "guard_rule typo warn 'zzz'"
 internal_error=$(new_tree internal-error)
 mutate "$internal_error/home/.claude/hooks/lib/guard.sh" \
   $'  local scan=$1 tier index rc\n' $'  local scan=$1 tier index rc\n  false\n'
+# A protected name the prefix rules cannot spell out has to stop the guard, not
+# leave the name out of them.
+unreadable_name=$(new_tree unreadable-name)
+printf '%s\n' "guard_protect unreadable '[.]x[yz]'" \
+  >>"$unreadable_name/home/.claude/hooks/block-sensitive-read.sh"
 
 hook_db=$(build_hook "$committed" block-destructive-db)
 hook_sensitive=$(build_hook "$committed" block-sensitive-read)
@@ -177,6 +182,7 @@ hook_db_matcher_error_deny=$(build_hook "$matcher_error_deny" block-destructive-
 hook_db_matcher_error_ask=$(build_hook "$matcher_error_ask" block-destructive-db)
 hook_db_internal_error=$(build_hook "$internal_error" block-destructive-db)
 hook_db_bad_tier=$(build_hook "$bad_tier" block-destructive-db)
+hook_sensitive_unreadable_name=$(build_hook "$unreadable_name" block-sensitive-read)
 
 hook_for() { # <guard key>
   case $1 in
@@ -440,6 +446,7 @@ expect_deny db-matcher-error-in-ask-rule-denies "$hook_db_matcher_error_ask" \
   "$(hook_input 'psql -d app_dev -c "$SQL"')" 'matcher failed (error broken grep-exit-2)'
 expect_deny db-unknown-tier-denies "$hook_db_bad_tier" "$harmless" "internal error"
 expect_deny db-internal-error-denies "$hook_db_internal_error" "$harmless" "internal error"
+expect_deny sensitive-unreadable-protected-name-denies "$hook_sensitive_unreadable_name" "$harmless" "internal error"
 
 if grep -qE '"permissionDecision": ?"allow"' <<<"$all_output"; then
   fail no-allow-decision "a guard printed an allow decision, which skips the permission prompt"

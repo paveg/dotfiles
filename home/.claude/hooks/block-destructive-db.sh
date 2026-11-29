@@ -46,10 +46,13 @@ guard_rule truncate deny "truncate${name_end}"
 # measured in docs/verification.md.
 client='(psql|mysql|mariadb|sqlite3|prisma|drizzle-kit|pg_restore|db:)'
 client_construct='([$`*?[{#]|--)'
-# The verb may follow the expansion directly (`{drop,database}`), where the one
-# character cannot be both the expansion and the character before the verb.
-guard_rule drop-expansion ask "${guard_name_start}drop.*${guard_expansion}"
-guard_rule drop-expansion-reversed ask "${guard_expansion}(.*[^[:alnum:]_-])?drop"
+# The verb is a whole word, so `drops` and `dropped` in prose are not asked
+# about; a hyphen ends it, as it starts a `--` comment. The expansion may end the
+# verb itself (`DROP${IFS}DATABASE`) or follow it directly (`{drop,database}`),
+# where the one character cannot be both the expansion and the character beside
+# the verb.
+guard_rule drop-expansion ask "${guard_name_start}drop([^[:alnum:]_].*)?${guard_expansion}"
+guard_rule drop-expansion-reversed ask "${guard_expansion}(.*[^[:alnum:]_-])?drop${name_end}"
 guard_rule_both_orders client-construct ask "${guard_name_start}${client}" "$client_construct"
 # A brace list can open on the client (`pnpm run {db:res,x}et`), where the one
 # character cannot be both the construct and the character before the client.

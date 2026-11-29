@@ -214,10 +214,15 @@
       "drop-expansion": {
         "tier": "ask",
         "fixtures": [
-          "pgcli -c \"DROP${IFS}DATABASE app_dev\""
+          "pgcli -c \"DROP${IFS}DATABASE app_dev\"",
+          "pgcli -c \"DROP$x DATABASE app_dev\"",
+          "pgcli -c \"DROP--x${IFS}DATABASE app_dev\""
         ],
         "near_miss": [
-          "echo mydrop*"
+          "echo mydrop*",
+          "git commit -m \"guard: this drops the ask for $x\"",
+          "git commit -m \"it dropped ${x}\"",
+          "echo drop_x $y"
         ],
         "boundary": [
           "echo /drop/$x"
@@ -226,10 +231,13 @@
       "drop-expansion-reversed": {
         "tier": "ask",
         "fixtures": [
-          "echo {DROP,DATABASE} app_dev"
+          "echo {DROP,DATABASE} app_dev",
+          "echo $x drop-it"
         ],
         "near_miss": [
-          "echo $x mydrop"
+          "echo $x mydrop",
+          "echo $x dropped",
+          "echo $x/drops"
         ],
         "boundary": [
           "echo $x/drop"
@@ -332,6 +340,8 @@
       "mysql-hash-comment": "mysql -e 'DROP # c\nDATABASE app'"
     },
     "pass": {
+      "commit-message-drops": "git commit -m \"guard: this drops the ask for $x\"",
+      "commit-message-dropped": "git commit -F - <<EOF\nIt dropped the rule.\n$(git log -1 --format=%h)\nEOF",
       "search-word": "rg -n 'create table' src/",
       "migration-path": "cat migrations/0003_add_users.sql",
       "generate-migration": "pnpm drizzle-kit generate",
@@ -517,11 +527,33 @@
           "cat ~/.ss*/id_ed25519",
           "sed -n '1,5p' ~/.aw?/credentials",
           "cat ~/.s[s]h/id_ed25519",
-          "cat ~/.s{s,x}h/id_ed25519"
+          "cat ~/.s{s,x}h/id_ed25519",
+          "cat ~/.s*",
+          "cat .e*",
+          "cat ~/.a{w,x}s/credentials",
+          "x=.s; cat ~/${x}sh/id_ed25519",
+          "cat ~/.s$x/id_ed25519",
+          "cat ~/$x.ss*/id_ed25519",
+          "cat ~/.config/ks*",
+          "cat ~/.local/share/$x/history.db",
+          "cat ~/.claude/*",
+          "cat ~/x/.cred*",
+          "x=.codex/au; cat ~/${x}th.json",
+          "cat ~/.claude/.cred[e]ntials.json",
+          "cat ~/.loc*/share/atuin/history.db"
         ],
         "near_miss": [
           "rg -n TODO src/*.ts",
-          "grep -r ssh *.md"
+          "grep -r ssh *.md",
+          "ls .github/workflows/*.yml",
+          "jq '.permissions' $f",
+          "ls .claude/hooks/*.sh",
+          "cat ~/.ss-old*",
+          "cat ~/.ss_old*",
+          "cat ~/.s1*",
+          "ls ~/.config/nvim/*.lua",
+          "cat .envrc $x",
+          "ls .git/$x"
         ],
         "boundary": [
           "cat ~/.1pass*/x",
@@ -536,13 +568,36 @@
           "ls * .ss",
           "ls ? .ss",
           "ls [a] .ss",
-          "ls {a,b} .ss"
+          "ls {a,b} .ss",
+          "cat ~/{.ss,x}h/id_ed25519",
+          "cat $CLAUDE_CONFIG_DIR/.credentials.json"
         ],
         "near_miss": [
-          "ls * src.d"
+          "ls * src.d",
+          "cat $S/.claude/.zshrc",
+          "ls $S/*.jsonl",
+          "jq -r '.[] | .name' package.json"
         ],
         "boundary": [
           "ls * FOO=.ss"
+        ]
+      },
+      "tail-after-expansion": {
+        "tier": "ask",
+        "fixtures": [
+          "cat ~/${f}.json",
+          "cat ~/$(f).json",
+          "cat ~/`f`.json",
+          "cat ~/$.json",
+          "cat ${d}.js"
+        ],
+        "near_miss": [
+          "cat $FILE.json",
+          "cat $S/x.json",
+          "cat ${f}.jsonl"
+        ],
+        "boundary": [
+          "cat ~/${f}.json|head -3"
         ]
       },
       "slash-dot-expansion": {
@@ -750,8 +805,15 @@
       "question-fragment": "sed -n '1,5p' ~/.aw?/credentials",
       "variable-stem": "x=.ss; cat ~/${x}h/id_ed25519",
       "cd-home-brace": "cd ~ && cat .{ssh,aws}/credentials",
-      "dotdir-glob": "ls .github/workflows/*.yml",
       "config-glob": "ls ~/.config/*",
+      "stem-split-across-variable": "x=.s; cat ~/${x}sh/id_ed25519",
+      "stem-glob": "cat ~/.s*",
+      "stem-brace": "cat ~/.a{w,x}s/credentials",
+      "dotenv-stem-glob": "cat .e*",
+      "glued-variable-stem-glob": "cat ~/$x.ss*/id_ed25519",
+      "brace-around-stem": "cat ~/{.ss,x}h/id_ed25519",
+      "agent-login-segment-after-variable": "cat $CLAUDE_CONFIG_DIR/.credentials.json",
+      "auth-tail-after-substitution": "cat ~/$(f).json",
       "paren-glob": "cat ~/.s(s)h/id_ed25519",
       "dot-brace-no-cd": "cat .{ssh,aws}/x",
       "pushd-home-brace": "pushd ~ && cat .{ssh,aws}/x",
@@ -788,7 +850,16 @@
       "remote-login": "ssh personal-mac uptime",
       "list-files": "ls -la",
       "dotenv-template-at-start": ".env.example",
-      "regex-after-cd-subdir": "cd subdir && cat .*/x"
+      "regex-after-cd-subdir": "cd subdir && cat .*/x",
+      "dotdir-glob": "ls .github/workflows/*.yml",
+      "jq-filter-with-variable": "jq '.permissions' \"$f\"",
+      "jq-filter-list": "jq -r '.[] | .name' package.json",
+      "scratch-transcript": "cat $S/x.jsonl",
+      "scratch-transcript-glob": "ls $S/*.jsonl",
+      "repo-agent-dir-glob": "ls .claude/hooks/*.sh",
+      "repo-agent-file-beside-variable": "cd $S && cat home/.claude/settings.common.json",
+      "config-subdir-glob": "ls ~/.config/nvim/*.lua",
+      "git-dir-variable": "ls .git/$x"
     }
   },
   "ordinary": [
@@ -890,7 +961,7 @@
     [
       "ls .github/workflows/*.yml",
       "silent",
-      "ask"
+      "silent"
     ],
     [
       "ls ~/.config/*",
@@ -945,7 +1016,17 @@
     [
       "jq '.[] | .name' package.json",
       "silent",
-      "ask"
+      "silent"
+    ],
+    [
+      "jq '.permissions' \"$f\"",
+      "silent",
+      "silent"
+    ],
+    [
+      "git commit -m \"docs: this drops the stale note\" -m \"$body\"",
+      "silent",
+      "silent"
     ],
     [
       "git add .claude/hooks && git commit -m \"feat(hooks): add the guard\"",
