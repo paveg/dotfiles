@@ -145,7 +145,7 @@ Things that may go wrong (**Unverified**):
    sudo darwin-rebuild switch --flake ~/repos/github.com/paveg/dotfiles#personal-mac
    ```
 
-   From the checkout, `just switch` does the same: it reads the host that step 3 recorded in `~/.config/dotfiles/host`, so the host is never typed again ([design: Bootstrap](design.md#bootstrap)).
+   From the checkout, `just switch` runs the same switch, without passing arguments on: it reads the host that step 3 recorded in `~/.config/dotfiles/host`, so the host is never typed again ([design: Bootstrap](design.md#bootstrap)).
 
    After a reboot or a switch that restarts the ghtkn agent, run `ghtkn agent unlock --enable-refresh` again; the agent starts locked.
 
