@@ -342,6 +342,14 @@ if runs per-host; then
       nix/packages.nix $'    atuin\n  ]\n' $'    atuin\n    peco\n  ]\n'
   fi
 
+  if [[ $host == personal-mac ]]; then
+    expect_caught tailscale 'personal-mac runs no Tailscale' \
+      hosts/personal-mac.nix 'tailscale = true;' 'tailscale = false;'
+  elif [[ $host == work-mac ]]; then
+    expect_caught tailscale 'work-mac runs Tailscale too' \
+      nix/darwin.nix 'services.tailscale.enable = host.tailscale or false;' 'services.tailscale.enable = true;'
+  fi
+
   personal_app_link='{ "ghtkn/gh-app".source = linkHome ".config/ghtkn/gh-app.personal"; }'
   if [[ $host == work-mac ]]; then
     expect_caught 'link-.config/ghtkn/ghtkn.yaml link-.config/ghtkn/gh-app' \

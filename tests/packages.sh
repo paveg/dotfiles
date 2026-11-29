@@ -26,7 +26,8 @@
 # $ZDOTDIR/.zshrc and the Brewfile it hands `brew bundle` holds the macOS GUI
 # apps and the trusted tap one of them comes from, installed without an upgrade
 # and without a cleanup, by a Homebrew that nix-homebrew sets up for the primary
-# user before that `brew bundle` runs and leaves able to tap.
+# user before that `brew bundle` runs and leaves able to tap, and only
+# personal-mac runs the open-source tailscaled from launchd with its CLI on PATH.
 # Usage: tests/packages.sh [repo-dir]
 # Env: DOTFILES_HOST selects the host (default: personal-mac on macOS, wsl
 #      elsewhere). ZSH_BIN overrides the zsh to test.
@@ -116,6 +117,11 @@ brewfile_lines=(
 # from cleanup staying "none", which would add --force-cleanup ("uninstall"),
 # --zap --force-cleanup ("zap"), or a second, checking invocation ("check").
 brewfile_flags='--no-upgrade'
+# Tailscale runs on personal-mac alone (ADR 0010): the launchd daemons whose
+# command is the store's tailscaled, whether the first one starts at load, and
+# whether the system profile has the CLI the setup steps call.
+tailscale_want='daemons=0 RunAtLoad= cli=absent'
+[[ $host == personal-mac ]] && tailscale_want='daemons=1 RunAtLoad=true cli=present'
 # <link>:<file under home/>, where the file that is linked depends on the OS.
 platform=darwin
 [[ $host == wsl ]] && platform=wsl
@@ -359,6 +365,17 @@ else
       fail home-manager-backup-ext "$system/activate calls no home-manager activation script for $user: '$hm_script'"
     fi
     path_profile=$system/etc/profiles/per-user/$user
+    tailscaled_plists=()
+    while IFS= read -r plist_file; do
+      [[ -n $plist_file ]] && tailscaled_plists+=("$plist_file")
+    done < <(grep -lE '/nix/store/[^ <]+/bin/tailscaled' "$system"/Library/LaunchDaemons/*.plist 2>/dev/null)
+    tailscaled_run_at_load=
+    ((${#tailscaled_plists[@]} > 0)) &&
+      tailscaled_run_at_load=$(plutil -extract RunAtLoad raw -o - "${tailscaled_plists[0]}" 2>&1)
+    tailscale_cli=absent
+    [[ -x $system/sw/bin/tailscale ]] && tailscale_cli=present
+    is tailscale "$tailscale_want" \
+      "daemons=${#tailscaled_plists[@]} RunAtLoad=$tailscaled_run_at_load cli=$tailscale_cli"
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
     # generated /etc/zshrc, read before it, does neither. The header proves the
     # file is nix-darwin's and not missing.
