@@ -1,0 +1,2 @@
+# A setext heading underlined with seven `=` is not a conflict marker (ADR 0008).
+*.md conflict-marker-size=32

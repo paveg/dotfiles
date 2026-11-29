@@ -451,8 +451,8 @@ bash_env=$case_dir/trace.bash file_limit=''
 run personal-mac
 is a-run-killed-recording-the-host-then-finishes '0 personal-mac' "$status $(recorded)"
 
-# The checkout as it is today has no lefthook.yml: no hooks are installed, and
-# nothing is added to it.
+# A checkout without lefthook.yml: no hooks are installed, and nothing is
+# added to it.
 new_case no-lefthook-config personal-mac
 do_human_steps personal-mac
 seed_checkout
