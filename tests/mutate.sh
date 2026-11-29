@@ -67,11 +67,15 @@ etc_reorders_login_path() {
   [[ $reordered == 1 ]]
 }
 
-mutate_inputs home profiles/work.example tests/shell.sh tests/packages.sh tests/mutate.sh tests/lib/
+mutate_inputs home profiles/work.example nix/darwin.nix tests/shell.sh tests/packages.sh tests/mutate.sh tests/lib/
 mutate_baseline 'the files as committed' "$repo_dir/tests/shell.sh"
 
 expect_caught zdotdir 'ZDOTDIR is never set' \
   .zshenv 'export ZDOTDIR=$XDG_CONFIG_HOME/zsh' ''
+expect_caught launchd-equals-zshenv-ORCA_TELEMETRY_DISABLED 'ORCA_TELEMETRY_DISABLED is set for launchd alone' \
+  .config/zsh/.zshenv 'export ORCA_TELEMETRY_DISABLED=1' ''
+expect_caught launchd-equals-zshenv-HOMEBREW_NO_ANALYTICS 'HOMEBREW_NO_ANALYTICS differs from the launchd value' \
+  .config/zsh/.zshenv 'export HOMEBREW_NO_ANALYTICS=1' 'export HOMEBREW_NO_ANALYTICS=0'
 
 expect_caught zdotdir 'ZDOTDIR is set but not exported' \
   .zshenv 'export ZDOTDIR=$XDG_CONFIG_HOME/zsh' 'ZDOTDIR=$XDG_CONFIG_HOME/zsh'

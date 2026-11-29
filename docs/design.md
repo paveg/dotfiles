@@ -238,7 +238,7 @@ A token that none of layers 1-3 recognises (an internal token typed on the comma
 - With `useUserPackages = true`, packages land in `/etc/profiles/per-user/$USER/bin`, but only shell initialization adds that directory to PATH.
 - Only if an app turns out to run binaries without a shell: use `launchd.user.envVariables.PATH` (nix-darwin runs `launchctl setenv` for the primary user at switch time; the value is not expanded, so write absolute paths), or `sudo launchctl config user path` (applies to all users, needs a reboot).
 - Whether Orca starts zsh is checked by an acceptance criterion.
-- `nix/darwin.nix` sets `launchd.user.envVariables` to `ORCA_TELEMETRY_DISABLED=1` and `HOMEBREW_NO_ANALYTICS=1`, so apps started by launchd get them without a shell. The built system's `activate` runs `sudo --user=<user> -- launchctl setenv <name> '1'` for each (measured), and `tests/packages.sh` checks those lines. Neither is in `$ZDOTDIR/.zshenv` yet, so the equality check the Shell section requires for repeated variables has nothing to compare (see Open questions).
+- `nix/darwin.nix` sets `launchd.user.envVariables` to `ORCA_TELEMETRY_DISABLED=1` and `HOMEBREW_NO_ANALYTICS=1`, so apps started by launchd get them without a shell. The built system's `activate` runs `sudo --user=<user> -- launchctl setenv <name> '1'` for each (measured), and `tests/packages.sh` checks those lines. `$ZDOTDIR/.zshenv` exports both too, so a `brew` or Orca started from a terminal gets them, and `tests/shell.sh` reads each `launchd.user.envVariables` entry from `nix/darwin.nix` and checks that `zsh -c` exports the same value.
 
 The macOS settings the switch owns, so a wiped machine gets them without anyone opening System Settings:
 
@@ -790,7 +790,6 @@ Each Nix network path reads certificates from a different place (checked against
 - Where the ghtkn agent's passphrase is kept. ADR 0004 does not say, and ghtkn reads it only from a terminal, so whatever holds it is for the person who types it.
 - Where Orca creates its worktrees, and whether that location needs its own ignore entry.
 - Where the ssh config's source lives. The global `~/.claude/settings.json` of the previous setup denies `Edit(**/.ssh/*)`, so no agent on this Mac can create `home/.ssh/config` (measured), and `tests/deny-paths.sh`, which reads only `Read(...)` rules, does not notice. A source path outside `.ssh` behind an out-of-store link would let agents edit the live `~/.ssh/config`, the edit that rule denies at `.ssh/*`. The source is therefore `nix/ssh_config`, copied into the store (see 1Password agent), until the owner chooses between that, `home/.ssh/config` written by a person, and a narrower rule.
-- Whether `ORCA_TELEMETRY_DISABLED` and `HOMEBREW_NO_ANALYTICS` also go into `$ZDOTDIR/.zshenv`, so that the equality check for variables repeated in launchd applies to them.
 
 ## Rollout
 
