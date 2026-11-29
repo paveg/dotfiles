@@ -656,12 +656,18 @@ KUBE
   # Line one's empty stretch is a band of #414868.
   p10k_check p10k-gap-band first '(text(1) | contains("≡1 ")) and ([.[0][] | select(.[0] == " " and .[2] == band)] | length >= 2)'
   # Blocks meet with no powerline separator glyph (U+E0B0 to U+E0D7)
-  # anywhere zsh wrote.
-  if [[ -s $work_dir/p10k-typing.raw ]] &&
-    "$profile/bin/jq" -Rse 'explode | all(. < 57520 or . > 57559)' <"$work_dir/p10k-typing.raw" >/dev/null 2>>"$work_dir/p10k.err"; then
+  # anywhere zsh wrote, in every read: the 82-column ones drop or shorten
+  # right sides, so only the 120-column read shows a right separator.
+  p10k_glyph_free=0
+  for p10k_read in first false slow typing wide; do
+    [[ -s $work_dir/p10k-$p10k_read.raw ]] &&
+      "$profile/bin/jq" -Rse 'explode | all(. < 57520 or . > 57559)' <"$work_dir/p10k-$p10k_read.raw" >/dev/null 2>>"$work_dir/p10k.err" &&
+      p10k_glyph_free=$((p10k_glyph_free + 1))
+  done
+  if ((p10k_glyph_free == 5)); then
     ok p10k-no-separators
   else
-    fail p10k-no-separators "no capture, or a character from U+E0B0 to U+E0D7 in it"
+    fail p10k-no-separators "a capture is missing, or holds a character from U+E0B0 to U+E0D7 ($p10k_glyph_free of 5 clean)"
   fi
   # At 120 columns line two has room for user@host and the time on its right.
   p10k_check p10k-ssh-context wide 'text(2) | contains(" " + $user + "@")'

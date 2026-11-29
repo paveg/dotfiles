@@ -222,6 +222,11 @@ if runs common; then
   expect_caught p10k-no-separators 'segments are joined by a powerline arrow' \
     "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=' "POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=\$'\\uE0B0'"
 
+  # Right sides show a separator only where they fit, so this needs the
+  # 120-column read.
+  expect_caught p10k-no-separators 'right-side segments are joined by a powerline arrow' \
+    "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=' "POWERLEVEL9K_LEFT_SEGMENT_SEPARATOR= POWERLEVEL9K_RIGHT_SEGMENT_SEPARATOR=\$'\\uE0B2'"
+
   expect_caught p10k-no-separators 'segments of one colour are split by a thin powerline arrow' \
     "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SUBSEGMENT_SEPARATOR=' "POWERLEVEL9K_{LEFT,RIGHT}_SUBSEGMENT_SEPARATOR=\$'\\uE0B1'"
 
