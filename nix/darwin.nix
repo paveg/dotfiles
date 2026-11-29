@@ -65,6 +65,7 @@ in
     "figma"
     "ghostty"
     "google-chrome"
+    "google-japanese-ime"
     "karabiner-elements"
     "obsidian"
     "raycast"

@@ -7,6 +7,10 @@
   casks = [
     "claude"
     "discord"
+    "google-drive"
+    "hhkb"
+    "logi-options+"
     "spotify"
+    "todoist-app"
   ];
 }

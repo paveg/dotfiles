@@ -24,6 +24,7 @@ let
     figma = unfree;
     ghostty = mit;
     google-chrome = unfree;
+    google-japanese-ime = unfree;
     karabiner-elements = unlicense;
     obsidian = unfree;
     raycast = unfree;
@@ -56,9 +57,16 @@ in
       inherit moonbit;
       claude = unfree;
       discord = unfree;
+      google-drive = unfree;
+      hhkb = unfree;
+      "logi-options+" = unfree;
       spotify = unfree;
+      todoist-app = unfree;
     };
-    work-mac = casks;
+    # The casks hosts/work-mac.nix adds.
+    work-mac = casks // {
+      slack = unfree;
+    };
     # MoonBit inside WSL; the Windows side, by winget id, and the font, installed by hand.
     wsl = {
       inherit moonbit;

@@ -108,6 +108,7 @@ brewfile_lines=(
   'cask "figma", trusted: true'
   'cask "ghostty", trusted: true'
   'cask "google-chrome", trusted: true'
+  'cask "google-japanese-ime", trusted: true'
   'cask "karabiner-elements", trusted: true'
   'cask "obsidian", trusted: true'
   'cask "raycast", trusted: true'
@@ -119,8 +120,14 @@ if [[ $host == personal-mac ]]; then
   brewfile_lines+=(
     'cask "claude", trusted: true'
     'cask "discord", trusted: true'
+    'cask "google-drive", trusted: true'
+    'cask "hhkb", trusted: true'
+    'cask "logi-options+", trusted: true'
     'cask "spotify", trusted: true'
+    'cask "todoist-app", trusted: true'
   )
+else
+  brewfile_lines+=('cask "slack", trusted: true')
 fi
 # The flags that follow the Brewfile on every `brew bundle` the switch runs:
 # --no-upgrade from homebrew.onActivation.upgrade staying false, and nothing
