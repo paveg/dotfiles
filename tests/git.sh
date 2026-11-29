@@ -4,9 +4,10 @@
 # one under the work org's directory, spelled in either case or reached through
 # a symlinked ~/repos, or a linked worktree of one wherever it lives, resolves
 # the work profile's, and commits are signed through 1Password's signer for
-# the OS. Work repositories, and only they, ask ghtkn for HTTPS credentials on
-# GitHub, with the repository owner, ahead of any system helper, and the work
-# ghtkn.yaml defines the app gh-app names and gives it the work org's pushes.
+# the OS. Every repository, personal or work, asks ghtkn for HTTPS credentials
+# on GitHub and no other host, with the repository owner, ahead of any system
+# helper, and the work ghtkn.yaml defines the app gh-app names and gives it
+# the work org's pushes.
 # The work side comes from <work-profile-dir> (default
 # profiles/work.example/), placed where the work profile lives on work-mac.
 # tests/packages.sh checks that the built configuration links these files.
@@ -247,8 +248,9 @@ is signing-program-wsl op-ssh-sign-wsl.exe \
 is ssh-command-darwin "" "$(config_at "$home" "$personal_repo" core.sshCommand)"
 is ssh-command-wsl ssh.exe "$(config_at "$bare" "$bare/repos/github.com/$work_org/app" core.sshCommand)"
 
-# Work repositories fetch and push over HTTPS with a ghtkn token, through the
-# helper the work profile sets, and nothing else asks ghtkn. A stub ghtkn
+# Every repository fetches and pushes over HTTPS with a ghtkn token, through
+# the helper the global config sets for GitHub, and no other host asks ghtkn.
+# Personal hosts, with no work profile, get the same helper. A stub ghtkn
 # first on PATH records what git sends it and answers with a fake password.
 stub_dir=$work_dir/stub
 helper_log=$work_dir/ghtkn-helper.log
@@ -287,8 +289,16 @@ is work-credential-drops-system-helper stub-ghtkn-password \
   "$(password_for "$home" "$work_repo" github.com "$work_org/app.git" "$work_dir/system-helper.gitconfig")"
 is work-credential-other-host-skips-ghtkn "" \
   "$(password_for "$home" "$work_repo" gitlab.example.com "$work_org/app.git")$(helper_calls)"
-is personal-credential-skips-ghtkn "" \
-  "$(password_for "$home" "$personal_repo" github.com paveg/dotfiles.git)$(helper_calls)"
+is personal-credential-from-ghtkn stub-ghtkn-password \
+  "$(password_for "$home" "$personal_repo" github.com paveg/dotfiles.git)"
+is personal-credential-sends-owner \
+  "args: git-credential get protocol=https host=github.com path=paveg/dotfiles.git" "$(helper_calls)"
+is personal-credential-drops-system-helper stub-ghtkn-password \
+  "$(password_for "$home" "$personal_repo" github.com paveg/dotfiles.git "$work_dir/system-helper.gitconfig")"
+is personal-credential-other-host-skips-ghtkn "" \
+  "$(password_for "$home" "$personal_repo" gitlab.example.com paveg/dotfiles.git)$(helper_calls)"
+is no-profile-credential-from-ghtkn stub-ghtkn-password \
+  "$(password_for "$bare" "$bare/repos/github.com/$work_org/app" github.com paveg/dotfiles.git)"
 
 # The app gh uses is defined, and pushes to the work org get that same write
 # app through git_owners.

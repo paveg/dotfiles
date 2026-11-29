@@ -11,9 +11,7 @@ Check this table before the wipe. Each row is something the current `main` does 
 | Gap | Where it is tracked | If you wipe now |
 |---|---|---|
 | The switch installs only the apps listed as Homebrew casks: nine both Macs share in `homebrew.casks` in `nix/darwin.nix` (1Password, Figma, Ghostty, Google Chrome, Google Japanese Input, Karabiner-Elements, Obsidian, Raycast, and Orca), and each host's own in `casks` in `hosts/<host>.nix` (Claude, Discord, Google Drive, HHKB Keymap Tool, Logi Options+, Spotify, and Todoist on `personal-mac`; Slack on `work-mac`). | PAV-80 | Install the other apps you use by hand after the bootstrap. |
-| No Tailscale and no `power.sleep` setting in `nix/darwin.nix`, and no `scripts/unattended-setup.sh`. | PAV-48 | The Mac is not reachable from Orca Mobile away from home until those land. |
-| No `justfile`. | — | Later switches use `darwin-rebuild` directly ([After the bootstrap](#after-the-bootstrap)). |
-| No `lefthook.yml` (`git ls-files` lists none). | — | Bootstrap step 10 installs no git hooks, so gitleaks does not run before commits on the new Mac. |
+| The switch runs `tailscaled` (`services.tailscale`), but there is no `power.sleep` setting in `nix/darwin.nix` and no `scripts/unattended-setup.sh`. | PAV-48 | Bring Tailscale up and install the Orca service by hand (step 7). The Mac can still sleep, and then Orca Mobile cannot reach it. |
 | Credential locations not yet classified (agent-only, 1Password document, or re-login). | PAV-67 | Anything left unclassified is lost with the disk. |
 | The personal ghtkn GitHub App and its 1Password item `op://Dotfiles/ghtkn/client_id` (Rollout step 1). | — | Bootstrap step 8 renders no `ghtkn.yaml` and step 9 cannot finish, so `gh` has no token. |
 
@@ -109,7 +107,7 @@ Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [Af
 | 7 | Nothing (work-mac only) | — |
 | 8 | Second switch, which renders `~/.config/ghtkn/ghtkn.yaml` and puts back the 1Password documents; then `mise install` | Approve 1Password's prompt for `op` |
 | 9 | Waits until `ghtkn exec -- true` succeeds | `ghtkn agent unlock --enable-refresh` (sets the passphrase on the first run), then `ghtkn auth` once per app, which opens the device flow in the browser |
-| 10 | `lefthook install` when the checkout has a `lefthook.yml`; main has none yet, so it prints that there are no hooks to install. Then prints a checklist | Do the checklist: approve Karabiner-Elements in System Settings, add Raycast's script directory, import the `.rayconfig` from 1Password |
+| 10 | `lefthook install`, which installs the pre-commit hook of `lefthook.yml`: gitleaks over the staged changes and `git diff --cached --check`. Then prints a checklist | Do the checklist: approve Karabiner-Elements in System Settings, add Raycast's script directory, import the `.rayconfig` from 1Password |
 
 Things that may go wrong (**Unverified**):
 
@@ -142,14 +140,22 @@ Things that may go wrong (**Unverified**):
 
 5. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
 
-6. Later switches, from the checkout:
+6. Later switches, from any directory in a new terminal: `dsw` (Space or Enter expands it to `dots-switch`). For the host the bootstrap recorded it runs the command below, with any arguments passed on, such as `--show-trace`:
 
    ```bash
-   sudo darwin-rebuild switch --flake .#personal-mac
+   sudo darwin-rebuild switch --flake ~/repos/github.com/paveg/dotfiles#personal-mac
    ```
+
+   From the checkout, `just switch` runs the same switch, without passing arguments on: it reads the host that step 3 recorded in `~/.config/dotfiles/host`, so the host is never typed again ([design: Bootstrap](design.md#bootstrap)).
 
    After a reboot or a switch that restarts the ghtkn agent, run `ghtkn agent unlock --enable-refresh` again; the agent starts locked.
 
-7. Unattended host (Tailscale, Orca service): not yet possible from this repository (PAV-48). The manual steps are in [design: Unattended host](design.md#unattended-host-orca-mobile).
+7. Unattended host. The switch already runs the open-source `tailscaled`; the rest is by hand until `scripts/unattended-setup.sh` lands (PAV-48), following [design: Unattended host](design.md#unattended-host-orca-mobile) steps 2 to 4:
+
+   ```bash
+   sudo /run/current-system/sw/bin/tailscale up --ssh
+   ```
+
+   Sign in in the browser, then disable key expiry for this device in Tailscale's admin console. Install the Orca service and pair the phone as design.md steps 3 and 4 say.
 
 8. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.

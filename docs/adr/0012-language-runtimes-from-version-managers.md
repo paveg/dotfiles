@@ -2,6 +2,7 @@
 
 - Status: Accepted. Amended by [ADR 0014](0014-tool-sources.md): the runtimes installed here bring language package managers, and a global CLI tool comes from one of them only when nixpkgs lacks it.
 - Date: 2026-11-28
+- Amended: 2026-11-29, mise holds a global `python` default, because Apple's `/usr/bin/python3` is only an installer stub on a Mac without the Command Line Tools
 
 ## Context
 
@@ -18,14 +19,16 @@ mise's registry maps `go`, `node`, `deno`, and `ruby` to its core backends, and 
   | Language | Source | Version pinned by |
   |---|---|---|
   | Go, Node, pnpm, Deno, Ruby | mise | `home/.config/mise/config.toml`, and a project's `mise.toml` |
-  | Python | uv (`uv run`) | the project (`requires-python`, `.python-version`) |
+  | Python in a project | uv (`uv run`) | the project (`requires-python`, `.python-version`) |
+  | Python outside a project (`python3` on PATH) | mise | `home/.config/mise/config.toml` |
   | Rust | rustup | `rust-toolchain.toml`, else rustup's default toolchain |
   | Lean | elan | `lean-toolchain` |
   | Swift | Xcode, on macOS only | Xcode |
   | MoonBit | its official installer | the installer |
 
 - The global mise config sets these defaults, each an exact version: `go = "1.27.4"`, `node = "26.13.1"`, `pnpm = "12.23.0"`, `deno = "2.9.8"`, `ruby = "4.0.10"`. On 2026-11-28 these were `mise latest` for each tool. Node 26 became LTS ("Lithium") on 2026-10-28 and Node 24 entered maintenance on 2026-10-20, by `nodejs/Release` `schedule.json`; the locked mise's `lts` alias still points at 24, so the version is set by hand, not through that alias. A project's `mise.toml` overrides each one. mise does not read `.node-version`, `.nvmrc` or `.ruby-version`: with `idiomatic_version_file_enable_tools` on, the locked mise took `path:` and `ref:` values from those files without its trust check, while it refused the same `path:` in an untrusted `mise.toml` (measured).
-- No `python3` is on PATH from Nix. Python runs through `uv run`, which picks or downloads an interpreter per project. `uv python install` without `--default` puts only a minor-versioned executable in uv's bin directory: measured, `uv python install 3.13` created `python3.13` and nothing else.
+- No `python3` is on PATH from Nix. A project's Python runs through `uv run`, which picks or downloads an interpreter per project. `uv python install` without `--default` puts only a minor-versioned executable in uv's bin directory: measured, `uv python install 3.13` created `python3.13` and nothing else.
+- The global mise config also sets `python = "3.15.2"`, `mise latest python` on 2026-11-29, so `python3` resolves through mise's shim in every shell and script. Without it, `python3` on a Mac without the Command Line Tools is Apple's `/usr/bin/python3` stub, which opens an install dialog and runs nothing; the test helpers in `tests/lib/mutate.sh` and five other tests call `python3`. mise does not read `.python-version` (idiomatic version files stay off), so a project that pins one gets that version from uv. A project with only `requires-python` gets a uv-managed interpreter when one fits, and otherwise mise's `python3` from PATH (measured with `uv run` in an empty `UV_PYTHON_INSTALL_DIR`: its `.venv` pointed into mise's install directory). Measured: `mise install python@3.15.2` installed a precompiled build whose `python3` reports `3.15.2` and OpenSSL 3.5.9.
 - Swift comes from Xcode, because nixpkgs' `swift` cannot build Apple apps (PAV-64; not checked here). `wsl` gets no Swift.
 - MoonBit comes from `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash` on `personal-mac` and `wsl`, and not on `work-mac`. It is in neither nixpkgs nor mise's registry (measured: no top-level nixpkgs attribute name contains `moonbit` or `MoonBit`, and `mise registry moonbit` says "tool not found in registry"). `nix/licenses.nix` records it under `outsideNix` for those two hosts, as PAV-61 requires for an install from outside Nix.
 - This amends ADR 0006 for Lean: `elan` is now a global package, not only part of the `lean` template's devShell. The toolchain version still belongs to the project's `lean-toolchain`.
@@ -56,7 +59,7 @@ Two points are **Unverified**:
 - The mise defaults go stale until someone edits them. Nothing bumps them: `.github/dependabot.yml` covers only `github-actions`.
 - Measured on `aarch64-darwin` with the locked mise in an empty data directory: `mise install` installed all five defaults. Ruby came from a precompiled `jdx/ruby` tarball whose GitHub artifact attestations mise verified, so no compiler toolchain was needed. mise's docs say precompiled Ruby exists for glibc Linux too. `wsl` is not measured.
 - Before a toolchain is installed, `mise ls` shows each default as `(missing)`, and `rustup show` says "no toolchain installed and no default toolchain set" (both measured on the built `personal-mac` profile). The profile's `cargo`, `rustc`, `lean`, and `lake` are the managers' proxies, which need a toolchain first. Until then a command falls through to whatever else is on PATH: on macOS `ruby` answers Apple's `/usr/bin/ruby` 2.6.10 (measured on a throwaway HOME with the built profile). The bootstrap does not run `mise install` yet; PAV-53 adds it.
-- On macOS, `command -v python3` with the profile first on PATH answers `/usr/bin/python3`, Apple's own (measured on the built `personal-mac` profile, which has no `python*` executable).
+- On macOS, `command -v python3` with the profile first on PATH answered `/usr/bin/python3`, Apple's own (measured on the built `personal-mac` profile, which has no `python*` executable). On a Mac without the Command Line Tools that file is a stub that only offers to install them, which the mise `python` default replaces.
 - The global `elan` uses elan's default `~/.elan`. The `lean` template's devShell sets `ELAN_HOME` to `${XDG_DATA_HOME:-$HOME/.local/share}/elan`, so a project in the template and one outside it keep separate toolchain directories.
 - The MoonBit installer adds its PATH line to `~/.zshrc` only when that file is writable. This design keeps the zsh files under `$ZDOTDIR`, and `$ZDOTDIR/.zshenv` does not put `~/.moon/bin` on PATH yet.
 - The managers download toolchains from outside Nix (Go, Node, pnpm, Deno, Ruby, Rust, Lean, CPython). `tests/licenses.sh` does not list them. Xcode is also an install from outside Nix that `nix/licenses.nix` does not record.
@@ -64,6 +67,6 @@ Two points are **Unverified**:
 ## Alternatives considered
 
 - **Runtimes as nixpkgs packages**: one version per host, which every project would share. Rejected, because projects pin their own versions.
-- **mise for every language**: mise can also install Python and Rust. Rejected on PAV-46 in favour of each language's own manager.
+- **mise for every language**: mise can also install Python and Rust. Rejected on PAV-46 in favour of each language's own manager. The 2026-11-29 amendment takes back only the global `python3`: projects still use uv.
 - **Version aliases (`latest`, `lts`) or a major version (`node = "24"`) as the global defaults**: no edits to stay current, but each host resolves them when it installs, so two hosts can differ and nothing in a diff shows the change. Rejected in favour of exact versions.
 - **Swift from nixpkgs**: cannot build Apple apps. Rejected.
