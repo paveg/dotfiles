@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A newer push to the same pull request cancels this run. A push to main gets
+  # a group of its own per commit, so no run on main is ever cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   # A pull request runs a mutation script only when one of its inputs changed.
   MUTATE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
@@ -115,7 +121,7 @@ jobs:
         run: tests/"$RUNNER"
 
   hooks-passed:
-    if: always()
+    if: ${{ !cancelled() }}
     needs: [guards, mutants]
     runs-on: ubuntu-latest
     timeout-minutes: 5
