@@ -271,7 +271,7 @@ expect_caught 'db-deny-backslash-newline: sensitive-deny-backslash-newline:' \
   'a backslash and its newline are only ever read as a space, which is not what the shell does outside quotes' \
   "$guard" 'readings=(0 1)' 'readings=(1)'
 
-expect_caught 'db-deny-single-quoted-backslash-newline:' \
+expect_caught 'db-deny-backslash-newline: sensitive-deny-backslash-newline:' \
   'the later reading of a command replaces the stricter one' \
   "$guard" $'    if (($(guard_rank "$verdict") > $(guard_rank "$strictest"))); then\n' $'    if (($(guard_rank "$verdict") >= 0)); then\n'
 
@@ -294,8 +294,8 @@ expect_caught 'sensitive-deny-template-then-other-name:' 'an exempt token takes 
   "$guard" 'text=${text/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}${BASH_REMATCH[2]}"}' 'text=${text/"${BASH_REMATCH[0]}"/}'
 
 expect_caught 'sensitive-deny-template-then-quote:' 'the exempt tokens are removed before the quotes are' \
-  "$guard" $'    scan=$(guard_normalize "$1" "${pair_becomes[reading]}" "${newline_becomes[reading]}")\n    scan=$(guard_drop_exempt_tokens "$scan")\n' \
-  $'    scan=$(guard_drop_exempt_tokens "$1")\n    scan=$(guard_normalize "$scan" "${pair_becomes[reading]}" "${newline_becomes[reading]}")\n'
+  "$guard" $'    scan=$(guard_normalize "$1" "${pair_becomes[reading]}" \' \')\n    scan=$(guard_drop_exempt_tokens "$scan")\n' \
+  $'    scan=$(guard_drop_exempt_tokens "$1")\n    scan=$(guard_normalize "$scan" "${pair_becomes[reading]}" \' \')\n'
 
 expect_caught 'db-rule-client-after-brace-near-miss-1:' 'a client anywhere after an opening brace counts, not only straight after it' \
   "$db" $'guard_rule client-after-brace ask "[{]${client}"\n' $'guard_rule client-after-brace ask "[{].*${client}"\n'
