@@ -139,13 +139,13 @@ Things that may go wrong (**Unverified**):
 
 5. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
 
-6. Later switches, from the checkout:
+6. Later switches, from any directory in a new terminal: `dsw` (Space or Enter expands it to `dots-switch`). For the host the bootstrap recorded it runs the command below, with any arguments passed on, such as `--show-trace`:
 
    ```bash
-   just switch
+   sudo darwin-rebuild switch --flake ~/repos/github.com/paveg/dotfiles#personal-mac
    ```
 
-   `just switch` reads the host that step 3 recorded in `~/.config/dotfiles/host` and runs `sudo darwin-rebuild switch --flake .#personal-mac` with it, so the host is never typed again ([design: Bootstrap](design.md#bootstrap)).
+   From the checkout, `just switch` does the same: it reads the host that step 3 recorded in `~/.config/dotfiles/host`, so the host is never typed again ([design: Bootstrap](design.md#bootstrap)).
 
    After a reboot or a switch that restarts the ghtkn agent, run `ghtkn agent unlock --enable-refresh` again; the agent starts locked.
 
