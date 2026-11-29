@@ -490,6 +490,11 @@ run_interactive "$bare_home" "$bare_probe" "$bare_log"
 
 run_interactive "$home" "$probe" "$log"
 ran_and_quiet interactive-shell "$probe" "$log"
+# An interactive shell reads /etc/zshrc just before .zshrc, and nix-darwin's
+# puts /opt/homebrew/bin first (brew shellenv); .zshrc puts the profiles back.
+# No /etc file here does that, so the probe does it before sourcing .zshrc.
+is interactive-rc-profile-first "$home/.nix-profile/bin" \
+  "$(run_zsh "$home" -ic 'path=(/opt/homebrew/bin $path); source $ZDOTDIR/.zshrc >/dev/null 2>&1; print -r -- $path[1]' 2>/dev/null | tail -n 1)"
 probe_text=$(cat "$probe" 2>/dev/null) || true
 is interactive-savehist-zero 0 "$(field SAVEHIST "$probe_text")"
 is interactive-histfile-unset "" "$(field HISTFILE "$probe_text")"

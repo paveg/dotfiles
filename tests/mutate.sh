@@ -526,6 +526,10 @@ expect_caught 'interactive-shell-log-quiet caller-cache-interactive-shell-log-qu
   $'if [[ -r $ZDOTDIR/.zshrc.local ]]; then\n  source $ZDOTDIR/.zshrc.local\nfi' \
   'source $ZDOTDIR/.zshrc.local'
 
+expect_caught interactive-rc-profile-first \
+  '.zshrc leaves /opt/homebrew/bin, which /etc/zshrc put first, ahead of the Nix directories' \
+  .config/zsh/.zshrc $'path=($_dots_path $path)\n' ''
+
 if ! etc_reorders_login_path; then
   # macOS reorders login PATH with path_helper, so a probe that says otherwise is
   # broken rather than reporting a machine where .zprofile's fix is untestable.
