@@ -389,6 +389,23 @@ expect_caught 'interactive-promptsubst-off interactive-prompt-without-command-su
 expect_caught interactive-no-aliases-added 'an alias shadows a command' \
   .config/zsh/.zshrc "PROMPT='%~ %# '" $'PROMPT=\'%~ %# \'\nalias rm="rm -i"'
 
+expect_caught 'interactive-no-terminal-plain-prompt interactive-no-terminal-no-instant-prompt' \
+  'powerlevel10k draws the prompt with no terminal to see it' \
+  .config/zsh/.zshrc $'if [[ -n $TTY ]]; then\n  dots_p10k_theme=' $'if true; then\n  dots_p10k_theme='
+
+expect_caught 'interactive-prompt-p10k interactive-p10k-config-sourced interactive-p10k-instant-prompt-first' \
+  'the theme is looked for where no profile puts it' \
+  .config/zsh/.zshrc '/share/zsh-powerlevel10k/powerlevel10k.zsh-theme(N)' '/share/powerlevel10k/powerlevel10k.zsh-theme(N)'
+
+expect_caught interactive-prompt-p10k 'the theme is never sourced' \
+  .config/zsh/.zshrc $'  source $dots_p10k_theme[1]\n' ''
+
+expect_caught interactive-p10k-config-sourced "the repository's .p10k.zsh is never sourced" \
+  .config/zsh/.zshrc $'  source $ZDOTDIR/.p10k.zsh\n' ''
+
+expect_caught interactive-p10k-instant-prompt-first 'the instant prompt is never read' \
+  .config/zsh/.zshrc $'  source $XDG_CACHE_HOME/p10k-instant-prompt-${(%):-%n}.zsh\n' ''
+
 expect_caught interactive-ctrl-g-dots-widget 'Ctrl+g is left unbound' \
   .config/zsh/.zshrc $'  bindkey \'^g\' dots-ghq-cd\n' ''
 
@@ -406,7 +423,7 @@ expect_caught no-terminal-stderr-empty \
 
 expect_caught no-terminal-stderr-empty \
   "fzf's key bindings wait for the zle option, which reads on while .zshrc runs" \
-  .config/zsh/.zshrc '[[ -n $TTY ]]' '[[ -o zle ]]'
+  .config/zsh/.zshrc '  if [[ -n $TTY ]]; then' '  if [[ -o zle ]]; then'
 
 expect_caught interactive-ctrl-r-atuin-widget "fzf's key bindings load after atuin's and take Ctrl+r" \
   .config/zsh/.zshrc '  eval "$(atuin init zsh --disable-up-arrow)"' \
