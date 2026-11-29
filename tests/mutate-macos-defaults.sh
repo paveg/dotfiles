@@ -13,6 +13,9 @@
 #     for a dropped setting, and runner-raycast-hotkey for the wrapper;
 #   - the other runner-* rows are nix-darwin's own wrapper, which nothing in
 #     this repository can drop, so they answer a nix-darwin upgrade instead.
+# The extra-setting case of write-pairs is mutated through one representative, an
+# added `finder.FXPreferredViewStyle`, since every typed setting comes from the
+# one table in the module.
 # Every mutant evaluates the flake and nothing else; the mutant of the wsl check
 # needs the wsl host and the rest need a Mac.
 # Usage: tests/mutate-macos-defaults.sh
@@ -78,6 +81,10 @@ expect_caught 'runner-raycast-hotkey' 'the Raycast hotkey is written to the syst
   'CustomUserPreferences."com.raycast.macos".raycastGlobalHotkey = "Command-49";' \
   'CustomSystemPreferences."com.raycast.macos".raycastGlobalHotkey = "Command-49";'
 
+expect_caught 'write-pairs' 'the switch also sets the Finder view style, which the settings table never listed' \
+  nix/macos-defaults.nix '    finder.ShowPathbar = true;' \
+  $'    finder.ShowPathbar = true;\n    finder.FXPreferredViewStyle = "Nlsv";'
+
 expect_caught 'hotkey-64 hotkey-count' 'the ⌘Space hotkey stays enabled, so Spotlight keeps it' \
   nix/macos-defaults.nix 'freedHotkeys = [ 60 61 64 65 ];' 'freedHotkeys = [ 60 61 65 ];'
 
@@ -92,6 +99,10 @@ expect_caught 'hotkeys-after-user-defaults' \
 expect_caught 'flush-after-hotkeys flush-runner' 'the hotkey cache is never flushed, so the four need a logout' \
   nix/macos-defaults.nix $'    ${asUser "${activateSettings} -u"} || true\n' ''
 
+expect_caught 'flush-ignores-failure' 'a failing flush fails the switch, though the settings themselves landed' \
+  nix/macos-defaults.nix '${asUser "${activateSettings} -u"} || true' \
+  '${asUser "${activateSettings} -u"}'
+
 # The data-loss case: the same four entries, written as the whole value of
 # AppleSymbolicHotKeys, which drops every other hotkey the owner set. Every
 # per-id check still passes, so one check has to refuse that shape.
@@ -99,6 +110,36 @@ expect_caught 'hotkey-not-whole-dict' 'a CustomUserPreferences write replaces th
   nix/macos-defaults.nix \
   'CustomUserPreferences."com.raycast.macos".raycastGlobalHotkey = "Command-49";' \
   $'CustomUserPreferences."com.raycast.macos".raycastGlobalHotkey = "Command-49";\n    CustomUserPreferences."com.apple.symbolichotkeys".AppleSymbolicHotKeys = lib.genAttrs (map toString freedHotkeys) (_: { enabled = false; });'
+
+expect_caught 'write-pairs hotkey-lines' 'the switch also writes another key of the hotkey domain' \
+  nix/macos-defaults.nix \
+  'CustomUserPreferences."com.raycast.macos".raycastGlobalHotkey = "Command-49";' \
+  $'CustomUserPreferences."com.raycast.macos".raycastGlobalHotkey = "Command-49";\n    CustomUserPreferences."com.apple.symbolichotkeys".OtherKey = 1;'
+
+# The line that writes the four freed hotkeys, which the three mutants below
+# leave in place and add a fifth write of the same domain beside. Each shape is
+# its own escape route: the per-id checks read a `-dict-add <id> '<entry>'` out
+# of a line and see nothing else the activation does to the domain.
+hotkeys=$'    ${lib.concatMapStringsSep "\\n" disableHotkey freedHotkeys}'
+
+expect_caught 'hotkey-lines write-pairs' \
+  'a fifth write sets id 60 with -dict, which replaces the whole hotkey dict' \
+  nix/macos-defaults.nix "$hotkeys" \
+  "$hotkeys"$'\n    ${asUser "defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict 60 \'<dict><key>enabled</key><false/></dict>\'"}'
+
+expect_caught 'hotkey-lines write-pairs' 'a fifth write sets the whole hotkey dict to an empty one' \
+  nix/macos-defaults.nix "$hotkeys" \
+  "$hotkeys"$'\n    ${asUser "defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys \'<dict/>\'"}'
+
+# No `defaults write`, so only a check that reads the whole line catches it.
+expect_caught 'hotkey-lines' 'the hotkey dict is deleted after the four entries are written' \
+  nix/macos-defaults.nix "$hotkeys" \
+  "$hotkeys"$'\n    ${asUser "defaults delete com.apple.symbolichotkeys AppleSymbolicHotKeys"}'
+
+expect_caught 'hotkey-lines' 'each hotkey line carries a second id, which disables a hotkey the owner set' \
+  nix/macos-defaults.nix \
+  $'-dict-add ${toString id} \'<dict><key>enabled</key><false/></dict>\'"' \
+  $'-dict-add ${toString id} \'<dict><key>enabled</key><false/></dict>\' 79 \'<dict><key>enabled</key><false/></dict>\'"'
 
 expect_caught 'hotkey-runner-60 hotkey-runner-61 hotkey-runner-64 hotkey-runner-65 flush-runner' \
   "the writes run as root, so they land in root's domain" \

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Check the macOS settings the switch owns, with no Nix switch: the `activate`
 # of each Mac writes every value of nix/macos-defaults.nix into the owner's
-# preference domains with the plist type that value needs, frees the four
-# symbolic hotkeys Raycast takes one entry at a time so the owner's other
-# hotkeys survive, and flushes the hotkey cache after the last write; the wsl
-# home configuration writes no macOS default at all. The whole `activate` text
-# comes from evaluation, which is where nix-darwin interpolates its activation
-# scripts into it (nix-darwin modules/system/activation-scripts.nix), so the
-# checks need no builder; they have run on macOS, and whether a Linux runner
-# evaluates a darwin configuration the same way is answered by CI.
+# preference domains with the plist type that value needs and writes nothing
+# else, frees the four symbolic hotkeys Raycast takes one entry at a time and
+# touches that domain in no other way, so the owner's other hotkeys survive,
+# and flushes the hotkey cache after the last write without letting the flush
+# fail the switch; the wsl home configuration writes no macOS default at all.
+# The whole `activate` text comes from evaluation, which is where nix-darwin
+# interpolates its activation scripts into it (nix-darwin modules/system/
+# activation-scripts.nix), so the checks need no builder; they have run on
+# macOS, and whether a Linux runner evaluates a darwin configuration the same
+# way is answered by CI.
 # Usage: tests/macos-defaults.sh [repo-dir]
 # Env: DOTFILES_HOST selects the host (default: personal-mac on macOS, wsl
 #      elsewhere).
@@ -134,6 +136,11 @@ def row(kind, name, value, runner=""):
     rows.append("\t".join((kind, str(name), str(value), runner)))
 
 
+# Every `defaults write`, counted, whatever shape its value takes. Unanchored,
+# so a second write on one line is a row of its own too.
+for n, m in enumerate(re.finditer(r"defaults write (\S+) (\S+)", text)):
+    row("write", n, " ".join(unquote(word) for word in m.groups()))
+
 # A write of the whole AppleSymbolicHotKeys value, which drops every entry it
 # does not name, gets a row of its own rather than one per entry.
 # The prefix stops at its own line start; only the plist payload spans lines.
@@ -154,8 +161,11 @@ for m in re.finditer(
     row("hotkey", unquote(key), entry, runner)
     row("offset", "last-hotkey", m.start())
 
-for m in re.finditer(r"(?m)^(.*?)%s -u" % re.escape(flush), text):
+for m in re.finditer(r"(?m)^(.*?)%s -u([^\n]*)$" % re.escape(flush), text):
     row("flush", "-u", m.start(), m.group(1))
+    # What the line puts after the flush, which decides whether its exit status
+    # can fail the switch.
+    row("flush-tail", "-u", m.group(2).strip())
 
 found = [m.start() for m in re.finditer(r'echo >&2 "user defaults\.\.\."', text)]
 row("offset", "user-defaults", found[0] if found else -1)
@@ -183,6 +193,22 @@ for setting in "${settings[@]}"; do
   is "runner-$name" "$runner" "$(field default "$key" 4)"
 done
 
+# Every write the activation makes, against the table above and nothing else:
+# the checks in the loop read the writes they name and would pass a setting the
+# table never listed. Counted, not a set, so a second write of a listed key is
+# a row too many.
+want_writes=$(
+  for setting in "${settings[@]}"; do
+    IFS='|' read -r _ key _ <<<"$setting"
+    echo "$key"
+  done
+  for _ in "${freed_hotkeys[@]}"; do
+    echo "com.apple.symbolichotkeys AppleSymbolicHotKeys"
+  done
+)
+is write-pairs "$(sort <<<"$want_writes" | tr '\n' '|')" \
+  "$(awk -F'\t' '$1 == "write" { print $3 }' "$work_dir/parsed" | sort | tr '\n' '|')"
+
 # One entry per hotkey, so the ids this repository does not name keep whatever
 # the owner set. A whole-dict write would carry the same four entries and lose
 # the rest, so it is refused even though no per-id check can tell.
@@ -192,6 +218,19 @@ for id in "${freed_hotkeys[@]}"; do
 done
 is hotkey-count "${#freed_hotkeys[@]}" "$(awk -F'\t' '$1 == "hotkey"' "$work_dir/parsed" | wc -l | tr -d ' ')"
 is hotkey-not-whole-dict "" "$(field whole-dict ids 3 | tr '\n' ' ')"
+
+# Every line the activation gives that domain, whole and in order. The checks
+# above read the `-dict-add <id> '<entry>'` they name out of a longer line and
+# ignore the rest of it, so anything else that line or another one does to the
+# domain reaches the entries the owner set unseen: a second id on the line, a
+# `-dict` or bare value that replaces the whole dict, or a `defaults delete`.
+want_hotkey_lines=$(
+  for id in "${freed_hotkeys[@]}"; do
+    echo "${runner}defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add $id '$hotkey_entry'"
+  done
+)
+is hotkey-lines "$(tr '\n' '|' <<<"$want_hotkey_lines")" \
+  "$(grep -F 'com.apple.symbolichotkeys' "$activate" | tr '\n' '|')"
 
 # nix-darwin writes the typed defaults in its `userDefaults` script, the freed
 # hotkeys follow from `postActivation`, and the flush comes last, so it sees
@@ -210,6 +249,9 @@ else
   fail flush-after-hotkeys "the last freed hotkey is at ${last_hotkey:-none}, the flush at ${flush_at:-none}"
 fi
 is flush-runner "$runner" "$(field flush -u 4)"
+# The flush is not load-bearing for the settings themselves, and it reaches a
+# private framework, so its exit status must not fail the switch.
+is flush-ignores-failure '|| true' "$(field flush-tail -u 3)"
 
 # The evaluated text above is what nix-darwin interpolates into the script it
 # builds, so this adds only that the build kept it.
