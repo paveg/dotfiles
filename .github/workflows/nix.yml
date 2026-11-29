@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A manual run takes the push path: every step, the mutation steps included.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -53,8 +55,9 @@ jobs:
     needs: changes
     # With every step skipped, the job needs no macOS runner.
     runs-on: ${{ needs.changes.outputs.changed == 'false' && 'ubuntu-latest' || 'macos-latest' }}
-    # The mutation steps run every mutant whenever an input changed, which
-    # took the job past 15 minutes on a busy runner (run 46242632805).
+    # The mutation steps, which run only on a push to main or a manual run, run
+    # every mutant, which took the job past 15 minutes on a busy runner (run
+    # 46242632805).
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -73,7 +76,7 @@ jobs:
           DOTFILES_HOST: ${{ matrix.host }}
         run: tests/licenses.sh
       - name: Check that the licence checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         env:
           DOTFILES_HOST: ${{ matrix.host }}
         run: tests/mutate-licenses.sh
@@ -95,7 +98,7 @@ jobs:
           DOTFILES_BUILD: "1"
         run: tests/macos-defaults.sh
       - name: Check that the macOS settings checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         env:
           DOTFILES_HOST: ${{ matrix.host }}
         run: tests/mutate-macos-defaults.sh
@@ -106,12 +109,12 @@ jobs:
         if: needs.changes.outputs.changed != 'false' && matrix.host == 'personal-mac'
         run: tests/op-documents.sh
       - name: Check that the per-user profile checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         env:
           DOTFILES_HOST: ${{ matrix.host }}
         run: tests/mutate-packages.sh per-user
       - name: Check that the ${{ matrix.host }} package set fails with another host's packages
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         env:
           DOTFILES_HOST: ${{ matrix.host }}
         run: tests/mutate-packages.sh per-host
@@ -119,7 +122,7 @@ jobs:
   wsl:
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.changed != 'false'
@@ -136,7 +139,7 @@ jobs:
         if: needs.changes.outputs.changed != 'false'
         run: tests/licenses.sh
       - name: Check that the licence checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         run: tests/mutate-licenses.sh
       - name: Build the wsl home configuration
         if: needs.changes.outputs.changed != 'false'
@@ -148,25 +151,25 @@ jobs:
         if: needs.changes.outputs.changed != 'false'
         run: tests/macos-defaults.sh
       - name: Check that the macOS default check fails on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         run: tests/mutate-macos-defaults.sh
       - name: Check the gh wrapper and the ghtkn.yaml render step with a stub ghtkn and op
         if: needs.changes.outputs.changed != 'false'
         run: tests/ghtkn.sh
       - name: Check that the gh wrapper and render step checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         run: MUTATE_OS=linux tests/mutate-ghtkn.sh
       - name: Check the 1Password document restore and store steps with a stub op
         if: needs.changes.outputs.changed != 'false'
         run: tests/op-documents.sh
       - name: Check that the document restore and store checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         run: MUTATE_OS=linux tests/mutate-op-documents.sh
       - name: Check that the host-independent package checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         run: tests/mutate-packages.sh common
       - name: Check that the wsl package set fails with another host's packages
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.changed != 'false' && github.event_name != 'pull_request'
         run: tests/mutate-packages.sh per-host
 
   nix-passed:

@@ -7,7 +7,11 @@
 # An unset MUTATE_BASE, a base git does not know, a base with no merge base, a
 # shallow clone, an input whose name git would quote, a deleted input and an
 # input moved out of the inputs all run it, every workflow guards the decision
-# code against deciding for itself, and an unknown workflow name fails.
+# code against deciding for itself, and an unknown workflow name fails. On a
+# pull request the decision gates the configuration checks alone: the mutation
+# steps skip every pull request and run on a push to main, where push-runs
+# shows the decision runs every step (tests/mutation-coverage.sh checks that
+# wiring).
 # Usage: tests/workflow-selection.sh [script [helper]]
 #        (default: tests/workflow-changed.sh and tests/lib/mutate.sh)
 set -uo pipefail
