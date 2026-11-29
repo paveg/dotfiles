@@ -19,7 +19,8 @@
 # for GUI apps and the generated /etc/zshrc leaves completion and the prompt to
 # $ZDOTDIR/.zshrc and the Brewfile it hands `brew bundle` holds the macOS GUI
 # apps and the trusted tap one of them comes from, installed without an upgrade
-# and without a cleanup.
+# and without a cleanup, by a Homebrew that nix-homebrew sets up for the primary
+# user before that `brew bundle` runs and leaves able to tap.
 # Usage: tests/packages.sh [repo-dir]
 # Env: DOTFILES_HOST selects the host (default: personal-mac on macOS, wsl
 #      elsewhere). ZSH_BIN overrides the zsh to test.
@@ -328,6 +329,40 @@ else
     # so a cleanup that would remove an app installed by hand shows up here.
     is homebrew-bundle-flags "$brewfile_flags" \
       "$(sed -nE "s#^.*brew bundle --file='[^']+' *##p" "$system/activate" | tr '\n' ' ' | sed 's/ $//')"
+    # The Brewfile reaches `brew bundle` only because nix-homebrew installs the
+    # Homebrew nix-darwin's module does not: its check aborts the switch where
+    # /opt/homebrew/bin/brew is missing and INSTALLING_HOMEBREW is unset, which
+    # is every switch on an erased Mac. Both of nix-homebrew's lines are
+    # ordered against the line they answer for, not merely present.
+    activate_line() { # <pattern>: the first matching line of the activation, or 0
+      local line
+      line=$(grep -n -m1 -E -e "$1" "$system/activate" | cut -d: -f1)
+      printf '%s' "${line:-0}"
+    }
+    installing_line=$(activate_line '^INSTALLING_HOMEBREW=1$')
+    abort_line=$(activate_line '-z "\$\{INSTALLING_HOMEBREW:-\}"')
+    setup_line=$(activate_line '^/nix/store/[a-z0-9]+-setup-homebrew$')
+    bundle_line=$(activate_line 'brew bundle --file=')
+    if ((installing_line > 0 && abort_line > installing_line && setup_line > 0 && bundle_line > setup_line)); then
+      ok homebrew-setup-before-bundle
+    else
+      fail homebrew-setup-before-bundle "$system/activate sets INSTALLING_HOMEBREW on line $installing_line and checks it on $abort_line, sets Homebrew up on $setup_line and runs brew bundle on $bundle_line"
+    fi
+    # What that setup does, read from the script the line above calls.
+    setup_script=$(grep -ohE '^/nix/store/[a-z0-9]+-setup-homebrew$' "$system/activate" | head -1)
+    if [[ -r $setup_script ]]; then
+      # The setup chowns the prefix to this name, and the brew bundle line
+      # above runs as the primary user, so the two have to agree.
+      is homebrew-setup-user "$user" \
+        "$(sed -nE 's/^NIX_HOMEBREW_UID=\$\(id -u "([^"]+)".*/\1/p' "$setup_script")"
+      # `brew bundle` taps stablyai/orca itself, which it cannot do once
+      # nix-homebrew has linked the Taps directory to a read-only store path.
+      is homebrew-mutable-taps "" \
+        "$(grep -oE '/bin/ln -shf "/nix/store/[^"]+" "\$HOMEBREW_LIBRARY/Taps"' "$setup_script" | tr '\n' ' ')"
+    else
+      fail homebrew-setup-user "$system/activate calls no setup-homebrew script"
+      fail homebrew-mutable-taps "$system/activate calls no setup-homebrew script"
+    fi
   fi
 fi
 
