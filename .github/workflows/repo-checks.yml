@@ -38,6 +38,19 @@ jobs:
       - name: Check that the hook checks fail on a broken configuration
         run: nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks --command tests/mutate-lefthook.sh
 
+  just:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Check what each justfile recipe runs
+        run: nix shell --inputs-from . nixpkgs#just --command tests/just.sh
+      - name: Check that the recipe checks fail on a broken justfile
+        run: nix shell --inputs-from . nixpkgs#just --command tests/mutate-just.sh
+
   deny-paths:
     runs-on: ubuntu-latest
     timeout-minutes: 10
