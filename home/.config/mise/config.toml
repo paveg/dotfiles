@@ -10,5 +10,6 @@ node = "26.13.1"
 pnpm = "12.23.0"
 deno = "2.9.8"
 ruby = "4.0.10"
-# The python3 every shell and script finds. Projects still get theirs from uv.
+# The python3 every shell and script finds. A project that pins .python-version
+# gets that version from uv.
 python = "3.15.2"
