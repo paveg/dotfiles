@@ -482,8 +482,9 @@ if [[ -n ${path_profile-} ]]; then
   # context and a production AWS profile with a region. It is read once
   # gitstatusd has answered, again after `false` and after `sleep 3`, and
   # once more while a long command is typed and not entered. A second
-  # terminal of 120 columns, wide enough for line two's right side, is read
-  # once. Each pty is given its size with stty before zsh starts: on a pty
+  # terminal of 200 columns is read once: wide enough for line two's right side
+  # even on a GitHub macOS runner, whose host name holds a UUID (at 120 columns
+  # p10k dropped that side there). Each pty is given its size with stty before zsh starts: on a pty
   # with no size zsh writes p10k's unexpanded prompt into the capture.
   p10k_home=$work_dir/p10k-home
   p10k_repo=$p10k_home/work/dots-probe-repo
@@ -556,7 +557,7 @@ KUBE
       zpty -d probe
     }
     session 82 first false slow typing
-    session 120 wide' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" "$p10k_typed" "$work_dir" 2>>"$work_dir/p10k.err")
+    session 200 wide' p10k-probe "$p10k_home" "$zsh_bin" "$p10k_repo" "$p10k_typed" "$work_dir" 2>>"$work_dir/p10k.err")
   # The three lines of the last prompt in a capture, as a terminal of
   # <columns> leaves them: the capture is replayed cell by cell (text, cursor
   # moves, erases and colours, all that zsh writes there), and the last line
@@ -623,7 +624,7 @@ KUBE
   }
   for p10k_read in first false slow typing wide; do
     p10k_cols=82
-    [[ $p10k_read == wide ]] && p10k_cols=120
+    [[ $p10k_read == wide ]] && p10k_cols=200
     if [[ -s $work_dir/p10k-$p10k_read.raw ]]; then
       p10k_prompt "$p10k_read" "$p10k_cols"
     else
@@ -657,7 +658,7 @@ KUBE
   p10k_check p10k-gap-band first '(text(1) | contains("≡1 ")) and ([.[0][] | select(.[0] == " " and .[2] == band)] | length >= 2)'
   # Blocks meet with no powerline separator glyph (U+E0B0 to U+E0D7)
   # anywhere zsh wrote, in every read: the 82-column ones drop or shorten
-  # right sides, so only the 120-column read shows a right separator.
+  # right sides, so only the 200-column read shows a right separator.
   p10k_glyph_free=0
   for p10k_read in first false slow typing wide; do
     [[ -s $work_dir/p10k-$p10k_read.raw ]] &&
@@ -669,7 +670,7 @@ KUBE
   else
     fail p10k-no-separators "a capture is missing, or holds a character from U+E0B0 to U+E0D7 ($p10k_glyph_free of 5 clean)"
   fi
-  # At 120 columns line two has room for user@host and the time on its right.
+  # At 200 columns line two has room for user@host and the time on its right.
   p10k_check p10k-ssh-context wide 'text(2) | contains(" " + $user + "@")'
   p10k_check p10k-time wide 'text(2) | test(" [0-2][0-9]:[0-5][0-9]:[0-5][0-9]")'
   # The one compinit in .zshrc reads each profile's site-functions, so the
