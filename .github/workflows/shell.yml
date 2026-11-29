@@ -86,6 +86,9 @@ jobs:
       - name: Check the pre-wipe inventory
         if: needs.changes.outputs.changed != 'false'
         run: tests/pre-wipe-inventory.sh
+      - name: Check the pull request conflict report
+        if: needs.changes.outputs.changed != 'false'
+        run: tests/pr-conflicts.sh
       - name: Check how the workflows and mutation scripts are selected, split by OS and sharded
         if: needs.changes.outputs.changed != 'false' && runner.os == 'Linux'
         run: |
@@ -101,6 +104,7 @@ jobs:
           MUTATE_OS=linux tests/mutate-ssh.sh
           MUTATE_OS=linux tests/mutate.sh
           MUTATE_OS=linux tests/mutate-pre-wipe-inventory.sh
+          MUTATE_OS=linux tests/mutate-pr-conflicts.sh
       - name: Check that the checks that depend on macOS fail on a broken copy
         if: needs.changes.outputs.changed != 'false' && runner.os == 'macOS' && github.event_name != 'pull_request'
         run: |
