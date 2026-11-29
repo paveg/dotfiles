@@ -26,6 +26,7 @@
     kubernetes-helm
     k9s
     stern
+    kubectx
     ghtkn
     mise
     uv
