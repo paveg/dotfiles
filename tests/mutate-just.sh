@@ -50,10 +50,11 @@ expect_caught "$macs" 'the Mac switch runs without sudo' \
 expect_caught work-mac-switches-with-sudo 'the Mac switch names one host' \
   'sudo darwin-rebuild switch --flake ".#$host"' 'sudo darwin-rebuild switch --flake ".#personal-mac"'
 expect_caught wsl-switches-with-home-manager 'wsl takes the Mac switch' \
-  'wsl) home-manager switch --flake ".#$(nix eval --raw --file hosts/wsl.nix user)@wsl" ;;' \
-  'wsl) sudo darwin-rebuild switch --flake ".#$host" ;;'
+  '        user=$(nix eval --raw --file hosts/wsl.nix user)
+        nix run home-manager -- switch --flake ".#$user@wsl"' \
+  '        sudo darwin-rebuild switch --flake ".#$host"'
 expect_caught wsl-switches-with-home-manager 'the wsl user is written in' \
-  '".#$(nix eval --raw --file hosts/wsl.nix user)@wsl"' '".#ryota@wsl"'
+  'nix run home-manager -- switch --flake ".#$user@wsl"' 'nix run home-manager -- switch --flake ".#ryota@wsl"'
 expect_caught 'xdg-config-home-holds-the-host a-host-outside-xdg-config-home-is-ignored' \
   'the host file ignores XDG_CONFIG_HOME' \
   'host_file=${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/host' 'host_file=$HOME/.config/dotfiles/host'
@@ -74,6 +75,10 @@ expect_caught "$refusals" 'a refusal exits 0' \
   '        echo "just: $host_file records '"'"'$host'"'"'; it must hold personal-mac, work-mac or wsl" >&2
         exit 2' '        echo "just: $host_file records '"'"'$host'"'"'; it must hold personal-mac, work-mac or wsl" >&2
         exit 0'
+expect_caught 'a-missing-host-file-is-refused an-empty-host-file-is-refused' \
+  'the refusal names neither the file nor the bootstrap' \
+  'echo "just: $host_file records no host; run scripts/bootstrap.sh <host> first" >&2' \
+  'echo "just: no host" >&2'
 expect_caught update-updates-the-flake-inputs 'update only reads the inputs' \
   'nix flake update' 'nix flake metadata'
 expect_caught check-runs-the-checks-that-need-no-switch 'check skips the deny-path check' \
