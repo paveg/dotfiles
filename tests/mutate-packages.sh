@@ -358,11 +358,17 @@ if runs per-host; then
   fi
 
   if [[ $host == personal-mac ]]; then
-    expect_caught tailscale 'personal-mac runs no Tailscale' \
+    expect_caught 'tailscale computer-sleep' 'personal-mac runs no Tailscale' \
       hosts/personal-mac.nix 'tailscale = true;' 'tailscale = false;'
+
+    expect_caught computer-sleep 'personal-mac sleeps after an hour' \
+      nix/darwin.nix 'then "never" else null;' 'then 60 else null;'
   elif [[ $host == work-mac ]]; then
     expect_caught tailscale 'work-mac runs Tailscale too' \
       nix/darwin.nix 'services.tailscale.enable = host.tailscale or false;' 'services.tailscale.enable = true;'
+
+    expect_caught computer-sleep 'work-mac never sleeps either' \
+      nix/darwin.nix 'if host.tailscale or false then "never" else null;' '"never";'
   fi
 
   personal_app_link='{ "ghtkn/gh-app".source = linkHome ".config/ghtkn/gh-app.personal"; }'
