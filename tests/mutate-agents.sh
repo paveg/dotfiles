@@ -212,6 +212,12 @@ expect_caught 'status-line-personal status-line-work' 'the status line finds git
       pkgs.ps' '      pkgs.ps'
 expect_caught_jq 'status-line-personal status-line-work' 'the status line wraps onto more lines in a narrow terminal' \
   home/.claude/claude-powerline.json '.display.autoWrap = true'
+expect_caught_jq 'status-line-personal status-line-work' 'the status line draws every segment on one line' \
+  home/.claude/claude-powerline.json '.display.lines = [{segments: (.display.lines[0].segments + .display.lines[1].segments)}]'
+expect_caught_jq 'status-line-personal status-line-work' 'the status line puts the git branch on line two' \
+  home/.claude/claude-powerline.json '.display.lines |= [.[1], .[0]]'
+expect_caught_jq 'status-line-personal status-line-work' 'the status line runs past 80 columns on line one' \
+  home/.claude/claude-powerline.json '.display.lines[0].segments += .display.lines[1].segments'
 expect_caught 'status-line-personal status-line-work' 'settings.json names no status line' nix/agents.nix \
   '  settingsHooks.statusLine = {' '  settingsHooks.statusLineOff = {'
 expect_caught_jq 'status-line-offline-personal status-line-offline-work' 'the status line prices the session from a fetched table' \

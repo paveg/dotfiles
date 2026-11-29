@@ -81,19 +81,34 @@ mode_of() { # <file>
 
 # The status line as settings.json names it: a store wrapper that runs
 # claude-powerline with a configuration from the store. Run with no PATH, as a
-# GUI-started Claude Code may be, in a repository on a known branch, it must
-# draw the model's name and that branch on one line at 80 columns; a git that
-# is not found draws the branch as "detached".
+# GUI-started Claude Code may be, in a repository on a known branch, with the
+# context window and both rate limits filled in, it must draw two lines at 80
+# columns, each 80 columns or fewer, with that branch and the model's name on
+# line one; a git that is not found draws the branch as "detached".
 status_line_re='^/nix/store/[a-z0-9]+-claude-powerline/bin/claude-powerline$'
 status_line_repo=$work_dir/status-line-repo
 git -c init.defaultBranch=status-line-branch init -q "$status_line_repo"
+status_line_input=$(jq -nc --arg dir "$status_line_repo" --argjson now "$(date +%s)" '{
+  session_id: "agents-test", cwd: $dir, workspace: {current_dir: $dir},
+  model: {id: "claude-test", display_name: "Status Line Test"},
+  context_window: {total_input_tokens: 84000, total_output_tokens: 9000, context_window_size: 200000,
+    used_percentage: 42, remaining_percentage: 58,
+    current_usage: {input_tokens: 4000, output_tokens: 1200, cache_creation_input_tokens: 20000, cache_read_input_tokens: 60000}},
+  rate_limits: {five_hour: {used_percentage: 37, resets_at: ($now + 7260)},
+    seven_day: {used_percentage: 61, resets_at: ($now + 259260)}}
+}')
 status_line_draws() { # <settings-file>
   local command out
   command=$(jq -er '.statusLine | select(.type == "command") | .command' "$1") || return 1
   [[ $command =~ $status_line_re ]] || return 1
-  out=$(cd "$status_line_repo" && env -i HOME="$work_dir" COLUMNS=80 "$command" <<<"{\"session_id\":\"agents-test\",\"model\":{\"id\":\"claude-test\",\"display_name\":\"Status Line Test\"},\"workspace\":{\"current_dir\":\"$status_line_repo\"},\"cwd\":\"$status_line_repo\"}") ||
+  out=$(cd "$status_line_repo" && env -i HOME="$work_dir" COLUMNS=80 "$command" <<<"$status_line_input") ||
     return 1
-  [[ $out == *'Status Line Test'* && $out == *status-line-branch* && $(wc -l <<<"$out") -eq 1 ]]
+  # The width of each line in characters once its colours are gone; jq counts
+  # them the same in any locale.
+  jq -Rse --arg esc $'\e' '
+    [split("\n")[] | select(. != "") | gsub($esc + "\\[[0-9;]*m"; "")] as $lines
+    | ($lines | length) == 2 and all($lines[]; length <= 80)
+      and ($lines[0] | contains("status-line-branch") and contains("Status Line Test"))' <<<"$out" >/dev/null
 }
 # Only the segments that price a transcript fetch anything, so none of them
 # may be on in any line of the configuration the wrapper passes.
@@ -123,7 +138,7 @@ check_settings() { # <side> <settings-file>
     jq -e --arg c "$(hook_path check-reply-language)" \
     '[.hooks.Stop[]? | .hooks[]? | select(.type == "command" and .command == $c)]
      | length == 1 and (.[0] | has("onFailure") | not)' "$file"
-  check "status-line-$side" "the status line is not the claude-powerline store wrapper drawing the model and the git branch on one line with no PATH" \
+  check "status-line-$side" "the status line is not the claude-powerline store wrapper drawing two lines within 80 columns, the git branch and the model on line one, with no PATH" \
     status_line_draws "$file"
   check "status-line-offline-$side" "the status line enables a segment that fetches a pricing table (session, today, month)" \
     status_line_offline "$file"
