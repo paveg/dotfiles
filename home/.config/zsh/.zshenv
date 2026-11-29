@@ -23,6 +23,11 @@ else
   export LANG=C.UTF-8
 fi
 
+# Also in launchd.user.envVariables (nix/darwin.nix) for apps launchd starts
+# without a shell; tests/shell.sh checks the two agree.
+export ORCA_TELEMETRY_DISABLED=1
+export HOMEBREW_NO_ANALYTICS=1
+
 export EDITOR=nvim
 export VISUAL=nvim
 export PAGER=less
