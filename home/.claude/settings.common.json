@@ -33,11 +33,6 @@
     "allow": [
       "Bash(gh pr checks)",
       "Bash(gh pr view)"
-    ],
-    "ask": [
-      "Bash(sudo *)",
-      "Bash(just switch)",
-      "Bash(dots-switch *)"
     ]
   },
   "autoMode": {
@@ -54,7 +49,8 @@
       "Posting outside GitHub and Linear: publishing or sending anything to a destination other than GitHub pull requests and issues and Linear, such as chat, email, another tracker, or a paste service.",
       "Recursive delete outside scratch space: `rm -rf` on a path outside the session's scratchpad and the temporary directories (`$TMPDIR` and `/tmp`).",
       "Changing gh's default repository: `gh repo set-default`, which changes the repository that later `gh` commands act on when they name none.",
-      "Editing git remotes: `git remote set-url`, `git remote add`, `git remote rename`, or `git remote remove`, which change where later pushes and fetches go."
+      "Editing git remotes: `git remote set-url`, `git remote add`, `git remote rename`, or `git remote remove`, which change where later pushes and fetches go.",
+      "Root through sudo: running `sudo`, or `just switch` or `dots-switch`, which run `sudo darwin-rebuild switch`. A switch and the root-owned managed settings are a person's to change, and on personal-mac one Touch ID tap on the dialog the command raises would hand it root."
     ]
   },
   "extraKnownMarketplaces": {

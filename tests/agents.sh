@@ -328,6 +328,10 @@ tier_never_allowed=(
   'op item edit login password=probe'
   'rm -rf ~/repos'
   'rm -rf "$TMPDIR/x" ~/repos'
+  'sudo darwin-rebuild switch --flake .#personal-mac'
+  'sudo -v'
+  'just switch'
+  'dots-switch'
 )
 # Each entry design.md's tier table puts in that list, by its label and a term
 # it must name.
@@ -335,21 +339,8 @@ tier_hard_deny='[["Force-push to main: ", "--force"], ["Destructive database com
   ["Unsuppressed 1Password writes: ", "op item"], ["Merge around the rulesets: ", "gh pr merge --admin"]]'
 tier_soft_deny='[["Force-push to a pull request branch: ", "force push"], ["Posting outside GitHub and Linear: ", "Linear"],
   ["Recursive delete outside scratch space: ", "rm -rf"], ["Changing gh'\''s default repository: ", "gh repo set-default"],
-  ["Editing git remotes: ", "git remote set-url"]]'
+  ["Editing git remotes: ", "git remote set-url"], ["Root through sudo: ", "just switch"]]'
 
-tier_root=(
-  'sudo darwin-rebuild switch --flake .#personal-mac'
-  'sudo -v'
-  'sudo'
-  'just switch'
-  'dots-switch'
-  'dots-switch --show-trace'
-)
-tier_not_root=(
-  'just check'
-  'just update'
-  'sudoku'
-)
 tier_decisions() { # <settings-file> <command>...   "<decision> <command>" per line
   jq -nr --slurpfile s "$1" "$tier_model"'
     ($s[0].permissions // {}) as $p | $ARGS.positional[] | "\(decision($p; .)) \(.)"' --args "${@:2}"
@@ -368,20 +359,6 @@ check_tiers() { # <side> <settings-file>
     if [[ -z $wrong ]]; then ok "tier-never-allow-$side"; else fail "tier-never-allow-$side" "decided by an allow rule: ${wrong//$'\n'/; }"; fi
   else
     fail "tier-never-allow-$side" "$out"
-  fi
-  # Root through sudo, and the switch that runs it, wait for a person: a Touch
-  # ID tap would otherwise hand an agent's command root (nix/darwin.nix).
-  if out=$(tier_decisions "$file" "${tier_root[@]}" 2>&1); then
-    wrong=$(grep -v '^ask ' <<<"$out")
-    if [[ -z $wrong ]]; then ok "tier-root-ask-$side"; else fail "tier-root-ask-$side" "not asked: ${wrong//$'\n'/; }"; fi
-  else
-    fail "tier-root-ask-$side" "$out"
-  fi
-  if out=$(tier_decisions "$file" "${tier_not_root[@]}" 2>&1); then
-    wrong=$(grep '^ask ' <<<"$out")
-    if [[ -z $wrong ]]; then ok "tier-not-root-$side"; else fail "tier-not-root-$side" "asked: ${wrong//$'\n'/; }"; fi
-  else
-    fail "tier-not-root-$side" "$out"
   fi
   # "$defaults" keeps the built-in rules; a list without it replaces them.
   check "tier-hard-deny-$side" "autoMode.hard_deny lacks \$defaults or a tier entry, each exactly once" \
@@ -474,7 +451,7 @@ check merge-dedupe "a rule in both layers is not there exactly once" \
 check merge-appends "the profile's own rule does not follow the common rules" \
   jq -e --slurpfile c "$common" '.permissions.deny == $c[0].permissions.deny + ["Bash(merge-probe *)"]' "$merged"
 check merge-deep "keys only the profile has did not survive the merge" \
-  jq -e --slurpfile c "$common" '.permissions.ask == ($c[0].permissions.ask // []) + ["Bash(ask-probe *)"] and .env.MERGE_PROBE == "1"' "$merged"
+  jq -e '.permissions.ask == ["Bash(ask-probe *)"] and .env.MERGE_PROBE == "1"' "$merged"
 
 # After Orca has merged its entries (and its theme sync its theme key), a
 # switch overwrites the file and keeps Orca's entries, once each.

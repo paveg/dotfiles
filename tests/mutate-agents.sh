@@ -165,12 +165,9 @@ expect_caught_jq no-telemetry-personal 'the tracked personal profile exports pro
   home/.claude/settings.personal.json '.env.OTEL_LOG_USER_PROMPTS = "true"'
 expect_caught_jq 'no-telemetry-work no-telemetry-no-profile' 'telemetry is turned on in the common settings' \
   home/.claude/settings.common.json '. + {env: {CLAUDE_CODE_ENABLE_TELEMETRY: "1"}}'
-expect_caught_jq 'tier-root-ask-personal tier-root-ask-work' 'an agent may run sudo without a prompt' \
-  home/.claude/settings.common.json '.permissions.ask -= ["Bash(sudo *)"]'
-expect_caught_jq 'tier-root-ask-personal tier-root-ask-work' 'an agent may switch without a prompt' \
-  home/.claude/settings.common.json '.permissions.ask -= ["Bash(just switch)"]'
-expect_caught_jq 'tier-not-root-personal tier-not-root-work' 'every just recipe asks' \
-  home/.claude/settings.common.json '.permissions.ask += ["Bash(just *)"]'
+expect_caught_jq 'tier-soft-deny-personal tier-soft-deny-work tier-auto-mode-text-personal tier-auto-mode-text-work' \
+  'the classifier lets an agent run sudo or a switch' \
+  home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Root through sudo: ") | not))'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not enabled in the common settings' \
   home/.claude/settings.common.json 'del(.enabledPlugins)'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'the pstack marketplace points elsewhere' \
