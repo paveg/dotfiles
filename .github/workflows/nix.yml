@@ -2,12 +2,12 @@ name: nix
 
 # No path filter: every pull request reports nix-passed, so it can be
 # required. The changes job decides whether the steps run, for the wsl job from
-# this workflow's inputs and for the macos job from the inputs of every check
-# it runs (tests/workflow-changed.sh darwin); a step runs unless that decision
-# is 'false', so a push, a nightly run, and a manual run, which skip it, run
-# every check step. Each mutation step names its own events: on Linux a push
+# this workflow's inputs and for the two macOS jobs from the inputs of every
+# check they run (tests/workflow-changed.sh darwin); a step runs unless that
+# decision is 'false', so a push, a nightly run, and a manual run, which skip
+# it, run every check step. Each mutation step names its own events: on Linux a push
 # to main and a manual run, on macOS the nightly run and a manual run. The
-# macos job is the only macOS job of any workflow.
+# macos-stock and macos-nix jobs are the only macOS jobs of any workflow.
 on:
   push:
     branches: [main]
@@ -61,25 +61,26 @@ jobs:
         env:
           MUTATE_BASE: origin/${{ github.base_ref }}
         run: tests/workflow-changed.sh nix >>"$GITHUB_OUTPUT"
-      - name: Decide whether the pull request changed an input of the macOS job
+      - name: Decide whether the pull request changed an input of the macOS jobs
         id: darwin
         if: github.event_name == 'pull_request' && steps.guard.outputs.self != 'true'
         env:
           MUTATE_BASE: origin/${{ github.base_ref }}
         run: tests/workflow-changed.sh darwin >>"$GITHUB_OUTPUT"
 
-  # The one macOS job of a run: every check that needs macOS, for both Macs,
-  # so a run takes one of the account's five macOS runners. The checks that
-  # need no Nix run first, on the runner's stock /etc and bash 3.2, then one
-  # build of both Mac systems, then the checks on the built systems. Every check
-  # step runs after a failed one, so one round reports every failure.
-  macos:
+  # The checks that need macOS, for both Macs, in two jobs per run, so a run
+  # takes two of the account's five macOS runners and its verdict waits for the
+  # slower job, not for both in series. Both decide from the darwin output, and
+  # every check step runs after a failed one, so one round reports every
+  # failure. With every step skipped, a job needs no macOS runner.
+  # macos-stock: the checks that need no Nix, on the runner's stock /etc and
+  # bash 3.2, which installing Nix would change.
+  macos-stock:
     needs: changes
-    # With every step skipped, the job needs no macOS runner.
     runs-on: ${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}
-    # The nightly and manual runs add every macOS mutant, about 35 minutes of
-    # them (run 46294553522 and its siblings, summed).
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 90 }}
+    # About 80 s of checks (PR #85's macos job); the nightly and manual runs add
+    # the no-Nix macOS mutants, about 10 minutes (shell's macOS job, PR #75).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 40 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.darwin != 'false'
@@ -117,40 +118,39 @@ jobs:
           MUTATE_OS=macos tests/mutate-ssh.sh
           MUTATE_OS=macos tests/mutate.sh
           MUTATE_OS=macos tests/mutate-pre-wipe-inventory.sh
+
+  # macos-nix: one build of both Mac systems, then the checks on the built
+  # systems. Checks that share nothing but the Nix store run side by side
+  # (tests/lib/side-by-side.sh), each with a log and an exit status of its own;
+  # the helper is not executable, as tests/lib/mutate.sh is not, so bash runs it.
+  macos-nix:
+    needs: changes
+    runs-on: ${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}
+    # About 4 minutes of install, build and checks; the nightly and manual runs
+    # add the built-system macOS mutants and the hooks and settings checks,
+    # about 25 minutes (the darwin jobs of run 46294553522 and PR #75's agents
+    # shards).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.darwin != 'false'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         if: needs.changes.outputs.darwin != 'false' && !cancelled()
       - name: Build the personal-mac and work-mac systems
         if: needs.changes.outputs.darwin != 'false' && !cancelled()
         run: nix build --no-link .#darwinConfigurations.personal-mac.system .#darwinConfigurations.work-mac.system
-      - name: Check what the personal-mac profile gives the host
+      - name: Check what the personal-mac and work-mac profiles give the hosts, side by side
         if: needs.changes.outputs.darwin != 'false' && !cancelled()
-        env:
-          DOTFILES_HOST: personal-mac
-        run: tests/packages.sh
-      - name: Check what the work-mac profile gives the host
+        run: bash tests/lib/side-by-side.sh 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'
+      # The build above makes each DOTFILES_BUILD=1 build a cache hit.
+      - name: Check the macOS settings each switch owns, the gh wrapper, and the 1Password document steps, side by side
         if: needs.changes.outputs.darwin != 'false' && !cancelled()
-        env:
-          DOTFILES_HOST: work-mac
-        run: tests/packages.sh
-      - name: Check the macOS settings the personal-mac switch owns
-        if: needs.changes.outputs.darwin != 'false' && !cancelled()
-        env:
-          DOTFILES_HOST: personal-mac
-          # The build above makes this a cache hit.
-          DOTFILES_BUILD: "1"
-        run: tests/macos-defaults.sh
-      - name: Check the macOS settings the work-mac switch owns
-        if: needs.changes.outputs.darwin != 'false' && !cancelled()
-        env:
-          DOTFILES_HOST: work-mac
-          DOTFILES_BUILD: "1"
-        run: tests/macos-defaults.sh
-      - name: Check the gh wrapper and the ghtkn.yaml render step with a stub ghtkn and op
-        if: needs.changes.outputs.darwin != 'false' && !cancelled()
-        run: tests/ghtkn.sh
-      - name: Check the 1Password document restore and store steps with a stub op
-        if: needs.changes.outputs.darwin != 'false' && !cancelled()
-        run: tests/op-documents.sh
+        run: |
+          bash tests/lib/side-by-side.sh 'DOTFILES_HOST=personal-mac DOTFILES_BUILD=1 tests/macos-defaults.sh' \
+            'DOTFILES_HOST=work-mac DOTFILES_BUILD=1 tests/macos-defaults.sh' tests/ghtkn.sh tests/op-documents.sh
       - name: Check that the personal-mac macOS settings checks fail on a broken copy
         if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
@@ -183,10 +183,10 @@ jobs:
         run: tests/mutate-packages.sh per-host
       # The guard hooks and the settings generator run on the same pinned Nix
       # tools on both OSes, and the Mac builds above already build the hooks:
-      # Linux checks them on every pull request (hooks.yml, agents.yml), and
-      # macOS only nightly and on a manual run. tests/mutation-coverage.sh lets
-      # these checks alone skip pull requests, and only while Linux runs them
-      # there.
+      # Linux checks them on every pull request and every push to main
+      # (hooks.yml, agents.yml), and macOS only nightly and on a manual run.
+      # tests/mutation-coverage.sh lets these checks alone skip pull requests,
+      # and only while a Linux step runs the same command there.
       - name: Check each guard against its fixtures under an empty PATH
         if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: tests/hooks.sh
@@ -211,8 +211,8 @@ jobs:
           persist-credentials: false
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         if: needs.changes.outputs.changed != 'false'
-      # An early signal for a broken Mac configuration, before the macOS job
-      # has a runner. Not a substitute for its build: evaluation builds nothing,
+      # An early signal for a broken Mac configuration, before the macos-nix
+      # job has a runner. Not a substitute for its build: evaluation builds nothing,
       # and both darwin failures on pull requests so far were on the built
       # system.
       - name: Evaluate the personal-mac and work-mac systems, with import from derivation off
@@ -318,7 +318,7 @@ jobs:
 
   nix-passed:
     if: always()
-    needs: [macos, wsl]
+    needs: [macos-stock, macos-nix, wsl]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

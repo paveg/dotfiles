@@ -4,8 +4,8 @@ name: agents
 # required. The changes job decides whether the steps run; a step runs unless
 # that decision is 'false', so a push and a manual run, which skip it, run every
 # check step; the mutation steps run on those two alone. Linux only: the
-# macOS run of these checks and their macOS mutants are in nix.yml's macos job,
-# nightly and on a manual run.
+# macOS run of these checks and their macOS mutants are in nix.yml's macos-nix
+# job, nightly and on a manual run.
 on:
   push:
     branches: [main]

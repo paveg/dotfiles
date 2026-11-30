@@ -4,8 +4,8 @@
 # diff cannot be computed, and when MUTATE_BASE is unset. The diff and the
 # paths every workflow takes in (.github/workflows/, flake.nix, flake.lock) are
 # tests/lib/mutate.sh's, as for the mutation runners. darwin is not a workflow
-# but nix.yml's macos job, which runs the checks that need macOS for shell, nix
-# and bootstrap.
+# but nix.yml's macos-stock and macos-nix jobs, which run the checks that need
+# macOS for shell, nix and bootstrap.
 # Usage: MUTATE_BASE=<rev> tests/workflow-changed.sh <workflow> >>"$GITHUB_OUTPUT"
 set -euo pipefail
 # shellcheck source=tests/lib/mutate.sh

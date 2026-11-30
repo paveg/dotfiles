@@ -38,20 +38,25 @@ run_workflow_selection() { # <dir> <check>... <file> <old> <new> [<old> <new>]..
   mutate_checks_failed "$out" $checks
 }
 
-# A copy of tests/ and .github/ beside links to the rest of the checkout.
-run_coverage() { # <dir> <check>... <file> <old> <new>
-  local entry out
+# A copy of tests/ and .github/ beside links to the rest of the checkout, with
+# <file> broken by each <old> <new> pair in turn.
+run_coverage() { # <dir> <check>... <file> <old> <new> [<old> <new>]...
+  local dir=$1 checks=$2 file=$3 entry out
+  shift 3
   for entry in "$repo_dir"/* "$repo_dir"/.github; do
     case ${entry##*/} in
-    tests | .github) cp -R "$entry" "$1/" ;;
-    *) ln -s "$entry" "$1/${entry##*/}" ;;
+    tests | .github) cp -R "$entry" "$dir/" ;;
+    *) ln -s "$entry" "$dir/${entry##*/}" ;;
     esac
   done
-  mutate_apply "$1/$3" "$4" "$5" || return
-  out=$("$1/tests/mutation-coverage.sh" "$1" 2>&1) || true
+  while (($# >= 2)); do
+    mutate_apply "$dir/$file" "$1" "$2" || return
+    shift 2
+  done
+  out=$("$dir/tests/mutation-coverage.sh" "$dir" 2>&1) || true
   mutate_has_summary "$out" || return
   # shellcheck disable=SC2086 # one check name per word
-  mutate_checks_failed "$out" $2
+  mutate_checks_failed "$out" $checks
 }
 
 lib=tests/lib/mutate.sh
@@ -107,7 +112,7 @@ mutant 'a workflow stops running a runner on an OS one of its mutants declares' 
   .github/workflows/nix.yml 'MUTATE_OS=macos tests/mutate-ssh.sh' 'true'
 linux_rule="(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
 macos_rule="(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
-# The macos job's first mutation step, and the Linux one of the shell workflow.
+# The macos-stock job's mutation step, and the Linux one of the shell workflow.
 macos_step="!cancelled() && $macos_rule
         run: |
           MUTATE_OS=macos tests/mutate-git.sh"
@@ -154,14 +159,19 @@ mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutan
   .github/workflows/nix.yml '  workflow_dispatch:' '  release:'
 mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-nix \
   .github/workflows/nix.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
+packages_step="run: bash tests/lib/side-by-side.sh 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'"
 mutant 'a configuration check that needs macOS runs only nightly' run_coverage checks-on-pr-nix \
   .github/workflows/nix.yml "!cancelled()
-        env:
-          DOTFILES_HOST: work-mac
-        run: tests/packages.sh" "!cancelled() && $macos_rule
-        env:
-          DOTFILES_HOST: work-mac
-        run: tests/packages.sh"
+        $packages_step" "!cancelled() && $macos_rule
+        $packages_step"
+mutant 'a check that needs macOS moves into a nightly macOS check step' run_coverage nightly-checks-nix \
+  .github/workflows/nix.yml "$packages_step" "${packages_step% \'DOTFILES_HOST=work-mac*}" \
+  'run: tests/hooks.sh' "run: tests/hooks.sh && DOTFILES_HOST=work-mac tests/packages.sh"
+mutant 'a macOS check runs only nightly while Linux runs only a check of the same script' run_coverage checks-on-pr-nix \
+  .github/workflows/hooks.yml '      - name: Check the built reply-language hook against its fixtures
+        if: needs.changes.outputs.changed != '"'false'"' && startsWith(matrix.shard, '"'0/'"')
+        run: tests/reply-language.sh "$(nix build --no-link --print-out-paths .#check-reply-language)/bin/check-reply-language"
+' ''
 mutant 'a macOS check runs only nightly while Linux no longer runs it on pull requests' run_coverage checks-on-pr-nix \
   .github/workflows/hooks.yml "startsWith(matrix.shard, '0/')
         run: tests/hooks.sh" "startsWith(matrix.shard, '0/') && $linux_rule

@@ -12,9 +12,9 @@
 # manual run alone; each step's OS is known; the workflow has the triggers its
 # steps name, and a nightly one prints, from a job that runs only nightly, the
 # commits since its last successful nightly run; and no other step that runs a
-# command skips pull requests, except a macOS run of a check named in
-# nightly_checks below, on the nightly rule, while a Linux step runs that check
-# on every pull request.
+# command skips pull requests, except a macOS step on the nightly rule whose
+# whole command a Linux step runs on every pull request, and every tests/*.sh
+# such a step runs is a check named in nightly_checks below.
 # Usage: tests/mutation-coverage.sh [repo-dir]   (default: this checkout)
 set -uo pipefail
 
@@ -88,15 +88,20 @@ shards_complete() { # <os> <runner>
 # and setup for a uses: step. os is where the step runs: linux, macos, or both,
 # from the job's runs-on and matrix, leaving out the ubuntu-latest a job takes
 # when the changes job skips every step, narrowed by a runner.os test in its
-# if:; a test for an OS the job never runs on gives never-<OS>. script is the
-# first tests/*.sh the step runs, or "-".
+# if:; a test for an OS the job never runs on gives never-<OS>. scripts are the
+# tests/*.sh its run: block runs, space-separated, and command is that block,
+# its lines trimmed and joined with " ; ", comments left out; each is "-" when
+# empty.
 steps_of() { # <workflow>
   awk '
-    function flush(   where, linux, macos) {
+    function flush(   where, linux, macos, rest, scripts) {
       if (step != "") {
         kind = uses ? "setup" : "check"
         if (text ~ /tests\/mutate[A-Za-z0-9-]*\.sh|tests\/"\$RUNNER"/) kind = "mutation"
-        script = match(text, /tests\/[A-Za-z0-9_-]+\.sh/) ? substr(text, RSTART, RLENGTH) : "-"
+        scripts = ""; rest = run
+        while (match(rest, /tests\/[A-Za-z0-9_-]+\.sh/)) {
+          scripts = scripts " " substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+        }
         where = runs_on
         sub(/outputs\.[a-z]+ == .false. && .ubuntu-latest. \|\|/, "", where)
         if (where ~ /matrix\.os/) where = where " " matrix_os
@@ -106,9 +111,10 @@ steps_of() { # <workflow>
         else if (cond ~ /runner\.os == .Linux./) os = linux ? "linux" : "never-Linux"
         else os = linux && macos ? "both" : linux ? "linux" : macos ? "macos" : "unknown"
         # A tab is whitespace to read, so an empty if: prints as "-".
-        printf "%s\t%s\t%s\t%s\t%s\t%s\n", job, kind, os, (cond == "" ? "-" : cond), script, step
+        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", job, kind, os, (cond == "" ? "-" : cond),
+          (scripts == "" ? "-" : substr(scripts, 2)), (run == "" ? "-" : run), step
       }
-      step = ""; cond = ""; text = ""; uses = 0
+      step = ""; cond = ""; text = ""; run = ""; in_run = 0; uses = 0
     }
     /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { flush(); job = $1; sub(/:$/, "", job); runs_on = ""; matrix_os = ""; next }
     /^    runs-on:/ { runs_on = $0; next }
@@ -119,6 +125,15 @@ steps_of() { # <workflow>
     }
     step != "" && /^        if:/ { cond = $0; sub(/^        if:[[:space:]]*/, "", cond); next }
     step != "" && /^        uses:/ { next }
+    # A run: value on its line, or a block scalar below it, indented further.
+    step != "" && /^        run:/ {
+      line = $0; sub(/^        run:[[:space:]]*/, "", line)
+      in_run = (line ~ /^[|>][-+]?[[:space:]]*$/); if (!in_run) run = line
+    }
+    step != "" && in_run && !/^        run:/ && !/^[[:space:]]*$/ {
+      if ($0 !~ /^          /) in_run = 0
+      else if ($0 !~ /^[[:space:]]*#/) { line = $0; sub(/^[[:space:]]+/, "", line); run = run (run == "" ? "" : " ; ") line }
+    }
     step != "" && !/^[[:space:]]*#/ { text = text "\n" $0 }
     END { flush() }
   ' "$1"
@@ -152,20 +167,23 @@ triggers() { # <workflow> <event> [<pattern>]
 
 # The checks whose macOS run may skip pull requests, on the nightly rule: the
 # guard hooks and the settings generator run on the same pinned Nix tools on
-# both OSes, and the darwin builds build the hooks. Each must still run on
-# Linux on every pull request.
+# both OSes, and the darwin builds build the hooks. A macOS step that runs only
+# these must still have a Linux twin, a step that runs its whole command on
+# every pull request: a script alone would let the unbuilt tests/reply-language.sh
+# of shell.yml stand in for the built check-reply-language hook of hooks.yml.
 nightly_checks=" tests/hooks.sh tests/reply-language.sh tests/agents.sh "
-# The scripts a Linux check step runs on every pull request, in any workflow.
-linux_pr_checks=" $(for workflow in "$repo_dir"/.github/workflows/*.yml; do steps_of "$workflow"; done |
-  event_filter=$event_filter awk -F '\t' '$2 == "check" && ($3 == "linux" || $3 == "both") && $4 !~ ENVIRON["event_filter"] { print $5 }' |
-  sort -u | tr '\n' ' ') "
+# The command of each Linux check step on every pull request, in any workflow,
+# one per line.
+linux_pr_commands=$'\n'"$(for workflow in "$repo_dir"/.github/workflows/*.yml; do steps_of "$workflow"; done |
+  event_filter=$event_filter awk -F '\t' '$2 == "check" && ($3 == "linux" || $3 == "both") && $4 !~ ENVIRON["event_filter"] { print $6 }' |
+  sort -u)"$'\n'
 
 for workflow in "$repo_dir"/.github/workflows/*.yml; do
   wf=${workflow##*/}
   wf=${wf%.yml}
   listing=$(steps_of "$workflow")
-  linux_steps=0 macos_steps=0 unplaced='' wrong_linux='' wrong_macos='' skips_pr=''
-  while IFS=$'\t' read -r job kind os cond script step; do
+  linux_steps=0 macos_steps=0 nightly_steps=0 unplaced='' wrong_linux='' wrong_macos='' skips_pr='' off_list=''
+  while IFS=$'\t' read -r job kind os cond scripts command step; do
     [[ -n $job ]] || continue
     if [[ $kind == mutation ]]; then
       case $os in
@@ -180,8 +198,13 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
       *) unplaced="$unplaced $job/'$step'($os)" ;;
       esac
     elif [[ $kind == check && $cond =~ $event_filter ]]; then
-      [[ $os == macos && $nightly_checks == *" $script "* && $linux_pr_checks == *" $script "* ]] &&
-        has_rule "$cond" "$macos_rule" && continue
+      if [[ $os == macos ]] && has_rule "$cond" "$macos_rule"; then
+        nightly_steps=$((nightly_steps + 1))
+        for script in $scripts; do
+          [[ $nightly_checks == *" $script "* ]] || off_list="$off_list $job/'$step'($script)"
+        done
+        [[ $linux_pr_commands == *$'\n'"$command"$'\n'* ]] && continue
+      fi
       skips_pr="$skips_pr $job/'$step'"
     fi
   done <<<"$listing"
@@ -227,7 +250,14 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
   if [[ -z $skips_pr ]]; then
     ok "checks-on-pr-$wf"
   else
-    fail "checks-on-pr-$wf" "a step that runs no mutation script skips pull requests, other than a macOS run of one of$nightly_checks on the nightly rule while Linux runs it on every pull request:$skips_pr"
+    fail "checks-on-pr-$wf" "a step that runs no mutation script skips pull requests, other than a macOS step on the nightly rule whose whole command a Linux step runs on every pull request:$skips_pr"
+  fi
+  if ((nightly_steps > 0)); then
+    if [[ -z $off_list ]]; then
+      ok "nightly-checks-$wf"
+    else
+      fail "nightly-checks-$wf" "a macOS check step on the nightly rule runs a script other than$nightly_checks:$off_list"
+    fi
   fi
 done
 
