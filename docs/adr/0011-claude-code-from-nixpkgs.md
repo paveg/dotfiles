@@ -16,7 +16,7 @@ On 2026-11-25 the channels and nixpkgs stood at `stable` 2.1.326, nixpkgs 2.1.33
 ## Decision
 
 - Claude Code comes from nixpkgs' `claude-code` in `nix/packages.nix` on every host, following P8, allowed by name as an unfree package. Not implemented yet (PAV-44).
-- It updates with `flake.lock`: through the weekly lock-update pull request once that workflow exists (design.md, CI), or a manual update when a fix is needed sooner. A `flake.lock` change triggers `nix.yml`, which builds every host.
+- It updates with `flake.lock`: through the weekly lock-update pull request once that workflow exists (design.md, CI), or a manual update when a fix is needed sooner. A `flake.lock` change makes `ci.yml` run every area, which builds every host.
 - home-manager's `programs.claude-code` module is not used: this design writes `settings.json` itself (ADR 0003). What the module manages besides the package was not checked.
 
 ## Consequences
