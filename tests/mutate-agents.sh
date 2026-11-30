@@ -196,7 +196,9 @@ expect_caught_jq homelab-obs-not-work 'homelab-obs moves to the common settings'
 expect_caught_jq homelab-obs-listed 'the marketplace drops homelab-obs' \
   .claude-plugin/marketplace.json '.plugins = []'
 expect_caught_jq homelab-obs-pinned 'the Loki server floats to latest' \
-  plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.loki.args[1] = "github.com/scottlepp/loki-mcp/cmd/server@latest"'
+  plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.loki.args[1] = "github.com/incu6us/loki-mcp-server/cmd/loki-mcp-server@latest"'
+expect_caught_jq homelab-obs-pinned 'the Loki server is switched to HTTP' \
+  plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.loki.env.MCP_HTTP_ADDR = "127.0.0.1:8080"'
 expect_caught_jq homelab-obs-pinned 'the Prometheus server is unpinned' \
   plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.prometheus.args[-1] = "prometheus-mcp-server"'
 expect_caught_jq homelab-obs-pinned 'the Loki URL gets a tracked default' \

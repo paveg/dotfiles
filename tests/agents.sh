@@ -439,11 +439,13 @@ check homelab-obs-listed "the dotfiles marketplace does not list plugins/homelab
   jq -e '.name == "dotfiles" and any(.plugins[]; .name == "homelab-obs" and .source == "./plugins/homelab-obs")' \
   "$repo_dir/.claude-plugin/marketplace.json"
 # Each server is pinned to one release, and takes its URL from the untracked
-# local file rather than from the plugin.
+# local file rather than from the plugin. The Loki server reads MCP_HTTP_ADDR
+# and serves HTTP instead of stdio when it is non-empty; a server inherits
+# Claude Code's environment, so the plugin pins it empty.
 obs_servers='.mcpServers as $m
   | ($m | keys) == ["loki", "prometheus"]
-  and $m.loki.args == ["run", "github.com/scottlepp/loki-mcp/cmd/server@v0.6.0"]
-  and $m.loki.env == {LOKI_URL: "${user_config.loki_url}"}
+  and $m.loki.args == ["run", "github.com/incu6us/loki-mcp-server/cmd/loki-mcp-server@v0.0.4"]
+  and $m.loki.env == {LOKI_URL: "${user_config.loki_url}", MCP_HTTP_ADDR: ""}
   and $m.prometheus.args[-1] == "prometheus-mcp-server==1.6.2"
   and $m.prometheus.env.PROMETHEUS_URL == "${user_config.prometheus_url}"
   and (.userConfig | keys) == ["loki_url", "prometheus_url"]
