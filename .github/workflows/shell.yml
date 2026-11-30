@@ -90,6 +90,11 @@ jobs:
       - name: Check the GitHub-signed commit script
         if: needs.changes.outputs.changed != 'false'
         run: tests/remote-commit.sh
+      # The helper of nix.yml's macos-nix job; it is not executable, nor is its
+      # test or mutation runner, so bash runs them.
+      - name: Check the side-by-side helper, cancelled and timed out too
+        if: needs.changes.outputs.changed != 'false'
+        run: bash tests/side-by-side.sh
       - name: Check how the workflows and mutation scripts are selected, split by OS and sharded
         if: needs.changes.outputs.changed != 'false'
         run: |
@@ -107,6 +112,7 @@ jobs:
           MUTATE_OS=linux tests/mutate-pre-wipe-inventory.sh
           MUTATE_OS=linux tests/mutate-pr-conflicts.sh
           MUTATE_OS=linux tests/mutate-remote-commit.sh
+          MUTATE_OS=linux bash tests/mutate-side-by-side.sh
 
   shell-passed:
     if: always()
