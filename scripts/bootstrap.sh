@@ -9,11 +9,15 @@
 #        nothing changed; 75 waiting for a person: do what the last line says,
 #        then run the same command again; 1 a step failed, whatever status the
 #        command that failed returned, so 2 and 75 mean only the above.
-# Env:   DOTFILES_TEST_STUB_DIR, set only by tests, goes first on PATH after
+# Env:   DOTFILES_REF, when set, is what step 4 checks out after the clone: a
+#        branch, a tag, a commit, or a ref such as refs/pull/<n>/head. It moves
+#        an existing checkout too, so CI runs the commit under test. Unset, the
+#        clone is main and an existing checkout is never moved.
+#        DOTFILES_TEST_STUB_DIR, set only by tests, goes first on PATH after
 #        every PATH change, so a stub always wins over the real command.
-#        DOTFILES_TEST_ROOT, set only by tests, stands for / in the two paths
-#        the script probes the machine with, the Nix profile and systemd's
-#        directory, so the test machine's own Nix and systemd decide nothing.
+#        DOTFILES_TEST_ROOT, set only by tests, stands for / in the paths the
+#        script probes the machine with, the Nix profile, systemd's directory,
+#        zsh and /etc/shells, so the test machine's own decide nothing.
 # Runs on macOS's bash 3.2. Everything is in functions and main runs on the
 # last line, so a download cut short runs nothing.
 set -Eeuo pipefail
@@ -28,6 +32,7 @@ work_profile=$HOME/.config/dots-work
 test_root=${DOTFILES_TEST_ROOT-}
 nix_profile=$test_root/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 agent_socket="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+zsh_path=/usr/bin/zsh
 
 say() { printf 'bootstrap: %s\n' "$*" >&2; }
 
@@ -114,9 +119,15 @@ StepRecordHost() {
 
 # No git is assumed on the host and no SSH key exists yet: HTTPS, with git and
 # ghq from nixpkgs. On an existing checkout ghq prints "exists" and runs no git.
+# ghq get takes a branch name alone, so DOTFILES_REF is fetched by name, which
+# covers a commit and refs/pull/<n>/head too, and checked out detached.
 StepClone() {
   GHQ_ROOT=$HOME/repos nix shell nixpkgs#git nixpkgs#ghq -c ghq get https://github.com/paveg/dotfiles
   cd "$checkout"
+  if [[ -n ${DOTFILES_REF-} ]]; then
+    nix shell nixpkgs#git -c git fetch origin "$DOTFILES_REF"
+    nix shell nixpkgs#git -c git checkout --detach FETCH_HEAD
+  fi
 }
 
 switch() {
@@ -131,7 +142,28 @@ switch() {
   fi
 }
 
-StepFirstSwitch() { switch; }
+# wsl only: a standalone home-manager owns neither /etc/shells nor the login
+# shell, so zsh comes from apt, as each Mac's comes with macOS. The zsh package
+# adds itself to /etc/shells; one installed some other way may not have.
+login_shell() {
+  local user
+  user=$(id -un)
+  if [[ ! -x $test_root$zsh_path ]]; then
+    sudo apt-get update
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes zsh
+  fi
+  if ! grep -qxF "$zsh_path" "$test_root/etc/shells" 2>/dev/null; then
+    printf '%s\n' "$zsh_path" | sudo tee -a "$test_root/etc/shells" >/dev/null
+  fi
+  if [[ $(getent passwd "$user" | cut -d: -f7) != "$zsh_path" ]]; then
+    sudo chsh -s "$zsh_path" "$user"
+  fi
+}
+
+StepFirstSwitch() {
+  switch
+  if [[ $host == wsl ]]; then login_shell; fi
+}
 
 signed_in() {
   if [[ $host == wsl ]]; then ssh-add.exe -l; else [[ -S $agent_socket ]]; fi

@@ -217,6 +217,50 @@ expect_caught "$(each "$all" installs-runtimes-after-the-last-switch)" 'mise ins
   '  switch
   mise install' '  mise install
   switch'
+ref_checks='a-ref-is-fetched-and-checked-out a-ref-moves-an-existing-checkout'
+expect_caught "$ref_checks" 'DOTFILES_REF is ignored' $S 'if [[ -n ${DOTFILES_REF-} ]]; then' 'if false; then'
+expect_caught "$(each "$all" runs-the-expected-commands)" 'the clone fetches a ref with DOTFILES_REF unset' $S \
+  'if [[ -n ${DOTFILES_REF-} ]]; then' 'if true; then'
+expect_caught "$ref_checks" 'the ref is fetched but not checked out' $S \
+  '    nix shell nixpkgs#git -c git checkout --detach FETCH_HEAD' '    :'
+expect_caught "$ref_checks" 'the ref is checked out by name, which a pull request ref has none of' $S \
+  'git checkout --detach FETCH_HEAD' 'git checkout --detach "$DOTFILES_REF"'
+expect_caught "$ref_checks" 'the ref is fetched outside the checkout' $S \
+  '  cd "$checkout"
+  if [[ -n ${DOTFILES_REF-} ]]; then
+    nix shell nixpkgs#git -c git fetch origin "$DOTFILES_REF"
+    nix shell nixpkgs#git -c git checkout --detach FETCH_HEAD
+  fi' '  if [[ -n ${DOTFILES_REF-} ]]; then
+    nix shell nixpkgs#git -c git fetch origin "$DOTFILES_REF"
+    nix shell nixpkgs#git -c git checkout --detach FETCH_HEAD
+  fi
+  cd "$checkout"'
+expect_caught 'wsl-installs-zsh-with-apt' 'a missing zsh is not installed' $S \
+  'if [[ ! -x $test_root$zsh_path ]]; then' 'if false; then'
+expect_caught 'wsl-runs-the-expected-commands wsl-rerun-finishes wsl-installs-zsh-with-apt-then-not-on-a-rerun' \
+  'zsh is installed on every run' $S 'if [[ ! -x $test_root$zsh_path ]]; then' 'if true; then'
+expect_caught wsl-installs-zsh-with-apt 'apt installs zsh from stale package lists' $S \
+  '    sudo apt-get update
+' ''
+expect_caught wsl-installs-zsh-with-apt 'apt installs zsh without sudo' $S \
+  '    sudo env DEBIAN_FRONTEND=noninteractive apt-get' '    env DEBIAN_FRONTEND=noninteractive apt-get'
+expect_caught wsl-adds-zsh-to-etc-shells 'zsh is not added to /etc/shells' $S \
+  'if ! grep -qxF "$zsh_path" "$test_root/etc/shells" 2>/dev/null; then' 'if false; then'
+expect_caught 'wsl-runs-the-expected-commands wsl-installs-zsh-with-apt wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
+  'zsh is added to /etc/shells on every run' $S \
+  'if ! grep -qxF "$zsh_path" "$test_root/etc/shells" 2>/dev/null; then' 'if true; then'
+expect_caught 'wsl-installs-zsh-with-apt wsl-adds-zsh-to-etc-shells wsl-makes-zsh-the-login-shell' \
+  'the login shell is not changed' $S '    sudo chsh -s "$zsh_path" "$user"' '    :'
+expect_caught 'wsl-runs-the-expected-commands wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
+  'chsh runs on every run' $S 'if [[ $(getent passwd "$user" | cut -d: -f7) != "$zsh_path" ]]; then' 'if true; then'
+expect_caught wsl-makes-zsh-the-login-shell 'chsh runs without sudo' $S \
+  '    sudo chsh -s "$zsh_path" "$user"' '    chsh -s "$zsh_path" "$user"'
+expect_caught 'wsl-runs-the-expected-commands wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
+  'the account field read is the home, not the shell' $S 'cut -d: -f7' 'cut -d: -f6'
+expect_caught 'wsl-installs-zsh-with-apt wsl-makes-zsh-the-login-shell' 'wsl never sets the login shell' $S \
+  '  if [[ $host == wsl ]]; then login_shell; fi' ''
+expect_caught "$(each "$macs" runs-the-expected-commands)" 'every host sets up the login shell' $S \
+  '  if [[ $host == wsl ]]; then login_shell; fi' '  login_shell'
 expect_caught 'a-checkout-without-lefthook-config-gets-no-hooks a-checkout-without-lefthook-config-is-kept' \
   'lefthook install runs without a lefthook.yml' $S 'if [[ -f lefthook.yml ]]; then' 'if true; then'
 expect_caught "$(each "$all" runs-the-expected-commands)" 'the git hooks are not installed' $S \

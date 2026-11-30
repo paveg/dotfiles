@@ -1,0 +1,117 @@
+name: bootstrap-real
+
+# The wsl bootstrap for real, on a clean Linux runner: scripts/bootstrap.sh
+# fetched as `curl | bash` fetches it, run as a new user named as in
+# hosts/wsl.nix, with a home of its own, on the commit under test through
+# DOTFILES_REF. It installs Determinate Nix, switches home-manager and makes
+# apt's zsh the login shell; only the Windows-side tools and the person's steps
+# are stubbed, as tests/bootstrap.sh stubs them. It has no pull_request
+# trigger, so it is no required check (docs/design.md, CI): it runs after every
+# merge, nightly, and on a manual run, which may name a branch.
+on:
+  push:
+    branches: [main]
+  # At the minute of nix.yml's nightly run, off the hour, which GitHub delays
+  # and may drop.
+  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group per commit, so no run is cancelled by another.
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  wsl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # hosts/wsl.nix's user: the configuration's home is /home/<user>, so the
+      # switch takes no other account.
+      DOTS_USER: ryota
+      STUBS: /opt/bootstrap-stubs
+      SCRIPT_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/bootstrap.sh
+      DOTFILES_REF: ${{ github.sha }}
+    steps:
+      # linger starts the user's systemd manager, which on WSL the first shell
+      # starts (WSL runs `login -f`), so the switch starts the ghtkn agent as
+      # it would there. Without it home-manager prints "User systemd daemon
+      # not running. Skipping reload." and goes on. as-user runs a command as
+      # that user with only what a WSL login hands its shell.
+      - name: Create the user with passwordless sudo and its user manager
+        run: |
+          sudo useradd --create-home --shell /bin/bash "$DOTS_USER"
+          echo "$DOTS_USER ALL=(ALL) NOPASSWD:ALL" | sudo tee "/etc/sudoers.d/$DOTS_USER" >/dev/null
+          sudo chmod 0440 "/etc/sudoers.d/$DOTS_USER"
+          sudo loginctl enable-linger "$DOTS_USER"
+          uid=$(id -u "$DOTS_USER")
+          for _ in $(seq 30); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
+          printf '%s\n' '#!/bin/sh' "exec sudo -u $DOTS_USER env -i HOME=/home/$DOTS_USER USER=$DOTS_USER LOGNAME=$DOTS_USER \\" \
+            "  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/user/$uid \\" \
+            "  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \"\$@\"" | sudo tee /usr/local/bin/as-user >/dev/null
+          sudo chmod 0755 /usr/local/bin/as-user
+          cat /usr/local/bin/as-user
+          ls -la "/home/$DOTS_USER"
+      # The person's steps done, as tests/bootstrap.sh does them on wsl: an
+      # ssh-add.exe that lists a key and a ghtkn whose exec succeeds; and an
+      # op.exe that is signed in, whose inject puts a placeholder in place of
+      # each reference and whose every document is an empty object.
+      - name: Write the stubs for the Windows-side tools and the person's steps
+        run: |
+          sudo mkdir -p "$STUBS"
+          printf '%s\n' '#!/bin/sh' "echo '256 SHA256:stub stub-key (ED25519)'" | sudo tee "$STUBS/ssh-add.exe" >/dev/null
+          printf '%s\n' '#!/bin/sh' 'exit 0' | sudo tee "$STUBS/ghtkn" >/dev/null
+          # shellcheck disable=SC2016 # the stub's lines are source for its own shell
+          printf '%s\n' '#!/bin/sh' 'case $1 in' 'whoami) echo stub ;;' "inject) sed 's/{{[^}]*}}/placeholder/g' ;;" \
+            "document) echo '{}' ;;" '*) exit 1 ;;' 'esac' | sudo tee "$STUBS/op.exe" >/dev/null
+          sudo chmod 0755 "$STUBS"/*
+      - name: Run the bootstrap as the new user, piped from curl
+        run: |
+          start=$SECONDS
+          curl -fsSL "$SCRIPT_URL" |
+            as-user env DOTFILES_REF="$DOTFILES_REF" DOTFILES_TEST_STUB_DIR="$STUBS" bash -s -- wsl
+          echo "the first run took $((SECONDS - start)) s"
+      - name: Check that the login shell is apt's zsh
+        run: |
+          getent passwd "$DOTS_USER"
+          test "$(getent passwd "$DOTS_USER" | cut -d: -f7)" = /usr/bin/zsh
+          dpkg -S /usr/bin/zsh
+      - name: Check that the checkout is the commit under test
+        run: |
+          head=$(as-user "/home/$DOTS_USER/.nix-profile/bin/git" -C "/home/$DOTS_USER/repos/github.com/paveg/dotfiles" rev-parse HEAD)
+          echo "HEAD $head"
+          test "$head" = "$DOTFILES_REF"
+      - name: Check that a login zsh finds git in the Nix profile
+        run: |
+          git=$(as-user zsh -lc 'command -v git')
+          echo "git: $git"
+          test "$git" = "/home/$DOTS_USER/.nix-profile/bin/git"
+      - name: Check that an interactive zsh reads the repository's ZDOTDIR
+        run: |
+          # shellcheck disable=SC2016 # $ZDOTDIR is the user's zsh's to expand
+          zdotdir=$(as-user zsh -ic 'print -r -- $ZDOTDIR' </dev/null)
+          echo "ZDOTDIR: $zdotdir"
+          test "$zdotdir" = "/home/$DOTS_USER/.config/zsh"
+      - name: Check that the switch loaded the ghtkn agent into the user manager
+        run: |
+          as-user systemctl --user show --property=LoadState,ActiveState,SubState ghtkn-agent
+          test "$(as-user systemctl --user show --property=LoadState --value ghtkn-agent)" = loaded
+      # The checkout's own copy, as later runs use it. ~/.cache is Nix's and
+      # mise's download and evaluation caches, which any run may refresh.
+      - name: Run the bootstrap again and check that it changes nothing below HOME
+        run: |
+          snapshot() {
+            sudo find "/home/$DOTS_USER" -path "/home/$DOTS_USER/.cache" -prune -o -printf '%y %m %p %l\n' | LC_ALL=C sort
+            sudo find "/home/$DOTS_USER" -path "/home/$DOTS_USER/.cache" -prune -o -type f -print0 | sudo xargs -0 sha256sum | LC_ALL=C sort -k2
+          }
+          snapshot >/tmp/before
+          start=$SECONDS
+          as-user env DOTFILES_REF="$DOTFILES_REF" DOTFILES_TEST_STUB_DIR="$STUBS" \
+            "/home/$DOTS_USER/repos/github.com/paveg/dotfiles/scripts/bootstrap.sh" wsl
+          echo "the second run took $((SECONDS - start)) s"
+          snapshot >/tmp/after
+          diff /tmp/before /tmp/after
