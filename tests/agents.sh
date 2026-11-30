@@ -335,7 +335,7 @@ tier_hard_deny='[["Force-push to main: ", "--force"], ["Destructive database com
   ["Unsuppressed 1Password writes: ", "op item"], ["Merge around the rulesets: ", "gh pr merge --admin"]]'
 tier_soft_deny='[["Force-push to a pull request branch: ", "force push"], ["Posting outside GitHub and Linear: ", "Linear"],
   ["Recursive delete outside scratch space: ", "rm -rf"], ["Changing gh'\''s default repository: ", "gh repo set-default"],
-  ["Editing git remotes: ", "git remote set-url"]]'
+  ["Editing git remotes: ", "git remote set-url"], ["Editing Claude Code'\''s hooks: ", "~/.claude/hooks"]]'
 
 tier_decisions() { # <settings-file> <command>...   "<decision> <command>" per line
   jq -nr --slurpfile s "$1" "$tier_model"'
@@ -357,13 +357,10 @@ check_tiers() { # <side> <settings-file>
     fail "tier-never-allow-$side" "$out"
   fi
   # The agent cannot repoint a hook by editing the file the switch generates,
-  # asks before editing anything under ~/.claude/hooks (the guards run from the
-  # store, so nothing there is one), and cannot turn every check off with
-  # bypass mode (design.md, "Generated settings.json").
+  # nor turn every check off with bypass mode (design.md, "Generated
+  # settings.json"). Hook edits go to the classifier (soft_deny), not a prompt.
   check "settings-edit-deny-$side" "permissions.deny lacks Edit(~/.claude/settings.json)" \
     jq -e '.permissions.deny | index("Edit(~/.claude/settings.json)") != null' "$file"
-  check "hooks-edit-ask-$side" "permissions.ask lacks Edit(~/.claude/hooks/**)" \
-    jq -e '.permissions.ask | index("Edit(~/.claude/hooks/**)") != null' "$file"
   check "bypass-disabled-$side" "permissions.disableBypassPermissionsMode is not \"disable\"" \
     jq -e '.permissions.disableBypassPermissionsMode == "disable"' "$file"
   # "$defaults" keeps the built-in rules; a list without it replaces them.
@@ -457,7 +454,7 @@ check merge-dedupe "a rule in both layers is not there exactly once" \
 check merge-appends "the profile's own rule does not follow the common rules" \
   jq -e --slurpfile c "$common" '.permissions.deny == $c[0].permissions.deny + ["Bash(merge-probe *)"]' "$merged"
 check merge-deep "keys only the profile has did not survive the merge" \
-  jq -e --slurpfile c "$common" '.permissions.ask == ($c[0].permissions.ask // []) + ["Bash(ask-probe *)"] and .env.MERGE_PROBE == "1"' "$merged"
+  jq -e '.permissions.ask == ["Bash(ask-probe *)"] and .env.MERGE_PROBE == "1"' "$merged"
 
 # After Orca has merged its entries (and its theme sync its theme key), a
 # switch overwrites the file and keeps Orca's entries, once each.

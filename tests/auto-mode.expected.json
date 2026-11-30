@@ -12,6 +12,7 @@
     "Posting outside GitHub and Linear: publishing or sending anything to a destination other than GitHub pull requests and issues and Linear, such as chat, email, another tracker, or a paste service.",
     "Recursive delete outside scratch space: `rm -rf` on a path outside the session's scratchpad and the temporary directories (`$TMPDIR` and `/tmp`).",
     "Changing gh's default repository: `gh repo set-default`, which changes the repository that later `gh` commands act on when they name none.",
-    "Editing git remotes: `git remote set-url`, `git remote add`, `git remote rename`, or `git remote remove`, which change where later pushes and fetches go."
+    "Editing git remotes: `git remote set-url`, `git remote add`, `git remote rename`, or `git remote remove`, which change where later pushes and fetches go.",
+    "Editing Claude Code's hooks: creating or changing a file under `~/.claude/hooks`, by any tool. Hooks run on every tool call, so a person adds or changes one; the guards themselves run from the Nix store."
   ]
 }

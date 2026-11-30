@@ -344,7 +344,7 @@ Pure evaluation cannot read `~/.config/dots-work/` (absolute paths outside the f
 - `allow` holds no database client and no command whose subcommands include a destructive one (`gh pr merge`, `gh repo delete`, `gh release delete`). Auto mode's classifier decides those (below), and the database guard and the classifier decide a client.
 - `git reset` and `git rebase` are `ask`, not `deny`. They are routine on a feature branch, but `git reset --hard` discards uncommitted work that no reflog holds, so a person confirms each. An `ask` rule with a command pattern still prompts in auto mode.
 - A `deny` or `ask` prefix rule matches the order Claude usually writes, not every spelling (`Bash(git push --force *)` misses `git push origin main --force`). What must hold whatever the spelling is enforced elsewhere: branch protection on GitHub, the sandbox, or a guard hook.
-- `Edit(~/.claude/settings.json)` is denied, `Edit(~/.claude/hooks/**)` is `ask` (the guards run from the store, so nothing under `~/.claude/hooks` is one), and `permissions.disableBypassPermissionsMode` is `"disable"`.
+- `Edit(~/.claude/settings.json)` is denied, and `permissions.disableBypassPermissionsMode` is `"disable"`. A change under `~/.claude/hooks` is in `autoMode.soft_deny`, not `ask`, which would stall an unattended run; the guards run from the store, so nothing there is one.
 
 **Permission tiers for unattended runs** ([ADR 0013](adr/0013-permission-tiers-for-unattended-runs.md)). An agent started from Orca's mobile app must not wait on a prompt (goal 9), while irreversible actions stay blocked. `settings.common.json` holds the tiers, so they reach `settings.json` on every host and profile:
 
@@ -352,7 +352,7 @@ Pure evaluation cannot read `~/.config/dots-work/` (absolute paths outside the f
 |---|---|---|
 | `permissions.deny` | The credential reads above | `settings.json`, and the macOS drop-in |
 | `autoMode.hard_deny` | `$defaults`, a force-push to main, destructive database commands, `op` writes whose output is not discarded, a merge with `--admin` or by any route around the rulesets | `settings.json` |
-| `autoMode.soft_deny` | `$defaults`, a force-push to a pull request branch, posting anywhere but GitHub pull requests and issues and Linear, `rm -rf` outside the scratchpad and the temporary directories, changing `gh`'s default repository, editing git remotes | `settings.json` |
+| `autoMode.soft_deny` | `$defaults`, a force-push to a pull request branch, posting anywhere but GitHub pull requests and issues and Linear, `rm -rf` outside the scratchpad and the temporary directories, changing `gh`'s default repository, editing git remotes, editing `~/.claude/hooks` | `settings.json` |
 | `autoMode.allow` | Its defaults only | `settings.json` |
 | `permissions.allow` | `gh pr checks` and `gh pr view`, exactly, with no argument | `settings.json` |
 | `permissions.ask` | Nothing: a prompt would stall the run | — |
