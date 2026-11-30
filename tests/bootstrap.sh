@@ -30,7 +30,14 @@
 #   other Mac is refused, and added only allowed entries, and it finishes once
 #   the step is done; on a terminal a human step asks again until its check
 #   passes;
-# - personal hosts never call ksm or create ~/.config/dots-work/.
+# - personal hosts never call ksm or create ~/.config/dots-work/;
+# - with DOTFILES_REF set, the clone, and a checkout already there, fetch that
+#   ref by name and check it out detached, in the checkout, before the switch;
+# - wsl installs zsh with apt when it is missing, adds it to /etc/shells when
+#   that lacks it, with add-shell where the machine has it, without running
+#   into a last line that has no newline, and makes it the account's shell
+#   when another is, each through sudo, and a rerun does none of them; a Mac
+#   does none of them.
 # Usage: tests/bootstrap.sh [script [spec]]   (mutant copies may be given)
 # SC2016: the stub lines and the perl launcher are source for another shell or
 #         for perl, expanded when they run. SC2088: the ~ in the expected calls
@@ -102,8 +109,8 @@ new_case() { # <name> <host>
   [[ $2 != wsl ]] || os=Linux
   case_dir=$work_dir/$1
   home=$case_dir/home stubs=$case_dir/stubs log=$case_dir/log
-  bash_env=$case_dir/trace.bash file_limit='' path=$stubs:$base_path run_env=''
-  mkdir -p "$home" "$stubs" "$case_dir/decoys/bin"
+  bash_env=$case_dir/trace.bash file_limit='' path=$stubs:$base_path run_env='' ref=''
+  mkdir -p "$home" "$stubs" "$case_dir/decoys/bin" "$case_dir/root/usr/bin" "$case_dir/root/etc"
   trace >"$bash_env"
   printf '#!/bin/sh\necho %s\n' "$os" >"$stubs/uname"
   chmod +x "$stubs/uname"
@@ -130,6 +137,28 @@ run)
 esac
 SH
   stub sudo <<<'exec "$@"'
+  stub git </dev/null
+  # A machine whose zsh is in place, as a second run finds it: apt's zsh,
+  # listed in /etc/shells, and the account's shell, which getent reads and
+  # chsh writes in the case's login-shell file. The stub apt-get installs it
+  # as the zsh package does, adding both its paths to /etc/shells.
+  printf '#!/bin/sh\n' >"$case_dir/root/usr/bin/zsh"
+  chmod +x "$case_dir/root/usr/bin/zsh"
+  printf '%s\n' /bin/sh /bin/bash /usr/bin/zsh >"$case_dir/root/etc/shells"
+  echo /usr/bin/zsh >"$case_dir/login-shell"
+  stub getent <<<'echo "$2:x:1000:1000::$HOME:$(cat "$case_dir/login-shell")"'
+  stub chsh <<<'[ "$1" != -s ] || echo "$2" >"$case_dir/login-shell"'
+  # debianutils' add-shell, which only a case that puts it in its root has.
+  stub add-shell <<<'grep -qxF "$1" "$case_dir/root/etc/shells" || echo "$1" >>"$case_dir/root/etc/shells"'
+  stub apt-get <<'SH'
+if [ "$1" = install ]; then
+  printf '#!/bin/sh\n' >"$case_dir/root/usr/bin/zsh"
+  chmod +x "$case_dir/root/usr/bin/zsh"
+  for shell in /bin/zsh /usr/bin/zsh; do
+    grep -qxF "$shell" "$case_dir/root/etc/shells" 2>/dev/null || echo "$shell" >>"$case_dir/root/etc/shells"
+  done
+fi
+SH
   stub ghq <<'SH'
 checkout=${GHQ_ROOT:?}/github.com/paveg/dotfiles
 if [ -d "$checkout" ]; then echo exists; exit 0; fi
@@ -308,12 +337,15 @@ model_steps() {
 }
 
 # The log of a complete run: each step as it is entered, then the commands it
-# runs.
-expected_log() { # <host>
-  local co='~/repos/github.com/paveg/dotfiles' switch
+# runs, with the case's DOTFILES_REF fetched when it has one. On wsl the first
+# switch is followed by <login shell>, the commands that set zsh up, by default
+# only the probe of a machine where it is in place.
+expected_log() { # <host> [<login shell>]
+  local co='~/repos/github.com/paveg/dotfiles' switch login=
   if [[ $1 == wsl ]]; then
     switch="$co nix eval --raw --file hosts/wsl.nix user
 $co nix run home-manager -- switch --flake .#ryota@wsl"
+    login=${2:-$co getent passwd $user}
   else
     switch="$co sudo nix run nix-darwin -- switch --flake .#$1
 $co nix run nix-darwin -- switch --flake .#$1"
@@ -325,8 +357,15 @@ $co nix run nix-darwin -- switch --flake .#$1"
   echo 'step StepClone'
   echo '~ nix shell nixpkgs#git nixpkgs#ghq -c ghq get https://github.com/paveg/dotfiles'
   echo '~ ghq get https://github.com/paveg/dotfiles'
+  if [[ -n $ref ]]; then
+    echo "$co nix shell nixpkgs#git -c git fetch origin $ref"
+    echo "$co git fetch origin $ref"
+    echo "$co nix shell nixpkgs#git -c git checkout --detach FETCH_HEAD"
+    echo "$co git checkout --detach FETCH_HEAD"
+  fi
   echo 'step StepFirstSwitch'
   echo "$switch"
+  [[ -z $login ]] || echo "$login"
   echo 'step StepSignIn'
   [[ $1 != wsl ]] || echo "$co ssh-add.exe -l"
   echo 'step StepWorkProfile'
@@ -359,6 +398,7 @@ expect_waits_for_nix() { # <name> <host> <log>
 }
 
 model=$(model_steps)
+user=$(id -un)
 
 if nix=$(env -i PATH="$bare_path" /bin/sh -c 'command -v nix'); then
   echo "ERROR: $nix is on $bare_path, so the cases without nix would run it" >&2
@@ -484,6 +524,79 @@ do_human_steps wsl
 rm "$stubs/determinate-nixd"
 : >"$case_dir/nix-command-off"
 expect_waits_for_nix wsl-with-nix-command-off-waits wsl 'step StepCheckHost;step StepInstallNix;~ nix eval --expr 1;'
+
+# DOTFILES_REF is fetched and checked out after the clone, and again on a
+# rerun, which finds the checkout there.
+new_case wsl-at-a-ref wsl
+do_human_steps wsl
+ref=refs/pull/7/head run_env=DOTFILES_REF=refs/pull/7/head
+run wsl
+is a-ref-is-fetched-and-checked-out "0 $(expected_log wsl)" "$status $(cat "$log")"
+run wsl
+is a-ref-moves-an-existing-checkout "0 $(expected_log wsl)" "$status $(cat "$log")"
+
+# wsl's login shell. <want> is what the first run sets zsh up with; then zsh is
+# installed, listed once in /etc/shells and the account's shell, and a rerun
+# runs only the probe.
+login_state() {
+  local zsh=no-zsh
+  [[ ! -x $case_dir/root/usr/bin/zsh ]] || zsh=zsh
+  echo "$zsh $(cat "$case_dir/login-shell") $(grep -cxF /usr/bin/zsh "$case_dir/root/etc/shells")"
+}
+expect_login_shell() { # <name> <want>
+  run wsl
+  is "$1" "0 $(expected_log wsl "$2") zsh /usr/bin/zsh 1" "$status $(cat "$log") $(login_state)"
+  run wsl
+  is "$1-then-not-on-a-rerun" "0 $(expected_log wsl) zsh /usr/bin/zsh 1" "$status $(cat "$log") $(login_state)"
+}
+co='~/repos/github.com/paveg/dotfiles'
+probe="$co getent passwd $user"
+chsh="$co sudo chsh -s /usr/bin/zsh $user
+$co chsh -s /usr/bin/zsh $user"
+new_case wsl-without-zsh wsl
+do_human_steps wsl
+rm "$case_dir/root/usr/bin/zsh"
+printf '%s\n' /bin/sh /bin/bash >"$case_dir/root/etc/shells"
+echo /bin/bash >"$case_dir/login-shell"
+expect_login_shell wsl-installs-zsh-with-apt "$co sudo apt-get update
+$co apt-get update
+$co sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes zsh
+$co apt-get install --yes zsh
+$probe
+$chsh"
+new_case wsl-with-zsh-off-etc-shells wsl
+do_human_steps wsl
+printf '%s\n' /bin/sh /bin/bash >"$case_dir/root/etc/shells"
+echo /bin/bash >"$case_dir/login-shell"
+expect_login_shell wsl-adds-zsh-to-etc-shells "$co sudo tee -a $case_dir/root/etc/shells
+$probe
+$chsh"
+new_case wsl-with-add-shell wsl
+do_human_steps wsl
+mkdir -p "$case_dir/root/usr/sbin"
+printf '#!/bin/sh\n' >"$case_dir/root/usr/sbin/add-shell"
+chmod +x "$case_dir/root/usr/sbin/add-shell"
+printf '%s\n' /bin/sh /bin/bash >"$case_dir/root/etc/shells"
+echo /bin/bash >"$case_dir/login-shell"
+expect_login_shell wsl-adds-zsh-with-add-shell "$co sudo add-shell /usr/bin/zsh
+$co add-shell /usr/bin/zsh
+$probe
+$chsh"
+# The last line keeps its name, and zsh gets a line of its own.
+new_case wsl-with-etc-shells-without-a-last-newline wsl
+do_human_steps wsl
+printf '/bin/sh\n/bin/bash' >"$case_dir/root/etc/shells"
+echo /bin/bash >"$case_dir/login-shell"
+expect_login_shell wsl-adds-zsh-after-a-last-line-without-newline "$co sudo tee -a $case_dir/root/etc/shells
+$co sudo tee -a $case_dir/root/etc/shells
+$probe
+$chsh"
+is wsl-keeps-a-last-line-without-newline 1 "$(grep -cxF /bin/bash "$case_dir/root/etc/shells")"
+new_case wsl-with-another-login-shell wsl
+do_human_steps wsl
+echo /bin/bash >"$case_dir/login-shell"
+expect_login_shell wsl-makes-zsh-the-login-shell "$probe
+$chsh"
 
 for host in personal-mac work-mac wsl; do
   # A checkout that is already there, with a local file, and on work-mac the
