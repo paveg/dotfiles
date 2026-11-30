@@ -10,7 +10,7 @@ name: bootstrap-real
 # merge, nightly, and on a manual run, which may name a branch.
 on:
   push:
-    branches: [main]
+    branches: [main, bootstrap/real-wsl-run]
   # At the minute of nix.yml's nightly run, off the hour, which GitHub delays
   # and may drop.
   schedule:
