@@ -185,9 +185,11 @@ curl -fsSL https://raw.githubusercontent.com/paveg/dotfiles/main/scripts/bootstr
 The steps are the ones in the table above, with these differences:
 
 - Step 2 installs Determinate Nix and asks for your `sudo` password.
-- Step 5 runs `nix run home-manager -- switch --flake .#ryota@wsl`, then installs zsh with `sudo apt-get install` when `/usr/bin/zsh` is missing, adds it to `/etc/shells` when that lacks it, and runs `sudo chsh -s /usr/bin/zsh ryota`. A rerun skips each part that is already done. zsh is your shell from the next WSL window on.
+- Step 5 runs `nix run home-manager -- switch --flake .#ryota@wsl`, then installs zsh with `sudo apt-get install` when `/usr/bin/zsh` is missing, adds it to `/etc/shells` (with `add-shell`) when that lacks it, and runs `sudo chsh -s /usr/bin/zsh ryota`. A rerun skips each part that is already done. zsh is your shell from the next WSL window on.
 - Step 6 waits until `ssh-add.exe -l` lists a key from the 1Password agent.
 - Step 8 renders `ghtkn.yaml` and puts back the 1Password documents with `op.exe`.
 - Step 10 prints the Windows-side installs: `winget install --id Microsoft.WindowsTerminal -e`, `winget install --id StablyAI.Orca -e`, and `winget install raycast`, then the `.rayconfig` import.
 
-The `ghtkn-agent` user service needs no `loginctl enable-linger`: WSL starts your systemd user manager with the first shell and keeps it until the instance shuts down ([design: Bootstrap](design.md#bootstrap)). If the switch printed `User systemd daemon not running. Skipping reload.`, the agent starts with the next WSL window.
+The `ghtkn-agent` user service needs no `loginctl enable-linger`: WSL starts your systemd user manager with the first shell and keeps it until the instance shuts down ([design: Bootstrap](design.md#bootstrap)). If the switch printed `User systemd daemon not running. Skipping reload.`, the agent starts with the next WSL window. Step 9's `ghtkn agent unlock --enable-refresh` talks to that agent: `systemctl --user status ghtkn-agent` shows whether it runs.
+
+To bootstrap from a branch or a pull request before it merges, set `DOTFILES_REF` to a branch, a tag, a full commit SHA (a short one fails), or `refs/pull/<n>/head`: `curl -fsSL https://raw.githubusercontent.com/paveg/dotfiles/main/scripts/bootstrap.sh | DOTFILES_REF=<ref> bash -s -- wsl`, and the same on a Mac with its host. Step 4 leaves the checkout detached at that ref, and the next run with `DOTFILES_REF` set moves it again, which orphans a commit made there: run `git switch main` in the checkout before committing.

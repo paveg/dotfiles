@@ -10,14 +10,17 @@
 #        then run the same command again; 1 a step failed, whatever status the
 #        command that failed returned, so 2 and 75 mean only the above.
 # Env:   DOTFILES_REF, when set, is what step 4 checks out after the clone: a
-#        branch, a tag, a commit, or a ref such as refs/pull/<n>/head. It moves
-#        an existing checkout too, so CI runs the commit under test. Unset, the
-#        clone is main and an existing checkout is never moved.
+#        branch, a tag, a full commit SHA, or a ref such as refs/pull/<n>/head.
+#        It moves an existing checkout too, so CI runs the commit under test.
+#        The checkout is left detached, and the next run with DOTFILES_REF
+#        moves it again, orphaning a commit made there: switch back to main
+#        before committing. Unset, the clone is main and an existing checkout
+#        is never moved.
 #        DOTFILES_TEST_STUB_DIR, set only by tests, goes first on PATH after
 #        every PATH change, so a stub always wins over the real command.
 #        DOTFILES_TEST_ROOT, set only by tests, stands for / in the paths the
 #        script probes the machine with, the Nix profile, systemd's directory,
-#        zsh and /etc/shells, so the test machine's own decide nothing.
+#        zsh, add-shell and /etc/shells, so the test machine's own decide nothing.
 # Runs on macOS's bash 3.2. Everything is in functions and main runs on the
 # last line, so a download cut short runs nothing.
 set -Eeuo pipefail
@@ -144,16 +147,23 @@ switch() {
 
 # wsl only: a standalone home-manager owns neither /etc/shells nor the login
 # shell, so zsh comes from apt, as each Mac's comes with macOS. The zsh package
-# adds itself to /etc/shells; one installed some other way may not have.
+# adds itself to /etc/shells; one installed some other way may not have, and
+# debianutils' add-shell, where it is, adds it.
 login_shell() {
-  local user
+  local user shells=$test_root/etc/shells
   user=$(id -un)
   if [[ ! -x $test_root$zsh_path ]]; then
     sudo apt-get update
     sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes zsh
   fi
-  if ! grep -qxF "$zsh_path" "$test_root/etc/shells" 2>/dev/null; then
-    printf '%s\n' "$zsh_path" | sudo tee -a "$test_root/etc/shells" >/dev/null
+  if ! grep -qxF "$zsh_path" "$shells" 2>/dev/null; then
+    # A last line with no newline would run into the line added after it.
+    if [[ -f $shells && -n $(tail -c 1 "$shells") ]]; then echo | sudo tee -a "$shells" >/dev/null; fi
+    if [[ -x $test_root/usr/sbin/add-shell ]]; then
+      sudo add-shell "$zsh_path"
+    else
+      printf '%s\n' "$zsh_path" | sudo tee -a "$shells" >/dev/null
+    fi
   fi
   if [[ $(getent passwd "$user" | cut -d: -f7) != "$zsh_path" ]]; then
     sudo chsh -s "$zsh_path" "$user"

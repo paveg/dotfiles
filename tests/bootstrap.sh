@@ -34,8 +34,10 @@
 # - with DOTFILES_REF set, the clone, and a checkout already there, fetch that
 #   ref by name and check it out detached, in the checkout, before the switch;
 # - wsl installs zsh with apt when it is missing, adds it to /etc/shells when
-#   that lacks it, and makes it the account's shell when another is, each
-#   through sudo, and a rerun does none of them; a Mac does none of them.
+#   that lacks it, with add-shell where the machine has it, without running
+#   into a last line that has no newline, and makes it the account's shell
+#   when another is, each through sudo, and a rerun does none of them; a Mac
+#   does none of them.
 # Usage: tests/bootstrap.sh [script [spec]]   (mutant copies may be given)
 # SC2016: the stub lines and the perl launcher are source for another shell or
 #         for perl, expanded when they run. SC2088: the ~ in the expected calls
@@ -146,6 +148,8 @@ SH
   echo /usr/bin/zsh >"$case_dir/login-shell"
   stub getent <<<'echo "$2:x:1000:1000::$HOME:$(cat "$case_dir/login-shell")"'
   stub chsh <<<'[ "$1" != -s ] || echo "$2" >"$case_dir/login-shell"'
+  # debianutils' add-shell, which only a case that puts it in its root has.
+  stub add-shell <<<'grep -qxF "$1" "$case_dir/root/etc/shells" || echo "$1" >>"$case_dir/root/etc/shells"'
   stub apt-get <<'SH'
 if [ "$1" = install ]; then
   printf '#!/bin/sh\n' >"$case_dir/root/usr/bin/zsh"
@@ -567,6 +571,27 @@ echo /bin/bash >"$case_dir/login-shell"
 expect_login_shell wsl-adds-zsh-to-etc-shells "$co sudo tee -a $case_dir/root/etc/shells
 $probe
 $chsh"
+new_case wsl-with-add-shell wsl
+do_human_steps wsl
+mkdir -p "$case_dir/root/usr/sbin"
+printf '#!/bin/sh\n' >"$case_dir/root/usr/sbin/add-shell"
+chmod +x "$case_dir/root/usr/sbin/add-shell"
+printf '%s\n' /bin/sh /bin/bash >"$case_dir/root/etc/shells"
+echo /bin/bash >"$case_dir/login-shell"
+expect_login_shell wsl-adds-zsh-with-add-shell "$co sudo add-shell /usr/bin/zsh
+$co add-shell /usr/bin/zsh
+$probe
+$chsh"
+# The last line keeps its name, and zsh gets a line of its own.
+new_case wsl-with-etc-shells-without-a-last-newline wsl
+do_human_steps wsl
+printf '/bin/sh\n/bin/bash' >"$case_dir/root/etc/shells"
+echo /bin/bash >"$case_dir/login-shell"
+expect_login_shell wsl-adds-zsh-after-a-last-line-without-newline "$co sudo tee -a $case_dir/root/etc/shells
+$co sudo tee -a $case_dir/root/etc/shells
+$probe
+$chsh"
+is wsl-keeps-a-last-line-without-newline 1 "$(grep -cxF /bin/bash "$case_dir/root/etc/shells")"
 new_case wsl-with-another-login-shell wsl
 do_human_steps wsl
 echo /bin/bash >"$case_dir/login-shell"

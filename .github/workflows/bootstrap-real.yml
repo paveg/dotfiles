@@ -10,7 +10,7 @@ name: bootstrap-real
 # merge, nightly, and on a manual run, which may name a branch.
 on:
   push:
-    branches: [main, bootstrap/real-wsl-run]
+    branches: [main]
   # At the minute of nix.yml's nightly run, off the hour, which GitHub delays
   # and may drop.
   schedule:
@@ -44,22 +44,23 @@ jobs:
       # linger starts the user's systemd manager, which on WSL the first shell
       # starts (WSL runs `login -f`), so the switch starts the ghtkn agent as
       # it would there. Without it home-manager prints "User systemd daemon
-      # not running. Skipping reload." and goes on. as-user runs a command as
-      # that user from its home, with only what a WSL login hands its shell.
+      # not running. Skipping reload." and goes on. The image's /etc/environment,
+      # which /usr/lib/environment.d links into every user manager, sets the
+      # runner's XDG_RUNTIME_DIR and XDG_CONFIG_HOME, so the ghtkn agent failed
+      # on mkdir /run/user/1001/ghtkn; it gets Ubuntu's stock one, as on WSL.
+      # as-user runs a command as that user from its home, with only what a
+      # WSL login hands its shell.
       - name: Create the user with passwordless sudo and its user manager
         run: |
           sudo useradd --create-home --shell /bin/bash "$DOTS_USER"
           echo "$DOTS_USER ALL=(ALL) NOPASSWD:ALL" | sudo tee "/etc/sudoers.d/$DOTS_USER" >/dev/null
           sudo chmod 0440 "/etc/sudoers.d/$DOTS_USER"
-          sudo grep -rn 'runner\|1001\|XDG_RUNTIME_DIR' /etc/environment /etc/environment.d /usr/lib/environment.d \
-            /etc/systemd/user.conf /etc/systemd/user.conf.d /usr/lib/systemd/user.conf.d /etc/security/pam_env.conf \
-            /etc/pam.d/systemd-user /usr/lib/systemd/user-environment-generators 2>/dev/null || true
-          ls -la /usr/lib/systemd/user-environment-generators /etc/environment.d /usr/lib/environment.d 2>/dev/null || true
+          echo 'PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"' |
+            sudo tee /etc/environment >/dev/null
           sudo loginctl enable-linger "$DOTS_USER"
           uid=$(id -u "$DOTS_USER")
           for _ in $(seq 30); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
-          sudo systemctl show "user@$uid.service" -p Environment || true
-          sudo -u "$DOTS_USER" XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user show-environment || true
+          sudo -u "$DOTS_USER" XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user show-environment
           printf '%s\n' '#!/bin/sh' "exec sudo -u $DOTS_USER env -i HOME=/home/$DOTS_USER USER=$DOTS_USER LOGNAME=$DOTS_USER \\" \
             "  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/user/$uid \\" \
             "  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus sh -c 'cd && exec \"\$@\"' sh \"\$@\"" |
@@ -115,13 +116,13 @@ jobs:
           zdotdir=$(as-user zsh -ic 'print -r -- $ZDOTDIR' </dev/null)
           echo "ZDOTDIR: $zdotdir"
           test "$zdotdir" = "/home/$DOTS_USER/.config/zsh"
-      - name: Check that the switch loaded the ghtkn agent into the user manager
+      # The real agent from the store, not the stub: it starts locked and
+      # waits for step 9's `ghtkn agent unlock`.
+      - name: Check that the switch started the ghtkn agent
         run: |
-          as-user systemctl --user show --property=LoadState,ActiveState,SubState,Result,ExecMainStatus ghtkn-agent
           as-user systemctl --user status --no-pager ghtkn-agent || true
           as-user journalctl --user --no-pager -u ghtkn-agent || true
-          sudo journalctl --no-pager _UID="$(id -u "$DOTS_USER")" -n 100 || true
-          test "$(as-user systemctl --user show --property=LoadState --value ghtkn-agent)" = loaded
+          test "$(as-user systemctl --user show --property=ActiveState --value ghtkn-agent)" = active
       # The checkout's own copy, as later runs use it. ~/.cache is Nix's and
       # mise's download and evaluation caches, which any run may refresh.
       - name: Run the bootstrap again and check that it changes nothing

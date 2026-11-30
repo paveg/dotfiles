@@ -249,6 +249,15 @@ expect_caught wsl-adds-zsh-to-etc-shells 'zsh is not added to /etc/shells' $S \
 expect_caught 'wsl-runs-the-expected-commands wsl-installs-zsh-with-apt wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
   'zsh is added to /etc/shells on every run' $S \
   'if ! grep -qxF "$zsh_path" "$test_root/etc/shells" 2>/dev/null; then' 'if true; then'
+expect_caught wsl-adds-zsh-after-a-last-line-without-newline 'zsh runs into a last line with no newline' $S \
+  '    if [[ -f $shells && -n $(tail -c 1 "$shells") ]]; then echo | sudo tee -a "$shells" >/dev/null; fi
+' ''
+expect_caught wsl-adds-zsh-with-add-shell 'add-shell is never used' $S \
+  'if [[ -x $test_root/usr/sbin/add-shell ]]; then' 'if false; then'
+expect_caught wsl-adds-zsh-to-etc-shells 'add-shell is used where there is none' $S \
+  'if [[ -x $test_root/usr/sbin/add-shell ]]; then' 'if true; then'
+expect_caught wsl-adds-zsh-with-add-shell 'add-shell runs without sudo' $S \
+  '      sudo add-shell "$zsh_path"' '      add-shell "$zsh_path"'
 expect_caught 'wsl-installs-zsh-with-apt wsl-adds-zsh-to-etc-shells wsl-makes-zsh-the-login-shell' \
   'the login shell is not changed' $S '    sudo chsh -s "$zsh_path" "$user"' '    :'
 expect_caught 'wsl-runs-the-expected-commands wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
