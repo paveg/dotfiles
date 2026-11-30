@@ -108,6 +108,12 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       - name: Lint every workflow
         run: nix shell --inputs-from . nixpkgs#actionlint --command actionlint
+      # tests/ci-plan.sh reads ci.yml with yq, so it runs where Nix is.
+      - name: Check ci.yml's plan, job graph and gate
+        run: nix shell --inputs-from . nixpkgs#yq-go --command bash tests/ci-plan.sh
+      - name: Check that the ci.yml plan, job graph and gate checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: nix shell --inputs-from . nixpkgs#yq-go --command env MUTATE_OS=linux bash tests/mutate-ci-plan.sh
 
   zizmor:
     runs-on: ubuntu-latest

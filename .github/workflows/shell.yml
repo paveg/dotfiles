@@ -95,18 +95,16 @@ jobs:
       - name: Check the side-by-side helper, cancelled and timed out too
         if: needs.changes.outputs.changed != 'false'
         run: bash tests/side-by-side.sh
-      - name: Check how the workflows and mutation scripts are selected, split by OS and sharded, and ci.yml's plan and gate
+      - name: Check how the workflows and mutation scripts are selected, split by OS and sharded
         if: needs.changes.outputs.changed != 'false'
         run: |
           tests/selection.sh
           tests/workflow-selection.sh
           tests/mutation-coverage.sh
-          bash tests/ci-plan.sh
       - name: Check that each check fails on a broken copy
         if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           MUTATE_OS=linux tests/mutate-selection.sh
-          MUTATE_OS=linux bash tests/mutate-ci-plan.sh
           MUTATE_OS=linux tests/mutate-reply-language.sh
           MUTATE_OS=linux tests/mutate-git.sh
           MUTATE_OS=linux tests/mutate-ssh.sh

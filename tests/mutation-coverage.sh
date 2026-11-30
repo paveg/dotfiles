@@ -19,6 +19,10 @@
 # for the rest apart: each must run every runner on every OS its mutants name,
 # in all its shards, and the Linux twin of a macOS check that skips pull
 # requests must be in the same one. ci.yml's wiring checks start with ci.yml-.
+# Only ci.yml runs nightly, so the two sets of macOS jobs never run the long
+# nightly mutants together: while ci.yml exists, no other workflow has a
+# schedule, and one with macOS mutation steps leans on ci.yml's (which runs
+# every runner on every OS its mutants name) and runs them on a manual run.
 # Usage: tests/mutation-coverage.sh [repo-dir]   (default: this checkout)
 set -uo pipefail
 
@@ -204,13 +208,14 @@ linux_pr_commands_of() { # <workflow>...
 other_pr_commands=$'\n'"$( ((${#other_workflows[@]} == 0)) || linux_pr_commands_of "${other_workflows[@]}")"$'\n'
 ci_pr_commands=$'\n'"$([[ ! -f $ci_workflow ]] || linux_pr_commands_of "$ci_workflow")"$'\n'
 
+scheduled_elsewhere=''
 for workflow in "$repo_dir"/.github/workflows/*.yml; do
   wf=${workflow##*/}
   wf=${wf%.yml}
   listing=$(steps_of "$workflow")
   linux_pr_commands=$other_pr_commands
   [[ $workflow != "$ci_workflow" ]] || linux_pr_commands=$ci_pr_commands
-  linux_steps=0 macos_steps=0 nightly_steps=0 unplaced='' wrong_linux='' wrong_macos='' skips_pr='' off_list=''
+  linux_steps=0 macos_steps=0 nightly_steps=0 nightly_here=0 unplaced='' wrong_linux='' wrong_macos='' skips_pr='' off_list=''
   while IFS=$'\t' read -r job kind os cond scripts command step; do
     [[ -n $job ]] || continue
     if [[ $kind == mutation ]]; then
@@ -254,11 +259,19 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
     else
       fail "mutants-macos-nightly-$wf" "a macOS mutation step whose if: lacks \"&& $macos_rule\", or names another event:$wrong_macos"
     fi
+    nightly_here=1
     if triggers "$workflow" schedule "- cron: '17 18 * * *'" && triggers "$workflow" workflow_dispatch; then
       ok "mutants-on-schedule-$wf"
+    elif [[ $workflow != "$ci_workflow" && -f $ci_workflow ]] && ! triggers "$workflow" schedule &&
+      triggers "$workflow" workflow_dispatch && triggers "$ci_workflow" schedule "- cron: '17 18 * * *'"; then
+      nightly_here=0
+      ok "mutants-on-schedule-$wf"
+      echo "  nightly in ci.yml: here its $macos_steps macOS mutation steps run on a manual run alone"
     else
-      fail "mutants-on-schedule-$wf" "it runs $macos_steps macOS mutation steps but no nightly schedule (cron '17 18 * * *') or manual run triggers it"
+      fail "mutants-on-schedule-$wf" "it runs $macos_steps macOS mutation steps but no nightly schedule (cron '17 18 * * *', its own or ci.yml's) or manual run triggers it"
     fi
+  fi
+  if ((macos_steps > 0 && nightly_here)); then
     range_if=$(awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job = $1 } job == "nightly-range:" && /^    if:/ {
       sub(/^    if:[[:space:]]*/, ""); print }' "$workflow")
     # ci.yml's jobs skip on a plan output, which is true on the nightly run
@@ -272,6 +285,9 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
     else
       fail "nightly-range-$wf" "it runs nightly but prints no git log from the last successful nightly run"
     fi
+  fi
+  if [[ $workflow != "$ci_workflow" ]] && triggers "$workflow" schedule; then
+    scheduled_elsewhere="$scheduled_elsewhere $wf"
   fi
   if [[ -n $unplaced ]]; then
     fail "mutants-os-$wf" "a mutation step whose OS is not one of linux or macos (test runner.os in its if:), or whose runner.os test names an OS its job never runs on:$unplaced"
@@ -291,6 +307,14 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
     fi
   fi
 done
+
+if [[ -f $ci_workflow ]]; then
+  if [[ -z $scheduled_elsewhere ]]; then
+    ok nightly-in-ci-alone
+  else
+    fail nightly-in-ci-alone "a workflow besides ci.yml has a schedule, so two sets of macOS jobs run the nightly mutants:$scheduled_elsewhere"
+  fi
+fi
 
 for runner in "$repo_dir"/tests/mutate*.sh; do
   name=${runner##*/}

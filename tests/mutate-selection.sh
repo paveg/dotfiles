@@ -149,16 +149,18 @@ mutant 'a mutation step tests a runner.os its job never runs on' run_coverage mu
         env:
           DOTFILES_HOST: personal-mac
         run: tests/mutate-macos-defaults.sh"
-mutant 'the nightly range job runs on pull requests' run_coverage nightly-range-nix \
-  .github/workflows/nix.yml "    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest" "    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest"
-mutant 'a workflow with macOS mutation steps loses its nightly schedule' run_coverage mutants-on-schedule-nix \
-  .github/workflows/nix.yml "    - cron: '17 18 * * *'" "    - cron: '17 18 * * 0'"
+mutant 'the nightly range job runs on pull requests' run_coverage nightly-range-ci \
+  .github/workflows/ci.yml "if: needs.plan.outputs.nightly == 'true'" "if: github.event_name == 'pull_request'"
+mutant 'the nightly a workflow with macOS mutation steps leans on is gone' run_coverage 'mutants-on-schedule-nix mutants-on-schedule-ci' \
+  .github/workflows/ci.yml "    - cron: '17 18 * * *'" "    - cron: '17 18 * * 0'"
+mutant 'a workflow besides ci.yml runs nightly again' run_coverage nightly-in-ci-alone \
+  .github/workflows/nix.yml '  workflow_dispatch:' "  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:"
 mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutants-on-main-nix mutants-on-schedule-nix' \
   .github/workflows/nix.yml '  workflow_dispatch:' '  release:'
-mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-nix \
-  .github/workflows/nix.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
+mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-ci \
+  .github/workflows/ci.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
 packages_step="run: exec bash tests/lib/side-by-side.sh --time-limit 300 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'"
 mutant 'a configuration check that needs macOS runs only nightly' run_coverage checks-on-pr-nix \
   .github/workflows/nix.yml "!cancelled()

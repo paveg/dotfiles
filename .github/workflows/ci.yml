@@ -146,6 +146,13 @@ jobs:
       - name: Lint every workflow
         if: ${{ !cancelled() }}
         run: nix shell --inputs-from . nixpkgs#actionlint --command actionlint
+      # tests/ci-plan.sh reads this file with yq, so it runs where Nix is.
+      - name: Check this workflow's plan, job graph and gate
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#yq-go --command bash tests/ci-plan.sh
+      - name: Check that the plan, job graph and gate checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: nix shell --inputs-from . nixpkgs#yq-go --command env MUTATE_OS=linux bash tests/mutate-ci-plan.sh
       - name: Audit every workflow and the Dependabot config
         if: ${{ !cancelled() }}
         run: nix shell --inputs-from . nixpkgs#zizmor --command zizmor --offline .
@@ -191,18 +198,16 @@ jobs:
       - name: Check the side-by-side helper, cancelled and timed out too
         if: ${{ !cancelled() }}
         run: bash tests/side-by-side.sh
-      - name: Check how the workflows and mutation scripts are selected, split by OS and sharded, and this workflow's plan and gate
+      - name: Check how the workflows and mutation scripts are selected, split by OS and sharded
         if: ${{ !cancelled() }}
         run: |
           tests/selection.sh
           tests/workflow-selection.sh
           tests/mutation-coverage.sh
-          bash tests/ci-plan.sh
       - name: Check that each check fails on a broken copy
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
         run: |
           MUTATE_OS=linux tests/mutate-selection.sh
-          MUTATE_OS=linux bash tests/mutate-ci-plan.sh
           MUTATE_OS=linux tests/mutate-reply-language.sh
           MUTATE_OS=linux tests/mutate-git.sh
           MUTATE_OS=linux tests/mutate-ssh.sh

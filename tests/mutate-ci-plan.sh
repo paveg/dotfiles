@@ -37,6 +37,21 @@ clean_mutant 'an unmutated copy passes its checks' run_unmutated
 # The graph.
 mutant 'a job is left out of the gate' run_mutant gate-needs-every-job \
   'spec, bootstrap, nightly-range]' 'spec, bootstrap]'
+# A failing job the gate does not need, its key spelled as actionlint accepts
+# but a line-by-line reader would miss.
+for key in '  sneaky: # added' '  "sneaky":' '  sneaky: &a'; do
+  mutant "a failing job written '${key#  }' is left out of the gate" run_mutant gate-needs-every-job \
+    '  ci-passed:
+    if: always()' "$key
+    needs: [plan]
+    if: needs.plan.outputs.repo == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+
+  ci-passed:
+    if: always()"
+done
 mutant 'the gate runs only when every job passed' run_mutant gate-runs-always '    if: always()' '    if: success()'
 mutant 'a job needs another job besides the plan' run_mutant needs-plan-only \
   '  macos-nix:

@@ -17,6 +17,7 @@
 # cancelled, when a skipped job's area is 'true', empty, missing or anything
 # but the literal 'false', when a job failed or was cancelled, and when a job
 # has no area; it prints each job's result and the plan output it compared.
+# Needs yq (mikefarah, nixpkgs#yq-go) and jq on PATH.
 # Usage: tests/ci-plan.sh [ci.yml]   (default: .github/workflows/ci.yml)
 set -uo pipefail
 
@@ -45,48 +46,41 @@ is() { # <name> <want> <got>
   if [[ $3 == "$2" ]]; then ok "$1"; else fail "$1" "want '$2', got '$3'"; fi
 }
 
-# The jobs of the workflow, in order.
-jobs=$(awk '/^jobs:/ { on = 1; next } on && /^[^[:space:]]/ { on = 0 }
-  on && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { sub(/^  /, ""); sub(/:.*/, ""); print }' "$ci")
+# The workflow as JSON, read by a YAML parser (mikefarah yq) with anchors and
+# aliases expanded, so a job key written quoted, with a comment after it, or
+# with an anchor is a job like any other.
+if ! command -v yq >/dev/null; then
+  echo "FAIL: parse: no yq on PATH (nix shell --inputs-from . nixpkgs#yq-go)"
+  exit 1
+fi
+if ! ci_json=$(yq -o=json 'explode(.)' "$ci") || ! jq -e '.jobs | type == "object"' <<<"$ci_json" >/dev/null; then
+  echo "FAIL: parse: $ci is not a workflow with a jobs: map that yq can read"
+  exit 1
+fi
+ci_jq() { jq -r "$@" <<<"$ci_json"; }
 
-# The value of the job-level <key> of <job>.
+# The jobs of the workflow, in order.
+jobs=$(ci_jq '.jobs | keys_unsorted[]')
+
+# The value of the job-level <key> of <job>; a list prints as [a, b].
 job_key() { # <job> <key>
-  awk -v job="$1" -v key="$2" '
-    /^jobs:/ { on = 1; next } on && /^[^[:space:]]/ { on = 0 }
-    on && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { cur = $0; sub(/^  /, "", cur); sub(/:.*/, "", cur); next }
-    on && cur == job && index($0, "    " key ":") == 1 {
-      value = substr($0, length(key) + 6); sub(/^[[:space:]]+/, "", value); print value; exit
-    }' "$ci"
+  ci_jq --arg job "$1" --arg key "$2" '.jobs[$job][$key] // empty
+    | if type == "array" then "[" + (map(tostring) | join(", ")) + "]" else tostring end'
 }
 
-# The literal block scalar (<key>: |) in <job>, de-indented.
+# The first string value of <key> anywhere in <job>: a step's run: or env entry.
 block() { # <job> <key>
-  awk -v job="$1" -v key="$2" '
-    function indent(s) { match(s, /^ */); return RLENGTH }
-    /^jobs:/ { on = 1; next } on && /^[^[:space:]]/ { on = 0 }
-    on && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { cur = $0; sub(/^  /, "", cur); sub(/:.*/, "", cur); inside = 0; next }
-    inside {
-      if ($0 ~ /^[[:space:]]*$/) { print ""; next }
-      if (indent($0) <= base) { inside = 0; done = 1; next }
-      if (strip < 0) strip = indent($0)
-      print substr($0, strip + 1); next
-    }
-    on && cur == job && !done && $0 ~ ("^ +" key ": [|]$") { inside = 1; base = indent($0); strip = -1 }
-  ' "$ci"
+  ci_jq --arg job "$1" --arg key "$2" '[.jobs[$job] | .. | objects | select(has($key)) | .[$key] | strings] | first // empty'
 }
 
 # The plan job's outputs, one "<name> <value>" per line.
-plan_outputs=$(awk '/^jobs:/ { on = 1; next } on && /^[^[:space:]]/ { on = 0 }
-  on && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { cur = $0; sub(/^  /, "", cur); sub(/:.*/, "", cur); out = 0; next }
-  on && cur == "plan" && /^    outputs:/ { out = 1; next }
-  out && /^      [A-Za-z0-9_-]+:/ { line = $0; sub(/^ +/, "", line); sub(/:[[:space:]]*/, " ", line); print line; next }
-  out && !/^      / { out = 0 }' "$ci")
+plan_outputs=$(ci_jq '.jobs.plan.outputs // {} | to_entries[] | "\(.key) \(.value)"')
 output_names=$(cut -d' ' -f1 <<<"$plan_outputs" | sort | tr '\n' ' ')
 output_names=${output_names% }
 
 areas=$(block ci-passed AREAS)
 area_of() { awk -v job="$1" '$1 == job { print $2 }' <<<"$areas"; }
-gate_needs=$(job_key ci-passed needs | tr -d '[]' | tr ',' ' ' | xargs)
+gate_needs=$(ci_jq '.jobs["ci-passed"].needs // empty | if type == "array" then .[] else . end | tostring' | xargs)
 
 # The graph.
 missing='' extra=''
