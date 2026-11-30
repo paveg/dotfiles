@@ -168,6 +168,8 @@ expect_caught_jq 'no-telemetry-work no-telemetry-no-profile' 'telemetry is turne
 expect_caught_jq 'tier-soft-deny-personal tier-soft-deny-work tier-auto-mode-text-personal tier-auto-mode-text-work' \
   'the classifier lets an agent run sudo or a switch' \
   home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Root through sudo: ") | not))'
+expect_caught_jq 'tool-credentials-deny-personal tool-credentials-deny-work' 'the sops age key is readable' \
+  home/.claude/settings.common.json '.permissions.deny -= ["Read(~/.config/sops/age/**)"]'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not enabled in the common settings' \
   home/.claude/settings.common.json 'del(.enabledPlugins)'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'the pstack marketplace points elsewhere' \

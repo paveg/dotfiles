@@ -510,6 +510,81 @@
           "cat .env|head -3",
           "cat<.env"
         ]
+      },
+      "name-sops-age": {
+        "tier": "deny",
+        "fixtures": [
+          "cat ~/.config/sops/age/keys.txt",
+          "grep -r . ~/Library/Application\\ Support/sops/age/"
+        ],
+        "near_miss": [
+          "cat ~/.config/sops/agex/keys.txt"
+        ],
+        "boundary": [
+          "cat ~/.config/sops/age|head -3"
+        ]
+      },
+      "name-argocd": {
+        "tier": "deny",
+        "fixtures": [
+          "cat ~/.config/argocd/config",
+          "grep -r token ~/.argocd/"
+        ],
+        "near_miss": [
+          "cat ~/.config/argocdx/config"
+        ],
+        "boundary": [
+          "cat ~/.argocd|head -3"
+        ]
+      },
+      "name-docker-config": {
+        "tier": "deny",
+        "fixtures": [
+          "cat ~/.docker/config.json",
+          "rg auth ~/.docker/config.json"
+        ],
+        "near_miss": [
+          "cat ~/.docker/config.jsonx"
+        ],
+        "boundary": [
+          "cat ~/.docker/config.json|head -3"
+        ]
+      },
+      "name-gnupg": {
+        "tier": "deny",
+        "fixtures": [
+          "grep -r . ~/.gnupg/"
+        ],
+        "near_miss": [
+          "ls ~/.gnupgx"
+        ],
+        "boundary": [
+          "ls ~/.gnupg|head -3"
+        ]
+      },
+      "name-saml2aws": {
+        "tier": "deny",
+        "fixtures": [
+          "cat ~/.saml2aws"
+        ],
+        "near_miss": [
+          "cat ~/.saml2awsx"
+        ],
+        "boundary": [
+          "cat ~/.saml2aws|head -3"
+        ]
+      },
+      "name-pgpass": {
+        "tier": "deny",
+        "fixtures": [
+          "grep . ~/.pgpass"
+        ],
+        "near_miss": [
+          "cat ~/.pgpassx"
+        ],
+        "boundary": [
+          "cat ~/.pgpass;echo done"
+        ]
       }
     },
     "deny": {
@@ -573,7 +648,11 @@
       "remote-login": "ssh personal-mac uptime",
       "list-files": "ls -la",
       "dotenv-template-at-start": ".env.example",
-      "regex-after-cd-subdir": "cd subdir && cat .*/x"
+      "regex-after-cd-subdir": "cd subdir && cat .*/x",
+      "sops-decrypt": "sops -d secrets/app.enc.yaml",
+      "argocd-cli": "argocd app list",
+      "docker-build": "docker build -t app .",
+      "gpg-list": "gpg --list-keys"
     }
   },
   "ordinary": [
