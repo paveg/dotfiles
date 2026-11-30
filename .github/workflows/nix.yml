@@ -4,19 +4,18 @@ name: nix
 # required. The changes job decides whether the steps run, for the wsl job from
 # this workflow's inputs and for the two macOS jobs from the inputs of every
 # check they run (tests/workflow-changed.sh darwin); a step runs unless that
-# decision is 'false', so a push, a nightly run, and a manual run, which skip
-# it, run every check step. Each mutation step names its own events: on Linux a push
-# to main and a manual run, on macOS the nightly run and a manual run. The
-# macos-stock and macos-nix jobs are the only macOS jobs of any workflow.
+# decision is 'false', so a push and a manual run, which skip it, run every
+# check step. Each mutation step names its own events: on Linux a push to main
+# and a manual run, on macOS the nightly run and a manual run. This workflow
+# has no schedule: only ci.yml runs nightly, with the same macOS mutants, so
+# here the macOS mutation steps run on a manual run alone. Until ci.yml
+# replaces this workflow and the other old ones, ci.yml's macos-stock and
+# macos-nix run beside the two here, so a pull request that changes a darwin
+# input takes four macOS runners.
 on:
   push:
     branches: [main]
   pull_request:
-  # The macOS mutation steps run nightly, at 03:17 JST, off the push path, so a
-  # merge does not fill the macOS runner pool. The off minute: GitHub delays,
-  # and may drop, runs scheduled on the hour.
-  schedule:
-    - cron: '17 18 * * *'
   # A manual run takes every step, the mutation steps on both OSes included.
   workflow_dispatch:
 
@@ -78,7 +77,7 @@ jobs:
   macos-stock:
     needs: changes
     runs-on: ${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}
-    # About 80 s of checks (PR #85's macos job); the nightly and manual runs add
+    # About 80 s of checks (PR #85's macos job); a manual run adds
     # the no-Nix macOS mutants, about 10 minutes (shell's macOS job, PR #75).
     timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 40 }}
     steps:
@@ -130,8 +129,8 @@ jobs:
   macos-nix:
     needs: changes
     runs-on: ${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}
-    # About 4 minutes of install, build and checks; the nightly and manual runs
-    # add the built-system macOS mutants and the hooks and settings checks,
+    # About 4 minutes of install, build and checks; a manual run adds
+    # the built-system macOS mutants and the hooks and settings checks,
     # about 25 minutes (the darwin jobs of run 46294553522 and PR #75's agents
     # shards).
     timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
@@ -188,7 +187,7 @@ jobs:
       # The guard hooks and the settings generator run on the same pinned Nix
       # tools on both OSes, and the Mac builds above already build the hooks:
       # Linux checks them on every pull request and every push to main
-      # (hooks.yml, agents.yml), and macOS only nightly and on a manual run.
+      # (hooks.yml, agents.yml), and macOS only on a manual run (nightly in ci.yml).
       # tests/mutation-coverage.sh lets these checks alone skip pull requests,
       # and only while a Linux step runs the same command there.
       - name: Check each guard against its fixtures under an empty PATH
@@ -289,36 +288,6 @@ jobs:
       - name: Check that the wsl package set fails with another host's packages
         if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: tests/mutate-packages.sh per-host
-
-  # A nightly run tests every merge since the last good one at once. This job
-  # lists those commits, so a nightly failure can be traced to a merge.
-  nightly-range:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: List the commits since the last successful nightly run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WORKFLOW: nix.yml
-        run: |
-          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" --event schedule \
-            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
-          if [ -z "$previous" ]; then
-            echo "no earlier successful nightly run of $WORKFLOW: this run covers $(git rev-parse --short HEAD) and everything before it"
-          elif ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
-            echo "the last successful nightly run of $WORKFLOW tested $previous, which this checkout does not have"
-          else
-            echo "commits since the last successful nightly run of $WORKFLOW ($previous):"
-            git log --oneline "$previous..HEAD"
-          fi
 
   nix-passed:
     if: always()
