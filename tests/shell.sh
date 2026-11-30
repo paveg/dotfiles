@@ -689,7 +689,10 @@ is interactive-ctrl-r-atuin-widget atuin-search "$(field CTRL_R "$term_text")"
 # On a terminal powerlevel10k draws the prompt with the repository's
 # .p10k.zsh, and its instant prompt runs before the rest of .zshrc.
 is interactive-prompt-p10k 'p10k-stub ' "$(field PROMPT "$term_text")"
-is interactive-p10k-config-sourced 'dir vcs newline kubecontext aws newline prompt_char' "$(field P10K_ELEMENTS "$term_text")"
+# The expected list comes from the file itself, so restyling the prompt does
+# not need an edit here; an empty list means the file set none.
+p10k_elements=$("$zsh_bin" -fc 'source "$1" 2>/dev/null; print -r -- "${POWERLEVEL9K_LEFT_PROMPT_ELEMENTS-}"' zsh "$home/.config/zsh/.p10k.zsh")
+is interactive-p10k-config-sourced "${p10k_elements:-the file sets no POWERLEVEL9K_LEFT_PROMPT_ELEMENTS}" "$(field P10K_ELEMENTS "$term_text")"
 is interactive-p10k-instant-prompt-first 1 "$(field INSTANT_PROMPT_EARLY "$term_text")"
 
 # With no terminal, an interactive shell prints nothing on stderr: fzf's init

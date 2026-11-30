@@ -61,11 +61,26 @@ expect_caught() { # <check>... <description> <file> <old> <new>
   mutant "$2" run_mutant "$1" "$3" "$4" "$5"
 }
 
+# <line> leaves its place and goes in after the first line of <anchor>.
+run_moved() { # <dir> <check>... <file> <line> <anchor>
+  local dir=$1 checks=$2 file=$3 line=$4 anchor=$5 out
+  copy_tree "$dir"
+  mutate_apply "$dir/$file" "$line" '' || return
+  mutate_apply "$dir/$file" "$anchor" "${anchor%%$'\n'*}"$'\n'"$line${anchor#*$'\n'}" || return
+  out=$("$repo_dir/tests/packages.sh" "$dir" 2>&1) || true
+  # shellcheck disable=SC2086 # one check name per word
+  mutate_checks_failed "$out" $checks
+}
+
+expect_caught_moved() { # <check>... <description> <file> <line> <anchor>
+  mutant "$2" run_moved "$1" "$3" "$4" "$5"
+}
+
 expect_caught_removed() { # <check>... <description> <file>
   mutant "$2" run_removed "$1" "$3"
 }
 
-mutate_inputs "${copied[@]}" tests/packages.sh tests/mutate-packages.sh tests/lib/
+mutate_inputs "${copied[@]}" tests/packages.sh tests/p10k-contrast.py tests/mutate-packages.sh tests/lib/
 mutate_baseline 'the files as committed' "$repo_dir/tests/packages.sh"
 
 if runs common; then
@@ -169,90 +184,104 @@ if runs common; then
     nix/packages.nix $'    zsh-powerlevel10k\n' ''
 
   p10k_config=home/.config/zsh/.p10k.zsh
-  # The segment lists, and the same lists with one line changed: <left> <right>.
-  p10k_layout() {
-    printf '%s\n' "  typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=($1)" \
-      '  typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(' \
-      '    status command_execution_time background_jobs direnv virtualenv' "    $2" '  )'
-  }
-  p10k_left='dir vcs newline kubecontext aws newline prompt_char'
-  p10k_right='newline context time'
-  p10k_lists=$(p10k_layout "$p10k_left" "$p10k_right")
+  p10k_kube=$'    kubecontext             # kubernetes context, always on, so a production one is seen before Enter\n'
+  p10k_aws=$'    aws                     # aws profile and region, always on\n'
+  p10k_time=$'    time                    # current time\n'
   expect_caught p10k-git-status 'the prompt leaves out git' \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir newline kubecontext aws newline prompt_char' "$p10k_right")"
+    "$p10k_config" $'    vcs                     # git status\n' ''
 
-  expect_caught p10k-git-status 'the git marks come without their counts' \
-    "$p10k_config" $'  typeset -g POWERLEVEL9K_VCS_{STAGED,UNSTAGED,UNTRACKED,CONFLICTED,COMMITS_AHEAD,COMMITS_BEHIND}_MAX_NUM=-1\n' ''
+  expect_caught p10k-git-status 'the stash mark comes without its count' \
+    "$p10k_config" 'res+=" ${clean}*${VCS_STATUS_STASHES}"' 'res+=" ${clean}*"'
 
   expect_caught p10k-dir-from-repo-root 'the path is not cut at the repository root' \
     "$p10k_config" 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=first' 'POWERLEVEL9K_DIR_TRUNCATE_BEFORE_MARKER=false'
 
+  expect_caught p10k-dir-short 'a long path is shortened only past 80 columns' \
+    "$p10k_config" 'POWERLEVEL9K_DIR_MAX_LENGTH=40' 'POWERLEVEL9K_DIR_MAX_LENGTH=80'
+
   expect_caught 'p10k-kubecontext p10k-kubecontext-prod-red-bold' 'the prompt leaves out the Kubernetes context' \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline aws newline prompt_char' "$p10k_right")"
+    "$p10k_config" "$p10k_kube" ''
 
   expect_caught 'p10k-aws p10k-aws-prod-red-bold' 'the prompt leaves out the AWS profile' \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline kubecontext newline prompt_char' "$p10k_right")"
+    "$p10k_config" "$p10k_aws" ''
+
+  expect_caught 'p10k-kubecontext p10k-warnings-after-false p10k-warnings-after-slow' \
+    'the Kubernetes context shows only while kubectl and its kin are typed' \
+    "$p10k_config" "  # typeset -g POWERLEVEL9K_KUBECONTEXT_SHOW_ON_COMMAND=" "  typeset -g POWERLEVEL9K_KUBECONTEXT_SHOW_ON_COMMAND="
+
+  expect_caught 'p10k-aws p10k-warnings-after-false p10k-warnings-after-slow' \
+    'the AWS profile shows only while aws and its kin are typed' \
+    "$p10k_config" "  # typeset -g POWERLEVEL9K_AWS_SHOW_ON_COMMAND=" "  typeset -g POWERLEVEL9K_AWS_SHOW_ON_COMMAND="
+
+  # Line one's right side is dropped whole when it does not fit at 82 columns,
+  # and widens after a failed or slow command.
+  expect_caught_moved 'p10k-kubecontext p10k-warnings-after-false p10k-warnings-after-slow p10k-warnings-while-typing' \
+    "the Kubernetes context is on line one's right side" "$p10k_config" "$p10k_kube" "$p10k_time"
+
+  # Line two's right side is hidden once a typed command reaches it.
+  expect_caught_moved 'p10k-aws p10k-warnings-while-typing' "the AWS profile is on line two's right side" \
+    "$p10k_config" "$p10k_aws" $'    newline\n    # ip                    # ip address'
 
   expect_caught p10k-ssh-context 'the prompt leaves out user@host over SSH' \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout "$p10k_left" 'newline time')"
+    "$p10k_config" $'    context                 # user@hostname\n' ''
 
   expect_caught p10k-time 'the prompt leaves out the time' \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout "$p10k_left" 'newline context')"
-
-  # On line one's right side the context fits the probe's 82 columns until a
-  # failed or slow command widens that side and p10k drops it whole.
-  expect_caught 'p10k-kubecontext p10k-warnings-after-false p10k-warnings-after-slow' \
-    "the Kubernetes context is on line one's right side" \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline aws newline prompt_char' "kubecontext $p10k_right")"
-
-  expect_caught 'p10k-kubecontext p10k-aws' "the warnings are on line two's right side" \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline newline prompt_char' 'newline kubecontext aws context time')"
-
-  # On the last line's right side zsh hides the profile once typed text
-  # reaches it.
-  expect_caught 'p10k-aws p10k-warnings-while-typing' "the AWS profile is on the last line's right side" \
-    "$p10k_config" "$p10k_lists" "$(p10k_layout 'dir vcs newline kubecontext newline prompt_char' "$p10k_right newline aws")"
+    "$p10k_config" "$p10k_time" ''
 
   expect_caught 'p10k-aws p10k-aws-prod-red-bold' 'the AWS profile is drawn without its region' \
     "$p10k_config" '${P9K_AWS_PROFILE//\%/%%}${P9K_AWS_REGION:+ ${P9K_AWS_REGION//\%/%%}}' '${P9K_AWS_PROFILE//\%/%%}'
 
-  expect_caught p10k-gap-band "line one's empty stretch has no band" \
-    "$p10k_config" "POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE}_PROMPT_GAP_BACKGROUND='#414868'" 'POWERLEVEL9K_MULTILINE_{FIRST,NEWLINE}_PROMPT_GAP_BACKGROUND='
+  expect_caught p10k-warnings-after-false 'the prompt character stays green after a failed command' \
+    "$p10k_config" 'PROMPT_CHAR_ERROR_{VIINS,VICMD,VIVIS,VIOWR}_FOREGROUND=1' 'PROMPT_CHAR_ERROR_{VIINS,VICMD,VIVIS,VIOWR}_FOREGROUND=76'
 
-  expect_caught p10k-no-separators 'segments are joined by a powerline arrow' \
-    "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=' "POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=\$'\\uE0B0'"
+  expect_caught p10k-transient-prompt 'earlier prompts are left whole' \
+    "$p10k_config" 'POWERLEVEL9K_TRANSIENT_PROMPT=always' 'POWERLEVEL9K_TRANSIENT_PROMPT=off'
 
-  # Right sides show a separator only where they fit, so this needs the
-  # 200-column read.
-  expect_caught p10k-no-separators 'right-side segments are joined by a powerline arrow' \
-    "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SEGMENT_SEPARATOR=' "POWERLEVEL9K_LEFT_SEGMENT_SEPARATOR= POWERLEVEL9K_RIGHT_SEGMENT_SEPARATOR=\$'\\uE0B2'"
-
-  expect_caught p10k-no-separators 'segments of one colour are split by a thin powerline arrow' \
-    "$p10k_config" 'POWERLEVEL9K_{LEFT,RIGHT}_SUBSEGMENT_SEPARATOR=' "POWERLEVEL9K_{LEFT,RIGHT}_SUBSEGMENT_SEPARATOR=\$'\\uE0B1'"
+  expect_caught p10k-instant-prompt-quiet 'the config prints during start-up' \
+    "$p10k_config" $'  # Zsh >= 5.1 is required.\n' $'  print -r -- probe-startup-noise\n  # Zsh >= 5.1 is required.\n'
 
   expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not singled out' \
-    "$p10k_config" "KUBECONTEXT_CLASSES=('*prod*' PROD " 'KUBECONTEXT_CLASSES=('
+    "$p10k_config" $'KUBECONTEXT_CLASSES=(\n      \'*prod*\'  PROD\n' $'KUBECONTEXT_CLASSES=(\n'
 
   expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not on red' \
     "$p10k_config" "KUBECONTEXT_PROD_BACKGROUND='#f7768e'" "KUBECONTEXT_PROD_BACKGROUND='#bb9af7'"
 
-  expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is red text on red' \
-    "$p10k_config" 'POWERLEVEL9K_KUBECONTEXT_{DEFAULT,PROD}_FOREGROUND=$ink' "POWERLEVEL9K_KUBECONTEXT_DEFAULT_FOREGROUND=\$ink POWERLEVEL9K_KUBECONTEXT_PROD_FOREGROUND='#f7768e'"
+  expect_caught 'p10k-kubecontext-prod-red-bold p10k-contrast' 'a production Kubernetes context is red text on red' \
+    "$p10k_config" "KUBECONTEXT_PROD_FOREGROUND='#1a1b26'" "KUBECONTEXT_PROD_FOREGROUND='#f7768e'"
 
   expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not bold' \
     "$p10k_config" 'KUBECONTEXT_PROD_CONTENT_EXPANSION="%B$' 'KUBECONTEXT_PROD_CONTENT_EXPANSION="$'
 
   expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not singled out' \
-    "$p10k_config" "AWS_CLASSES=('*prod*' PROD " 'AWS_CLASSES=('
+    "$p10k_config" $'AWS_CLASSES=(\n      \'*prod*\'  PROD\n' $'AWS_CLASSES=(\n'
 
   expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not on red' \
     "$p10k_config" "AWS_PROD_BACKGROUND='#f7768e'" "AWS_PROD_BACKGROUND='#ff9e64'"
 
-  expect_caught p10k-aws-prod-red-bold 'a production AWS profile is red text on red' \
-    "$p10k_config" 'POWERLEVEL9K_AWS_{DEFAULT,PROD}_FOREGROUND=$ink' "POWERLEVEL9K_AWS_DEFAULT_FOREGROUND=\$ink POWERLEVEL9K_AWS_PROD_FOREGROUND='#f7768e'"
+  expect_caught 'p10k-aws-prod-red-bold p10k-contrast' 'a production AWS profile is red text on red' \
+    "$p10k_config" "AWS_PROD_FOREGROUND='#1a1b26'" "AWS_PROD_FOREGROUND='#f7768e'"
 
   expect_caught p10k-aws-prod-red-bold 'a production AWS profile is not bold' \
     "$p10k_config" 'AWS_PROD_CONTENT_EXPANSION="%B$' 'AWS_PROD_CONTENT_EXPANSION="$'
+
+  # The contrast check reads the config itself, so these need no prompt.
+  expect_caught p10k-contrast 'a non-production AWS profile is light grey on orange' \
+    "$p10k_config" 'POWERLEVEL9K_AWS_DEFAULT_FOREGROUND=0' 'POWERLEVEL9K_AWS_DEFAULT_FOREGROUND=7'
+
+  expect_caught p10k-contrast 'the Git formatter writes light grey on green' \
+    "$p10k_config" "local       meta='%0F'" "local       meta='%7F'"
+
+  expect_caught p10k-contrast 'the stale Git status is dark text on dark grey' \
+    "$p10k_config" 'POWERLEVEL9K_VCS_LOADING_BACKGROUND=7' 'POWERLEVEL9K_VCS_LOADING_BACKGROUND=8'
+
+  expect_caught p10k-contrast 'a failed command turns the prompt character a red too dark to read' \
+    "$p10k_config" 'PROMPT_CHAR_ERROR_{VIINS,VICMD,VIVIS,VIOWR}_FOREGROUND=1' 'PROMPT_CHAR_ERROR_{VIINS,VICMD,VIVIS,VIOWR}_FOREGROUND=196'
+
+  expect_caught p10k-contrast 'a segment has a text colour and no background' \
+    "$p10k_config" $'  typeset -g POWERLEVEL9K_PERLBREW_BACKGROUND=4\n' ''
+
+  expect_caught p10k-contrast 'a segment colour is a name the checker cannot resolve' \
+    "$p10k_config" 'POWERLEVEL9K_TIME_BACKGROUND=7' 'POWERLEVEL9K_TIME_BACKGROUND=white'
 
   karabiner_config=home/.config/karabiner/karabiner.json
   expect_caught_removed \
