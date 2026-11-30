@@ -245,10 +245,10 @@ expect_caught wsl-installs-zsh-with-apt 'apt installs zsh from stale package lis
 expect_caught wsl-installs-zsh-with-apt 'apt installs zsh without sudo' $S \
   '    sudo env DEBIAN_FRONTEND=noninteractive apt-get' '    env DEBIAN_FRONTEND=noninteractive apt-get'
 expect_caught wsl-adds-zsh-to-etc-shells 'zsh is not added to /etc/shells' $S \
-  'if ! grep -qxF "$zsh_path" "$test_root/etc/shells" 2>/dev/null; then' 'if false; then'
+  'if ! grep -qxF "$zsh_path" "$shells" 2>/dev/null; then' 'if false; then'
 expect_caught 'wsl-runs-the-expected-commands wsl-installs-zsh-with-apt wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
   'zsh is added to /etc/shells on every run' $S \
-  'if ! grep -qxF "$zsh_path" "$test_root/etc/shells" 2>/dev/null; then' 'if true; then'
+  'if ! grep -qxF "$zsh_path" "$shells" 2>/dev/null; then' 'if true; then'
 expect_caught wsl-adds-zsh-after-a-last-line-without-newline 'zsh runs into a last line with no newline' $S \
   '    if [[ -f $shells && -n $(tail -c 1 "$shells") ]]; then echo | sudo tee -a "$shells" >/dev/null; fi
 ' ''
