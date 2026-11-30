@@ -1,18 +1,20 @@
 # The text/background contrast of every segment in a p10k config, under a
 # Ghostty palette: each segment in the left and right element lists, with each
 # of its class and state variants, and for vcs each colour its Git formatter
-# writes on each of vcs's state backgrounds. The ratio is WCAG's; colours 0-15
-# come from the Ghostty config's palette lines, 16-255 are xterm's, and an
-# empty colour is Ghostty's foreground or background. Prints one line per
-# pair and exits 1 when a pair is under the minimum or a colour cannot be
-# resolved.
-# Usage: python3 -I tests/p10k-contrast.py <zsh> <p10k.zsh> <ghostty config> [minimum]
+# writes on each of vcs's state backgrounds. Every class a *_CLASSES list
+# names is a variant too, coloured the way p10k colours it: the class's own
+# colour, else the segment's, else p10k's built-in default for the segment,
+# read from <internal/p10k.zsh>. The ratio is WCAG's; colours 0-15 come from
+# the Ghostty config's palette lines, 16-255 are xterm's, and an empty colour
+# is Ghostty's foreground or background. Prints one line per pair and exits 1
+# when a pair is under the minimum or a colour cannot be resolved.
+# Usage: python3 -I tests/p10k-contrast.py <zsh> <p10k.zsh> <ghostty config> <internal/p10k.zsh> [minimum]
 import re
 import subprocess
 import sys
 
-zsh, config, ghostty = sys.argv[1:4]
-minimum = float(sys.argv[4]) if len(sys.argv) > 4 else 4.5
+zsh, config, ghostty, internal = sys.argv[1:5]
+minimum = float(sys.argv[5]) if len(sys.argv) > 5 else 4.5
 
 # Sourced in a zsh with no startup files, then asked for its colours. The
 # formatter runs on a branch with every count, then on a detached tag, so that
@@ -23,6 +25,13 @@ print -r -- "LEFT=${POWERLEVEL9K_LEFT_PROMPT_ELEMENTS}"
 print -r -- "RIGHT=${POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS}"
 for k in ${(ok)parameters[(I)POWERLEVEL9K_*(_FOREGROUND|_BACKGROUND|_VISUAL_IDENTIFIER_COLOR)]}; do
   print -r -- "$k=${(P)k}"
+done
+# Each class name, upper-cased as p10k does: CLASS=<SEGMENT>=<CLASS>.
+for k in ${(ok)parameters[(I)POWERLEVEL9K_*_CLASSES]}; do
+  local -a pairs=("${(@P)k}")
+  for ((i = 2; i <= $#pairs; i += 2)); do
+    print -r -- "CLASS=${${k#POWERLEVEL9K_}%_CLASSES}=${(U)pairs[i]}"
+  done
 done
 (( $+functions[my_git_formatter] )) || exit 0
 P9K_CONTENT= VCS_STATUS_LOCAL_BRANCH=main VCS_STATUS_REMOTE_BRANCH=other VCS_STATUS_COMMIT_SUMMARY=wip
@@ -66,6 +75,33 @@ def resolve(value, side):
     return '%02x%02x%02x' % (g, g, g)
 
 
+# p10k's built-in colours: in prompt_<segment>, the first _p9k_prompt_segment
+# call named $0 or $0 with a computed state (the one a class reaches) gives
+# its background and text colour, as a name from __p9k_colors, a number, or
+# $_p9k_color1/2, which are 0 and 7 under the default dark colour scheme.
+source = open(internal).read()
+m = re.search(r'typeset -grA __p9k_colors=\((.*?)\)', source, re.S)
+colour_names = dict(zip(*[iter(m[1].split())] * 2)) if m else {}
+shades = {'$_p9k_color1': '0', '$_p9k_color2': '7'}
+
+
+def builtin(seg):
+    """p10k's default (background, foreground) for <seg>, or (None, None)."""
+    body = re.search(r'^prompt_%s\(\) \{\n(.*?)^\}' % re.escape(seg.lower()), source, re.S | re.M)
+    call = body and re.search(r'_p9k_prompt_segment +"?\$0(?:\$[^" ]*)?"? +(\S+) +(\S+)', body[1])
+    if not call:
+        return None, None
+
+    def colour(token):
+        t = token.strip('\'"')
+        t = shades.get(t, t)
+        if t.isdigit():
+            return str(int(t))
+        t = colour_names.get(t.removeprefix('bg-').removeprefix('fg-').removeprefix('br'))
+        return str(int(t)) if t else None
+    return colour(call[1]), colour(call[2])
+
+
 def luminance(rgb):
     def channel(c):
         c /= 255
@@ -84,13 +120,16 @@ out = subprocess.run([zsh, '-fc', DUMP, 'p10k-contrast', config],
 if out.returncode != 0:
     print(f'cannot source {config}: {out.stderr.strip()}')
     sys.exit(1)
-values, segments, formats = {}, [], []
+values, segments, formats, classes = {}, [], [], {}
 for line in out.stdout.splitlines():
     key, _, value = line.partition('=')
     if key in ('LEFT', 'RIGHT'):
         segments += [s.upper() for s in value.split() if s != 'newline']
     elif key == 'VCSFMT':
         formats.append(value)
+    elif key == 'CLASS':
+        seg, _, name = value.partition('=')
+        classes.setdefault(seg, set()).add(name)
     elif key.startswith('POWERLEVEL9K_'):
         values[key[len('POWERLEVEL9K_'):]] = value
 if not segments:
@@ -110,7 +149,7 @@ for key in values:
 
 pairs = []  # (segment, variant, what, fg value, bg value)
 for seg in dict.fromkeys(segments):
-    found = variants[seg]
+    found = variants[seg] | classes.get(seg, set())
     names = sorted(found - {''})
     # The plain colours are a state of their own unless every state names its
     # own text colour.
@@ -119,7 +158,12 @@ for seg in dict.fromkeys(segments):
 
     def get(variant, suffix):
         key = f'{seg}_{variant}_{suffix}' if variant else f'{seg}_{suffix}'
-        return values.get(key, values.get(f'{seg}_{suffix}'))
+        got = values.get(key, values.get(f'{seg}_{suffix}'))
+        # A class with no colour of its own, on a segment with none either,
+        # is drawn in p10k's built-in colours.
+        if got is None and variant in classes.get(seg, ()) and suffix != 'VISUAL_IDENTIFIER_COLOR':
+            got = builtin(seg)[suffix == 'FOREGROUND']
+        return got
 
     for variant in names:
         bg = get(variant, 'BACKGROUND')
