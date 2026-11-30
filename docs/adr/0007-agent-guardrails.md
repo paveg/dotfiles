@@ -2,6 +2,7 @@
 
 - Status: Accepted (sandbox adoption gated on measurement)
 - Date: 2026-11-25
+- Amended: 2026-11-30, Codex is no longer wired, so the remark below on Codex's hook contract no longer applies; the `Read(~/.codex/auth.json)` deny rule and its guard in `block-sensitive-read.sh` stay, because the credential file is still on disk
 
 ## Context
 

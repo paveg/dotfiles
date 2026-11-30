@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-25
+- Amended: 2026-11-30, Codex is no longer wired: the `~/.codex/AGENTS.md` link is gone, and `~/.codex` is no longer a managed directory, so the Codex remarks below no longer apply. The `Read(~/.codex/auth.json)` deny rule stays, because the credential file is still on disk (ADR 0007)
 
 ## Context
 

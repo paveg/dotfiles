@@ -7,7 +7,7 @@ This repository replaces a chezmoi + devbox global setup with a new, thin design
 
 ## Context
 
-AI coding agents (Claude Code, Codex, agents run in parallel by Orca) now drive the shell for most day-to-day work. That changes what a dotfiles repository is for: it is no longer about tuning a human's muscle memory, but about giving agents an environment where every tool resolves the same way and where humans are interrupted as rarely as possible.
+AI coding agents (Claude Code, agents run in parallel by Orca) now drive the shell for most day-to-day work. That changes what a dotfiles repository is for: it is no longer about tuning a human's muscle memory, but about giving agents an environment where every tool resolves the same way and where humans are interrupted as rarely as possible.
 
 Three properties of the previous setup work against that:
 
@@ -43,7 +43,7 @@ Three properties of the previous setup work against that:
 | P2 | Never shadow standard commands | No `ls`/`cat`/`grep`/`find` aliases. Use `eza`/`bat`/`rg` under their own names. |
 | P3 | Nix wires, files configure | Nix handles packages, symlinks, and the small generators named in this design (generated agent settings, the `gh` wrapper, hook builds). Config content stays in plain files. |
 | P4 | Lock files are committed | `flake.lock` is tracked and updated explicitly. |
-| P5 | Agent config is a first-class asset | `~/.claude/` and `~/.codex/` are covered by tests and CI. |
+| P5 | Agent config is a first-class asset | `~/.claude/` is covered by tests and CI. |
 | P6 | Two questions before adding anything | Does it reach a process without an interactive shell? Does it remove a human interruption? If neither, leave it out. |
 | P7 | Secrets come from a vault | Secret values never live in this repository. `op://` references for the personal profile may (they are pointers that need the account to resolve). Anything identifying the company, including `keeper://` references and org names, lives only in the work profile. gitleaks guards against leaks. |
 | P8 | Nix for tools, casks for macOS apps | A tool that is not a macOS GUI app comes from a nix-darwin or home-manager module, then a nixpkgs package, then a manual install. A global CLI tool comes from a language package manager (`uv tool install`, `cargo install`, `go install`, `pnpm add -g`, `npm -g`, `gem install`) only when nixpkgs lacks it, and that install gets an `outsideNix` entry in `nix/licenses.nix`. A macOS GUI app comes from a Homebrew cask through nix-homebrew, then a nixpkgs package, then a manual install. Each tool on a later rung names why the earlier ones do not work ([ADR 0014](adr/0014-tool-sources.md)). |
@@ -65,7 +65,7 @@ Host names are placeholders. Only `work-mac` carries the work profile and sits b
 | Nix | Determinate Nix | Install and update Nix; import Keychain CAs on macOS |
 | System (macOS) | nix-darwin + nix-homebrew | Casks (nix-darwin's homebrew module does not install Homebrew, and activation aborts when Homebrew is missing, so nix-homebrew installs it), launchd agents |
 | User (all hosts) | home-manager | `home.packages`, symlinks, generated `settings.json` |
-| Config files | Plain files in `home/` | zsh, git, nvim, ghostty, Claude Code, Codex |
+| Config files | Plain files in `home/` | zsh, git, nvim, ghostty, Claude Code |
 | Work profile | Files fetched from Keeper into `~/.config/dots-work/` (untracked) | Internal endpoints, internal plugin marketplaces, ghtkn work apps, work git identity |
 | Project | One default tool per project (see below) | Language runtimes and project tools |
 
@@ -130,7 +130,7 @@ Repositories live at `~/repos/github.com/<owner>/<repo>`, managed with ghq (`ghq
 │   ├── home.nix              # packages, symlinks
 │   ├── packages.nix
 │   ├── agents.nix            # hook builds and the settings.json generator (claude-settings.sh)
-│   ├── agents-home.nix       # ~/.claude and ~/.codex wiring: links, the settings.json activation
+│   ├── agents-home.nix       # ~/.claude wiring: links, the settings.json activation
 │   ├── claude-settings.sh    # the generator's script
 │   ├── orca-hooks.json       # the copy of Orca's 16 hook entries the generator writes
 │   ├── licenses.nix          # licences nixpkgs cannot give: generated derivations, installs from outside Nix
@@ -151,7 +151,6 @@ Repositories live at `~/repos/github.com/<owner>/<repo>`, managed with ghq (`ghq
 │   ├── .config/karabiner/karabiner.json  # the directory is linked as a whole; automatic_backups/ ignored
 │   ├── .config/raycast/scripts/  # Raycast Script Commands
 │   ├── .claude/              # CLAUDE.md, rules/, agents/, references/, hooks/ (sources), settings.{common,personal}.json
-│   ├── .codex/               # config.toml source (written as a regular file at activation)
 │   └── .local/bin/
 ├── profiles/work.example/    # shape of the work profile, placeholder values, no company values, used by CI (claude/settings.work.json, git/, ghtkn/ and env/static.env so far)
 ├── tests/
@@ -198,7 +197,7 @@ The work profile lives only on `work-mac`, untracked:
   - nix-darwin's `/etc/zshenv` adds `/etc/profiles/per-user/$USER/bin`, and `$USER` is a literal expanded at run time. Under `env -i` zsh leaves `USER` empty but still sets `USERNAME` and `LOGNAME` (measured), so that entry becomes `/etc/profiles/per-user//bin`. The `$USERNAME` entry above covers it.
 - Environment variables are written by hand in plain files, not generated from one Nix source (ADR 0001). A variable that a process started without zsh also needs (a GUI app, the ghtkn agent) is repeated in `launchd.user.envVariables` on macOS or `~/.config/environment.d/` on WSL2, and a CI test checks that each repeated value equals the one in `$ZDOTDIR/.zshenv`. Variables left at their spec defaults need no repetition.
 - XDG policy: a tool that already follows the XDG variables needs nothing. A tool that needs its own variable to move (for example `CLOUDSDK_CONFIG`, `DOCKER_CONFIG`) gets it in `$ZDOTDIR/.zshenv`, and only after its support is checked; each tool's support is **Unverified** until then. Two limits apply. A process that does not start through zsh never sees these variables, which is why the defaults are the spec defaults. A moved credential path must also move in the `permissions.deny` `Read(...)` rules; a CI test compares the paths exported in `$ZDOTDIR/.zshenv` with those rules, so the two cannot drift.
-- Expected not to move (both **Unverified**): `~/.ssh`, which OpenSSH reads from the home directory, and git include paths, which expand `~` but not environment variables. `~/.claude` and `~/.codex` stay where they are until `CLAUDE_CONFIG_DIR` / `CODEX_HOME` are shown to reach Orca-launched agents.
+- Expected not to move (both **Unverified**): `~/.ssh`, which OpenSSH reads from the home directory, and git include paths, which expand `~` but not environment variables. `~/.claude` stays where it is until `CLAUDE_CONFIG_DIR` is shown to reach Orca-launched agents.
 - `$ZDOTDIR/.zshrc` (interactive only, so `zsh -c` sees none of it): keymap, options, completion, key bindings, plugins, abbreviations, prompt. Sources `$ZDOTDIR/.zshrc.local` (untracked, non-secret local settings) if present, last. The zsh files are linked one by one, so `~/.config/zsh` is a real directory and `.zshrc.local` stays outside the checkout; `.gitignore` also lists it. A setting worth keeping moves into the repository.
 - zsh keeps history in memory only (`SAVEHIST=0`, `HISTFILE` unset), so up-arrow works within a session and atuin is the only history on disk. A zsh history file would bypass every filter atuin applies. Both settings are made in `.zshrc`, because macOS's `/etc/zshrc` sets `HISTFILE` after `.zshenv` runs.
 - `.zshrc` creates `$XDG_CACHE_HOME/zsh` when it is missing, so a fresh machine needs no switch step for it. zsh does not create the parent directory of a file it writes; for a history file it prints `locking failed … no such file or directory` at exit and saves nothing (measured).
@@ -217,7 +216,7 @@ The work profile lives only on `work-mac`, untracked:
 
 ### Shell history (atuin)
 
-See [ADR 0009](adr/0009-shell-history-atuin.md). `$ZDOTDIR/.zshenv` sets `ATUIN_HOME=$XDG_DATA_HOME/atuin`: atuin's default home is `~/.atuin`, and it uses `XDG_DATA_HOME` only as a fallback for older installs (`crates/atuin-common/src/dirs.rs`), so without the variable a fresh machine gets a new entry in `$HOME`. With `ATUIN_HOME` set, atuin 18.24.8 reads, and on first run creates, `$ATUIN_HOME/config.toml` and never looks in `$XDG_CONFIG_HOME/atuin` (measured with `atuin info`; source: `config_path` in `crates/atuin-common/src/dirs.rs`), so `$ZDOTDIR/.zshenv` also exports `ATUIN_CONFIG_DIR=$XDG_CONFIG_HOME/atuin`, where the linked `config.toml` is. Besides layer 4 below, that file sets the old setup's interface: fuzzy search, the global filter, the compact inverted style, and `exit_mode = "return-query"`. atuin records interactive commands in SQLite with directory, exit code, duration, and session, so the history can be analysed for repeated or failing steps. Commands that agents run through `zsh -c` are not recorded, because atuin's zsh integration uses `preexec` / `precmd` / `zshaddhistory` hooks that do not fire in a non-interactive shell (measured by a review agent). The history holds human operations only; agent behaviour is analysed from session transcripts instead. atuin's opt-in agent hooks (`atuin hook claude-code`, `atuin hook codex`) are not installed.
+See [ADR 0009](adr/0009-shell-history-atuin.md). `$ZDOTDIR/.zshenv` sets `ATUIN_HOME=$XDG_DATA_HOME/atuin`: atuin's default home is `~/.atuin`, and it uses `XDG_DATA_HOME` only as a fallback for older installs (`crates/atuin-common/src/dirs.rs`), so without the variable a fresh machine gets a new entry in `$HOME`. With `ATUIN_HOME` set, atuin 18.24.8 reads, and on first run creates, `$ATUIN_HOME/config.toml` and never looks in `$XDG_CONFIG_HOME/atuin` (measured with `atuin info`; source: `config_path` in `crates/atuin-common/src/dirs.rs`), so `$ZDOTDIR/.zshenv` also exports `ATUIN_CONFIG_DIR=$XDG_CONFIG_HOME/atuin`, where the linked `config.toml` is. Besides layer 4 below, that file sets the old setup's interface: fuzzy search, the global filter, the compact inverted style, and `exit_mode = "return-query"`. atuin records interactive commands in SQLite with directory, exit code, duration, and session, so the history can be analysed for repeated or failing steps. Commands that agents run through `zsh -c` are not recorded, because atuin's zsh integration uses `preexec` / `precmd` / `zshaddhistory` hooks that do not fire in a non-interactive shell (measured by a review agent). The history holds human operations only; agent behaviour is analysed from session transcripts instead. atuin's opt-in agent hooks (`atuin hook claude-code`) are not installed.
 
 Tokens are kept out of the history, and out of what an AI reads from it, in five layers:
 
@@ -309,11 +308,6 @@ See [ADR 0003](adr/0003-agent-config-profiles.md).
 | `settings.json`, MCP config | Generated by merging common and profile JSON (below) |
 | Everything else | Not managed |
 
-Codex (`~/.codex/`) follows the same rules, with two differences:
-
-- Codex reads its global instructions from `~/.codex/AGENTS.md` (or `AGENTS.override.md`), not from `~/.claude/CLAUDE.md`. Both paths link to the same file in this repository.
-- Codex writes to `config.toml` at run time (for example project trust levels), resolving symlinks to write the target. A store-linked file would fail that write, so `config.toml` is written as a regular file at activation, like `settings.json`.
-
 **Skills per profile.**
 
 ```
@@ -369,7 +363,7 @@ Pure evaluation cannot read `~/.config/dots-work/` (absolute paths outside the f
 - `tests/*.sh` and `rm` under the scratchpad and `$TMPDIR` have no allow rule either. The first would run a script the agent wrote itself, and the second takes any further target after its prefix (`rm -rf <scratch>/x ~/repos`). The classifier decides both, and lets a named scratch path be deleted by default.
 - `tests/agents.sh` decides a fixed list of commands under the generated rules with a model of the documented matcher, and checks the model against the docs' own table of wildcard examples. Whether it agrees with Claude Code's matcher on every command is **Unverified**.
 
-**Environment facts for agents.** `~/.claude/CLAUDE.md` (the same file as `~/.codex/AGENTS.md`) states:
+**Environment facts for agents.** `~/.claude/CLAUDE.md` states:
 
 - where repositories live (`~/repos/github.com/<owner>/<repo>`, through ghq);
 - global tools are added to `nix/packages.nix`, never with brew, and with a language package manager (`npm -g`, `uv tool install`, `cargo install`) only when nixpkgs lacks them, with an `outsideNix` entry (ADR 0014);
@@ -432,7 +426,7 @@ See [ADR 0002](adr/0002-vaults-and-work-profile.md).
 - Prefer the run-time forms (`op run`, `ksm exec`). Rendered files (`op inject`, `ksm interpolate`) are written only for tools that cannot read a secret from the environment. They are mode 0600, untracked, and listed in the design. Today the only one is the personal `ghtkn.yaml`, which holds client IDs rather than secrets.
 - Credentials that tools keep on disk by their own design, and that this repository does not try to move into a vault:
   - the 1Password and Keeper Secrets Manager device configs (with keyring support, the KSM CLI stores its config in the macOS Keychain);
-  - agent CLI logins (`~/.claude/.credentials.json` where Claude Code does not use the Keychain, `~/.codex/auth.json`);
+  - agent CLI logins (`~/.claude/.credentials.json` where Claude Code does not use the Keychain; Codex's `~/.codex/auth.json`, left on disk from before this repository stopped wiring Codex, which stays under a `Read` deny rule);
   - cloud and cluster CLI credentials used for SRE work (for example `gcloud` and kubeconfig tokens). `permissions.deny` `Read(...)` rules cover their paths;
   - Tailscale's node key, in `tailscaled`'s state on `personal-mac` (ADR 0010).
 - gitleaks runs as a pre-commit hook through lefthook and in CI ([ADR 0008](adr/0008-repo-checks-lefthook-treefmt.md)).
@@ -717,7 +711,7 @@ Each Nix network path reads certificates from a different place (checked against
   - macOS runner: `nix build .#darwinConfigurations.<host>.system`
   - Linux runner: `nix build .#homeConfigurations."<user>@wsl".activationPackage`, and `nix eval --option allow-import-from-derivation false .#darwinConfigurations.<host>.system.drvPath` for both Macs, an early signal for a broken Mac configuration before the two macOS jobs, `macos-stock` and `macos-nix`, have runners. Evaluation builds nothing, so it does not replace `macos-nix`'s build: both darwin failures on pull requests before it were in `tests/packages.sh` on the built system.
 - `nix flake check` runs the formatter check and the hook builds (shellcheck included) ([ADR 0008](adr/0008-repo-checks-lefthook-treefmt.md)) once the flake defines them. With no `formatter` and no `checks` output it only evaluates the outputs: "all checks passed!" in 0.9 s with nothing built (measured). `just check` runs it.
-- Generate and check `settings.json` (work side from `profiles/work.example/`): `.github/workflows/agents.yml` runs `tests/agents.sh` on Linux on every pull request and `tests/mutate-agents.sh` on Linux after every merge; `nix.yml`'s `macos-nix` job runs both on macOS nightly and on a manual run. The test builds the generator and the hooks, runs the generator in temporary home directories (personal, work, work without its profile, a profile that repeats a common rule, a file Orca has already merged into, a linked file, a local file on each side), checks each output and the drop-in, refuses an IPv4 literal in any tracked settings JSON, reads each host's activation from the evaluated configuration, and evaluates the `~/.claude` and `~/.codex` links each host gets, on a copy of the repository with a placeholder for each linked entry and skill.
+- Generate and check `settings.json` (work side from `profiles/work.example/`): `.github/workflows/agents.yml` runs `tests/agents.sh` on Linux on every pull request and `tests/mutate-agents.sh` on Linux after every merge; `nix.yml`'s `macos-nix` job runs both on macOS nightly and on a manual run. The test builds the generator and the hooks, runs the generator in temporary home directories (personal, work, work without its profile, a profile that repeats a common rule, a file Orca has already merged into, a linked file, a local file on each side), checks each output and the drop-in, refuses an IPv4 literal in any tracked settings JSON, reads each host's activation from the evaluated configuration, and evaluates the `~/.claude` links each host gets, on a copy of the repository with a placeholder for each linked entry and skill.
 - Tests for hooks, skills, and scripts.
 - `.github/workflows/repo-checks.yml` runs the repository-wide checks on every pull request and every push to `main`, with no path filter, one job per check, so each job name (`gitleaks`, `lefthook`, `just`, `deny-paths`, `diff-check`, `actionlint`, `zizmor`) is a status check that branch protection can require. gitleaks, lefthook, just, actionlint, and zizmor come from the nixpkgs in `flake.lock` (`nix shell --inputs-from . nixpkgs#<tool>`), so a local run uses the same versions.
 - The other workflows (`shell`, `hooks`, `agents`, `nix`, `spec`, `bootstrap`) have no path filter either, so their aggregate jobs `shell-passed`, `hooks-passed`, `agents-passed`, `nix-passed`, `spec-passed`, and `bootstrap-passed` report on every pull request and can be required. A required check whose workflow a path filter skipped would never report and would block the merge. Each workflow's `changes` job runs `tests/workflow-changed.sh <workflow>`, which reuses the diff of `tests/lib/mutate.sh`, and prints `changed=false` only when the pull request changes none of that workflow's inputs: its former `paths` entries, `.github/workflows/`, `flake.nix`, `flake.lock`, and the script with its helper. An unset base or a diff git cannot compute means changed. The other jobs then skip every step and still succeed. A step runs unless that output is `false`, so a push to `main`, a nightly run, and a manual run (`workflow_dispatch`), where the decision step does not run, run every check step; each mutation step runs only on the events its own `if:` names (see the mutation steps below). A job whose steps are all skipped runs on `ubuntu-latest` even where it would use a macOS runner, so a pull request that changes no input takes no macOS runner. How long such a pull request takes, and that the skipped and rerouted jobs behave so on GitHub, is **Unverified** until one has run. An aggregate still fails when a job it needs was skipped, so require the aggregates, not the jobs below them. `tests/workflow-selection.sh` checks the decision through git in a throwaway repository, one changed path per former `paths` entry, and `tests/mutate-selection.sh` breaks it.

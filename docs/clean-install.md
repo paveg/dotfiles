@@ -137,7 +137,7 @@ Things that may go wrong (**Unverified**):
 
 4. Make Chrome the default browser (System Settings > Desktop & Dock > Default web browser; macOS asks you to confirm, so no switch can do it), and sign in to Chrome to sync its bookmarks and extensions.
 
-5. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
+5. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), cloud and cluster CLIs.
 
 6. Later switches, from any directory in a new terminal: `dsw` (Space or Enter expands it to `dots-switch`). For the host the bootstrap recorded it runs the command below, with any arguments passed on, such as `--show-trace`:
 
