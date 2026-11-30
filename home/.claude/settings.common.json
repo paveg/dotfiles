@@ -28,7 +28,11 @@
       "Read(**/*password*)",
       "Read(**/*secret*)",
       "Read(**/.netrc)",
-      "Read(**/.npmrc)"
+      "Read(**/.npmrc)",
+      "Edit(~/.claude/settings.json)",
+      "Bash(git *--no-gpg-sign*)",
+      "Bash(git *commit.gpgsign*)",
+      "Bash(git *commit.gpgSign*)"
     ],
     "allow": [
       "Bash(gh pr checks)",

@@ -329,6 +329,23 @@ tier_never_allowed=(
   'rm -rf ~/repos'
   'rm -rf "$TMPDIR/x" ~/repos'
 )
+# A commit that skips its signature, and a config change that turns signing
+# off, are denied outright (docs/adr/0007-agent-guardrails.md, "Unsigned-commit
+# guard"); a signed commit and a read of other git config are not.
+tier_denied=(
+  'git commit --no-gpg-sign -m probe'
+  'git commit -m probe --no-gpg-sign'
+  'git rebase --no-gpg-sign main'
+  'git -c commit.gpgsign=false commit -m probe'
+  'git -c commit.gpgSign=false commit -m probe'
+  'git config commit.gpgsign false'
+  'git config --global commit.gpgSign false'
+)
+tier_not_denied=(
+  'git commit -m probe'
+  'git commit -S -m probe'
+  'git config user.name'
+)
 # Each entry design.md's tier table puts in that list, by its label and a term
 # it must name.
 tier_hard_deny='[["Force-push to main: ", "--force"], ["Destructive database commands: ", "DROP DATABASE"],
@@ -356,6 +373,21 @@ check_tiers() { # <side> <settings-file>
   else
     fail "tier-never-allow-$side" "$out"
   fi
+  if out=$(tier_decisions "$file" "${tier_denied[@]}" 2>&1); then
+    wrong=$(grep -v '^deny ' <<<"$out")
+    if [[ -z $wrong ]]; then ok "tier-unsigned-deny-$side"; else fail "tier-unsigned-deny-$side" "not denied: ${wrong//$'\n'/; }"; fi
+  else
+    fail "tier-unsigned-deny-$side" "$out"
+  fi
+  if out=$(tier_decisions "$file" "${tier_not_denied[@]}" 2>&1); then
+    wrong=$(grep '^deny ' <<<"$out")
+    if [[ -z $wrong ]]; then ok "tier-signed-not-denied-$side"; else fail "tier-signed-not-denied-$side" "denied: ${wrong//$'\n'/; }"; fi
+  else
+    fail "tier-signed-not-denied-$side" "$out"
+  fi
+  # The agent cannot repoint a hook by editing the file the switch generates.
+  check "settings-edit-deny-$side" "permissions.deny lacks Edit(~/.claude/settings.json)" \
+    jq -e '.permissions.deny | index("Edit(~/.claude/settings.json)") != null' "$file"
   # "$defaults" keeps the built-in rules; a list without it replaces them.
   check "tier-hard-deny-$side" "autoMode.hard_deny lacks \$defaults or a tier entry, each exactly once" \
     jq -e --argjson want "$tier_hard_deny" \
