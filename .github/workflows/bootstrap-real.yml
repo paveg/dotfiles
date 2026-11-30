@@ -10,7 +10,7 @@ name: bootstrap-real
 # merge, nightly, and on a manual run, which may name a branch.
 on:
   push:
-    branches: [main]
+    branches: [main, bootstrap/real-wsl-run]
   # At the minute of nix.yml's nightly run, off the hour, which GitHub delays
   # and may drop.
   schedule:
@@ -36,11 +36,10 @@ jobs:
       STUBS: /opt/bootstrap-stubs
       SCRIPT_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/bootstrap.sh
       DOTFILES_REF: ${{ github.sha }}
-      # The runner's address shares GitHub's unauthenticated API limit with
-      # other jobs, which the flake registry lookup of `nix run home-manager`
-      # and mise's downloads exhausted (HTTP 403). A machine of its own does
-      # not, so only CI hands Nix and mise this read-only token.
-      GH_TOKEN: ${{ github.token }}
+    # bash -eo pipefail: a failed curl in `curl | bash` fails the step.
+    defaults:
+      run:
+        shell: bash
     steps:
       # linger starts the user's systemd manager, which on WSL the first shell
       # starts (WSL runs `login -f`), so the switch starts the ghtkn agent as
@@ -76,6 +75,13 @@ jobs:
             "document) echo '{}' ;;" '*) exit 1 ;;' 'esac' | sudo tee "$STUBS/op.exe" >/dev/null
           sudo chmod 0755 "$STUBS"/*
       - name: Run the bootstrap as the new user, piped from curl
+        env:
+          # The runner's address shares GitHub's unauthenticated API limit with
+          # other jobs, which the flake registry lookup of `nix run
+          # home-manager` and mise's downloads exhausted (HTTP 403). A machine
+          # of its own does not, so only CI hands Nix and mise this read-only
+          # token, and only in the two steps that run the bootstrap.
+          GH_TOKEN: ${{ github.token }}
         run: |
           start=$SECONDS
           curl -fsSL "$SCRIPT_URL" |
@@ -105,13 +111,25 @@ jobs:
           test "$zdotdir" = "/home/$DOTS_USER/.config/zsh"
       - name: Check that the switch loaded the ghtkn agent into the user manager
         run: |
-          as-user systemctl --user show --property=LoadState,ActiveState,SubState ghtkn-agent
+          as-user systemctl --user show --property=LoadState,ActiveState,SubState,Result,ExecMainStatus ghtkn-agent
+          as-user systemctl --user status --no-pager ghtkn-agent || true
+          as-user journalctl --user --no-pager -u ghtkn-agent || true
+          sudo journalctl --no-pager _UID="$(id -u "$DOTS_USER")" -n 100 || true
           test "$(as-user systemctl --user show --property=LoadState --value ghtkn-agent)" = loaded
       # The checkout's own copy, as later runs use it. ~/.cache is Nix's and
       # mise's download and evaluation caches, which any run may refresh.
-      - name: Run the bootstrap again and check that it changes nothing below HOME
+      - name: Run the bootstrap again and check that it changes nothing
+        env:
+          # The runner's address shares GitHub's unauthenticated API limit with
+          # other jobs, which the flake registry lookup of `nix run
+          # home-manager` and mise's downloads exhausted (HTTP 403). A machine
+          # of its own does not, so only CI hands Nix and mise this read-only
+          # token, and only in the two steps that run the bootstrap.
+          GH_TOKEN: ${{ github.token }}
         run: |
           snapshot() {
+            cat /etc/shells
+            getent passwd "$DOTS_USER"
             sudo find "/home/$DOTS_USER" -path "/home/$DOTS_USER/.cache" -prune -o -printf '%y %m %p %l\n' | LC_ALL=C sort
             sudo find "/home/$DOTS_USER" -path "/home/$DOTS_USER/.cache" -prune -o -type f -print0 | sudo xargs -0 sha256sum | LC_ALL=C sort -k2
           }
