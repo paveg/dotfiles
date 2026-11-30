@@ -10,7 +10,7 @@ name: bootstrap-real
 # merge, nightly, and on a manual run, which may name a branch.
 on:
   push:
-    branches: [main, bootstrap/real-wsl-run]
+    branches: [main]
   # At the minute of nix.yml's nightly run, off the hour, which GitHub delays
   # and may drop.
   schedule:
@@ -36,6 +36,11 @@ jobs:
       STUBS: /opt/bootstrap-stubs
       SCRIPT_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/bootstrap.sh
       DOTFILES_REF: ${{ github.sha }}
+      # The runner's address shares GitHub's unauthenticated API limit with
+      # other jobs, which the flake registry lookup of `nix run home-manager`
+      # and mise's downloads exhausted (HTTP 403). A machine of its own does
+      # not, so only CI hands Nix and mise this read-only token.
+      GH_TOKEN: ${{ github.token }}
     steps:
       # linger starts the user's systemd manager, which on WSL the first shell
       # starts (WSL runs `login -f`), so the switch starts the ghtkn agent as
@@ -74,7 +79,8 @@ jobs:
         run: |
           start=$SECONDS
           curl -fsSL "$SCRIPT_URL" |
-            as-user env DOTFILES_REF="$DOTFILES_REF" DOTFILES_TEST_STUB_DIR="$STUBS" bash -s -- wsl
+            as-user env NIX_CONFIG="access-tokens = github.com=$GH_TOKEN" GITHUB_TOKEN="$GH_TOKEN" \
+              DOTFILES_REF="$DOTFILES_REF" DOTFILES_TEST_STUB_DIR="$STUBS" bash -s -- wsl
           echo "the first run took $((SECONDS - start)) s"
       - name: Check that the login shell is apt's zsh
         run: |
@@ -111,8 +117,8 @@ jobs:
           }
           snapshot >/tmp/before
           start=$SECONDS
-          as-user env DOTFILES_REF="$DOTFILES_REF" DOTFILES_TEST_STUB_DIR="$STUBS" \
-            "/home/$DOTS_USER/repos/github.com/paveg/dotfiles/scripts/bootstrap.sh" wsl
+          as-user env NIX_CONFIG="access-tokens = github.com=$GH_TOKEN" GITHUB_TOKEN="$GH_TOKEN" \
+            DOTFILES_REF="$DOTFILES_REF" DOTFILES_TEST_STUB_DIR="$STUBS" "/home/$DOTS_USER/repos/github.com/paveg/dotfiles/scripts/bootstrap.sh" wsl
           echo "the second run took $((SECONDS - start)) s"
           snapshot >/tmp/after
           diff /tmp/before /tmp/after

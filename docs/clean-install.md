@@ -1,6 +1,6 @@
 # Clean install of personal-mac
 
-This runbook takes `personal-mac` from a wiped Mac to a switched host, with nothing carried over except what the steps below put back. `work-mac` is not wiped (it migrates in place), and `wsl` has its own rollout. The commands and step numbers come from [`scripts/bootstrap.sh`](../scripts/bootstrap.sh) and [design: Bootstrap](design.md#bootstrap); where this page and the script disagree, the script is right and this page is stale.
+This runbook takes `personal-mac` from a wiped Mac to a switched host, with nothing carried over except what the steps below put back. `work-mac` is not wiped (it migrates in place), and a clean `wsl` has [its own section](#wsl) at the end. The commands and step numbers come from [`scripts/bootstrap.sh`](../scripts/bootstrap.sh) and [design: Bootstrap](design.md#bootstrap); where this page and the script disagree, the script is right and this page is stale.
 
 Nobody has run this end to end yet. Steps marked **Unverified** are what the design expects, not what was seen.
 
@@ -158,3 +158,36 @@ Things that may go wrong (**Unverified**):
    While Tailscale is not up yet, it asks for the `sudo` password and a sign-in in the browser. It installs the Orca service, and prints what is left: disabling key expiry for this device in Tailscale's admin console, Tailscale on the phone, and the `orca pair --mobile` command whose QR code Orca Mobile scans.
 
 8. Remove the old Mac's entry from the Tailscale admin console, if it had one; the new install gets a new node.
+
+## wsl
+
+`scripts/bootstrap.sh wsl` sets up a clean WSL2 Ubuntu by itself: Determinate Nix, the home-manager switch, and zsh from apt as the login shell. CI runs that bootstrap for real on a Linux runner after every merge and nightly (`.github/workflows/bootstrap-real.yml`, [design: CI](design.md#ci)); it is not WSL2, so the Windows side is first checked on the real machine.
+
+### Is it ready?
+
+| Gap | If you set up now |
+|---|---|
+| No run on WSL2 itself: CI stubs `ssh-add.exe`, `op.exe`, and `ghtkn`, and has no Windows PATH or interop. | Step 6 and step 8's render use the real Windows tools for the first time here. |
+| zsh is apt's, not the profile's, so its version follows Ubuntu's. | Nothing to do; `apt upgrade` updates it. |
+
+### Before the bootstrap
+
+1. Turn on systemd: put `[boot] systemd=true` in `/etc/wsl.conf`, then run `wsl --shutdown` from Windows. Step 2 waits for this.
+2. Use the account name `ryota` (`hosts/wsl.nix` sets `user = "ryota"`, and the configuration's home is `/home/ryota`).
+3. On Windows, install 1Password and turn on its SSH agent, and install the 1Password CLI, so `ssh-add.exe` and `op.exe` are on the Windows PATH that WSL passes on.
+
+### Run the bootstrap
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/paveg/dotfiles/main/scripts/bootstrap.sh | bash -s -- wsl
+```
+
+The steps are the ones in the table above, with these differences:
+
+- Step 2 installs Determinate Nix and asks for your `sudo` password.
+- Step 5 runs `nix run home-manager -- switch --flake .#ryota@wsl`, then installs zsh with `sudo apt-get install` when `/usr/bin/zsh` is missing, adds it to `/etc/shells` when that lacks it, and runs `sudo chsh -s /usr/bin/zsh ryota`. A rerun skips each part that is already done. zsh is your shell from the next WSL window on.
+- Step 6 waits until `ssh-add.exe -l` lists a key from the 1Password agent.
+- Step 8 renders `ghtkn.yaml` and puts back the 1Password documents with `op.exe`.
+- Step 10 prints the Windows-side installs: `winget install --id Microsoft.WindowsTerminal -e`, `winget install --id StablyAI.Orca -e`, and `winget install raycast`, then the `.rayconfig` import.
+
+The `ghtkn-agent` user service needs no `loginctl enable-linger`: WSL starts your systemd user manager with the first shell and keeps it until the instance shuts down ([design: Bootstrap](design.md#bootstrap)). If the switch printed `User systemd daemon not running. Skipping reload.`, the agent starts with the next WSL window.
