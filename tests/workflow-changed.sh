@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Print changed=false when no input of <workflow> changed since the merge base
-# of HEAD with MUTATE_BASE, and changed=true otherwise: when one did, when the
-# diff cannot be computed, and when MUTATE_BASE is unset. The diff and the
-# paths every workflow takes in (.github/workflows/, flake.nix, flake.lock) are
-# tests/lib/mutate.sh's, as for the mutation runners. darwin is not a workflow
-# but nix.yml's macos-stock and macos-nix jobs, which run the checks that need
-# macOS for shell, nix and bootstrap.
-# Usage: MUTATE_BASE=<rev> tests/workflow-changed.sh <workflow> >>"$GITHUB_OUTPUT"
+# Print changed=false when no input of <area> changed since the merge base of
+# HEAD with MUTATE_BASE, and changed=true otherwise: when one did, when the diff
+# cannot be computed, and when MUTATE_BASE is unset. ci.yml's plan job asks it
+# for each area, and the area's jobs skip on changed=false. The diff and the
+# paths every area takes in (.github/workflows/, flake.nix, flake.lock) are
+# tests/lib/mutate.sh's, as for the mutation runners. darwin is ci.yml's
+# macos-stock and macos-nix jobs, which run the checks that need macOS for
+# shell, nix and bootstrap.
+# Usage: MUTATE_BASE=<rev> tests/workflow-changed.sh <area>
 set -euo pipefail
 # shellcheck source=tests/lib/mutate.sh
 source "$(dirname "$0")/lib/mutate.sh"
@@ -16,8 +17,8 @@ shell=(home nix profiles tests scripts/pre-wipe-inventory.sh scripts/pr-conflict
 nix=(.gitignore docs/design.md home hosts nix tests scripts/op-documents-store.sh)
 bootstrap=(scripts/bootstrap.sh spec/bootstrap.tla hosts/wsl.nix profiles/work.example tests/bootstrap.sh tests/mutate-bootstrap.sh)
 
-# This script and its helper decide for every workflow, so a change to either
-# runs them all.
+# This script and its helper decide for every area, so a change to either runs
+# them all.
 mutate_inputs tests/workflow-changed.sh tests/lib
 case ${1-} in
 shell) mutate_inputs "${shell[@]}" ;;
@@ -37,7 +38,7 @@ darwin)
   done
   ;;
 *)
-  echo "unknown workflow '${1-}': want shell, hooks, agents, nix, spec, bootstrap or darwin" >&2
+  echo "unknown area '${1-}': want shell, hooks, agents, nix, spec, bootstrap or darwin" >&2
   exit 2
   ;;
 esac

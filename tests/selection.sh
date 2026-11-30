@@ -40,7 +40,7 @@ check helper-directory runs tests/lib/mutate.sh
 check second-path-matches runs README.md tests/ssh.sh
 check sibling-of-input-file skips nix/ssh_config.bak nix/home.nix
 check prefix-of-input-directory skips home2/file tests/library.sh
-check workflow runs .github/workflows/shell.yml
+check workflow runs .github/workflows/ci.yml
 check flake-lock runs flake.lock
 check flake-nix runs flake.nix
 check empty-path-only skips ''
