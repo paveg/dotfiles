@@ -29,13 +29,15 @@
       "Read(**/*secret*)",
       "Read(**/.netrc)",
       "Read(**/.npmrc)",
-      "Edit(~/.claude/settings.json)",
-      "Edit(~/.claude/hooks/**)"
+      "Edit(~/.claude/settings.json)"
     ],
     "disableBypassPermissionsMode": "disable",
     "allow": [
       "Bash(gh pr checks)",
       "Bash(gh pr view)"
+    ],
+    "ask": [
+      "Edit(~/.claude/hooks/**)"
     ]
   },
   "autoMode": {

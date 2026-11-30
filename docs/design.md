@@ -344,7 +344,7 @@ Pure evaluation cannot read `~/.config/dots-work/` (absolute paths outside the f
 - `allow` holds no database client and no command whose subcommands include a destructive one (`gh pr merge`, `gh repo delete`, `gh release delete`). Auto mode's classifier decides those (below), and the database guard and the classifier decide a client.
 - `git reset` and `git rebase` are `ask`, not `deny`. They are routine on a feature branch, but `git reset --hard` discards uncommitted work that no reflog holds, so a person confirms each. An `ask` rule with a command pattern still prompts in auto mode.
 - A `deny` or `ask` prefix rule matches the order Claude usually writes, not every spelling (`Bash(git push --force *)` misses `git push origin main --force`). What must hold whatever the spelling is enforced elsewhere: branch protection on GitHub, the sandbox, or a guard hook.
-- `Edit(~/.claude/settings.json)` and `Edit(~/.claude/hooks/**)` are denied, and `permissions.disableBypassPermissionsMode` is `"disable"`.
+- `Edit(~/.claude/settings.json)` is denied, `Edit(~/.claude/hooks/**)` is `ask` (the guards run from the store, so nothing under `~/.claude/hooks` is one), and `permissions.disableBypassPermissionsMode` is `"disable"`.
 
 **Permission tiers for unattended runs** ([ADR 0013](adr/0013-permission-tiers-for-unattended-runs.md)). An agent started from Orca's mobile app must not wait on a prompt (goal 9), while irreversible actions stay blocked. `settings.common.json` holds the tiers, so they reach `settings.json` on every host and profile:
 

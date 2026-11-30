@@ -356,11 +356,14 @@ check_tiers() { # <side> <settings-file>
   else
     fail "tier-never-allow-$side" "$out"
   fi
-  # The agent cannot repoint a hook by editing the file the switch generates or
-  # a hook under ~/.claude/hooks, nor turn every check off with bypass mode
-  # (design.md, "Generated settings.json").
-  check "settings-edit-deny-$side" "permissions.deny lacks Edit(~/.claude/settings.json) or Edit(~/.claude/hooks/**)" \
-    jq -e '.permissions.deny | index("Edit(~/.claude/settings.json)") != null and index("Edit(~/.claude/hooks/**)") != null' "$file"
+  # The agent cannot repoint a hook by editing the file the switch generates,
+  # asks before editing anything under ~/.claude/hooks (the guards run from the
+  # store, so nothing there is one), and cannot turn every check off with
+  # bypass mode (design.md, "Generated settings.json").
+  check "settings-edit-deny-$side" "permissions.deny lacks Edit(~/.claude/settings.json)" \
+    jq -e '.permissions.deny | index("Edit(~/.claude/settings.json)") != null' "$file"
+  check "hooks-edit-ask-$side" "permissions.ask lacks Edit(~/.claude/hooks/**)" \
+    jq -e '.permissions.ask | index("Edit(~/.claude/hooks/**)") != null' "$file"
   check "bypass-disabled-$side" "permissions.disableBypassPermissionsMode is not \"disable\"" \
     jq -e '.permissions.disableBypassPermissionsMode == "disable"' "$file"
   # "$defaults" keeps the built-in rules; a list without it replaces them.
@@ -454,7 +457,7 @@ check merge-dedupe "a rule in both layers is not there exactly once" \
 check merge-appends "the profile's own rule does not follow the common rules" \
   jq -e --slurpfile c "$common" '.permissions.deny == $c[0].permissions.deny + ["Bash(merge-probe *)"]' "$merged"
 check merge-deep "keys only the profile has did not survive the merge" \
-  jq -e '.permissions.ask == ["Bash(ask-probe *)"] and .env.MERGE_PROBE == "1"' "$merged"
+  jq -e --slurpfile c "$common" '.permissions.ask == ($c[0].permissions.ask // []) + ["Bash(ask-probe *)"] and .env.MERGE_PROBE == "1"' "$merged"
 
 # After Orca has merged its entries (and its theme sync its theme key), a
 # switch overwrites the file and keeps Orca's entries, once each.
