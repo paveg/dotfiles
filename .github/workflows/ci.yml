@@ -290,6 +290,11 @@ jobs:
       - name: Check the diagram renderer's lint and arguments
         if: startsWith(matrix.shard, '0/')
         run: nix shell --inputs-from . nixpkgs#nodejs --command tests/excalidraw.sh
+      - name: Check that the diagram renderer's checks fail on a broken copy
+        if: startsWith(matrix.shard, '0/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          MUTATE_OS: linux
+        run: nix shell --inputs-from . nixpkgs#nodejs --command tests/mutate-excalidraw.sh
       - name: Check that each settings check fails on a deliberately broken generator
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
@@ -510,6 +515,11 @@ jobs:
       - name: Check that the settings checks that depend on macOS fail on a broken generator
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
         run: MUTATE_OS=macos tests/mutate-agents.sh
+      - name: Check that the render and isolation checks fail on a broken copy of the built renderer
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          MUTATE_OS: macos
+        run: nix shell --inputs-from . nixpkgs#nodejs --command tests/mutate-excalidraw.sh "$(nix build --no-link --print-out-paths .#excalidraw-render)/bin/excalidraw-render"
 
   spec:
     needs: [plan]

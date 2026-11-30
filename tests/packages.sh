@@ -64,6 +64,12 @@ if [[ $host == work-mac ]]; then
   commands+=(peco eksctl aws-sso-util)
   packages+=(peco eksctl aws-sso-util)
 fi
+# What nix/agents-home.nix adds for a Mac whose profile has the excalidraw-diagram
+# skill (docs/design.md "Diagram renderer").
+if [[ $host == personal-mac ]]; then
+  commands+=(excalidraw-render)
+  packages+=(excalidraw-render)
+fi
 # $ZDOTDIR/.zshrc sources share/<plugin>/<plugin>.zsh from the profiles on PATH.
 plugins=(zsh-autosuggestions zsh-syntax-highlighting)
 # home-manager puts these in home.packages itself, so the set under test is

@@ -7,14 +7,15 @@
 { pkgs }:
 let
   inherit (pkgs) lib;
-  skillDir = ../home/.claude/skills/personal/excalidraw-diagram;
+  # The skill's palette is the default the wrapper hands the renderer.
+  palette = ../home/.claude/skills/personal/excalidraw-diagram/references/color-palette.md;
   pnpm = pkgs.pnpm_10;
 
   renderer = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "excalidraw-renderer";
     # The @excalidraw/excalidraw release in pnpm-lock.yaml.
     version = "0.18.0";
-    src = skillDir + "/renderer";
+    src = ./excalidraw-renderer;
 
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs) pname version src;
@@ -38,10 +39,9 @@ let
     installPhase = ''
       runHook preInstall
       dir=$out/lib/excalidraw-renderer
-      mkdir -p "$dir/node_modules" "$dir/references"
+      mkdir -p "$dir/node_modules"
       cp -r dist page.html render.mjs lib.mjs package.json "$dir/"
       cp -rL node_modules/playwright-core "$dir/node_modules/"
-      cp ${skillDir + "/references/color-palette.md"} "$dir/references/color-palette.md"
       runHook postInstall
     '';
   });
@@ -49,7 +49,10 @@ in
 pkgs.writeShellApplication {
   name = "excalidraw-render";
   inheritPath = false;
-  text = ''exec ${lib.getExe pkgs.nodejs} ${renderer}/lib/excalidraw-renderer/render.mjs "$@"'';
+  text = ''
+    export EXCALIDRAW_PALETTE=''${EXCALIDRAW_PALETTE-${palette}}
+    exec ${lib.getExe pkgs.nodejs} ${renderer}/lib/excalidraw-renderer/render.mjs "$@"
+  '';
   passthru = { inherit renderer; };
   meta = {
     description = "Render an Excalidraw file to PNG and SVG offline, in Chrome cut off from every network";

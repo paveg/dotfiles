@@ -1,5 +1,5 @@
-// Whether Chrome, launched with the renderer's CHROME_ARGS, lets a page reach anything over HTTP, WebSocket,
-// or WebRTC's UDP. page.route is left out on purpose: it already refuses HTTP, and this checks the layer
+// Whether Chrome, launched the way the renderer launches it (launchChrome), lets a page reach anything over
+// HTTP, WebSocket, or WebRTC's UDP. page.route is left out on purpose: it already refuses HTTP, and this checks the layer
 // below it, which holds even if a request slips past the route.
 //
 //   node isolation.mjs <renderer lib dir> isolated   exit 0 when no listener heard anything
@@ -15,7 +15,7 @@ if (!libDir || !["isolated", "open"].includes(mode)) {
   console.error("usage: isolation.mjs <renderer lib dir> isolated|open");
   process.exit(2);
 }
-const { CHROME_ARGS } = await import(pathToFileURL(join(libDir, "lib.mjs")).href);
+const { launchChrome } = await import(pathToFileURL(join(libDir, "lib.mjs")).href);
 const { chromium } = createRequire(join(libDir, "render.mjs"))("playwright-core");
 
 const heard = { tcp: 0, udp: 0 };
@@ -32,11 +32,7 @@ await new Promise((done) => udp.bind(0, "127.0.0.1", done));
 const tcpPort = tcp.address().port;
 const udpPort = udp.address().port;
 
-const browser = await chromium.launch({
-  channel: "chrome",
-  headless: true,
-  args: mode === "isolated" ? CHROME_ARGS : [],
-});
+const browser = mode === "isolated" ? await launchChrome(chromium) : await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage();
   await page.goto("about:blank");

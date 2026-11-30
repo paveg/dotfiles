@@ -1,7 +1,7 @@
 ---
 name: excalidraw-diagram
 description: >-
-  Create Excalidraw diagram files (.excalidraw JSON) that make a visual argument, and render them to PNG to check the result. Use when the user asks to visualize a workflow, architecture, data flow, system, process, or concept as a diagram, or says "draw", "diagram", "visualize", "excalidraw", "図にして", "ダイアグラムを作って", "可視化して".
+  Create Excalidraw diagram files (.excalidraw JSON) that make a visual argument, and render them to PNG to check the result. Use when the user asks for a diagram of a workflow, architecture, data flow, system, process, or concept, or names Excalidraw ("excalidraw", "構成図", "図にして", "ダイアグラムを作って"). Not for charts or plots of data.
 ---
 
 # Excalidraw Diagram
@@ -84,20 +84,7 @@ Build the file section by section across several edits instead of one giant writ
 excalidraw-render path/to/diagram.excalidraw
 ```
 
-The PNG lands next to the input and its path is printed. Options:
-
-| Option             | Effect                                                                                                         |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `--output <png>`   | Where the PNG goes                                                                                             |
-| `--scale <n>`      | Device pixels per unit, default 2                                                                              |
-| `--png-width <px>` | Exact PNG width instead of `--scale`, for example twice the width a README displays                            |
-| `--width <px>`     | Largest drawing the page fits, default 1920                                                                    |
-| `--svg <svg>`      | Also write the SVG, at the diagram's own size                                                                  |
-| `--transparent`    | No background in the SVG or the PNG, for pages whose CSS supplies one                                          |
-| `--palette <file>` | Allowed colors: every hex code in that file. Default `references/color-palette.md`; `none` turns the check off |
-| `--check`          | Run the checks below and stop, without a browser                                                               |
-
-Before rendering, the file is checked. **Errors** stop it and write nothing: a duplicate id, a reference to a missing element, a color outside the palette. **Warnings** are printed and the render continues: a binding written on one side only, CJK outside Excalifont, emoji, a duplicate seed, a line whose size disagrees with its points. After rendering, every text is measured with the real fonts, and a text wider or taller than its container, or wider than its own declared `width`, is reported. The estimates in the templates are only a starting point; the measurement is the truth.
+The PNG lands next to the input and its path is printed. `excalidraw-render --help` lists the options (an exact `--png-width`, `--svg`, `--transparent`, a project's own `--palette`, `--check` without a browser) and what it checks. Before rendering, errors stop it and write nothing; warnings let it go on. After rendering, it measures every text with the real fonts and warns about text that does not fit. The size estimates in the templates are only a starting point; the measurement is the truth.
 
 Fix every warning, render again, then **Read the PNG** and judge it twice:
 
@@ -106,7 +93,7 @@ Fix every warning, render again, then **Read the PNG** and judge it twice:
 
 Edit the JSON, render again, and read the new PNG. Never report a diagram as finished from the JSON alone.
 
-`excalidraw-render` is built by home-manager on the Macs (docs/design.md "Diagram renderer") and drives the installed Google Chrome. It sends nothing anywhere: the page is served from the store, every other request is refused, and Chrome resolves no hostname and has no route out. If it exits non-zero listing blocked requests, the diagram references something outside the machine (for example a remote image URL); fix the diagram instead of loosening the renderer. `wsl` has no Chrome and so no renderer; there, write the file and say that it was not rendered.
+`excalidraw-render` sends nothing anywhere. If it exits non-zero listing blocked requests, the diagram references something outside the machine (for example a remote image URL); fix the diagram instead of loosening the renderer. If `excalidraw-render` is not on PATH, write the file and say that it was not rendered.
 
 ## Final checklist
 

@@ -12,6 +12,10 @@
 #   probe without them reaches every listener, so the probe can see a leak.
 # Usage: tests/excalidraw.sh [excalidraw-render]
 #        (without it, the checks that need the build and Chrome are skipped)
+# Env: EXCALIDRAW_RENDERER_DIR, the renderer source the guards load (default:
+#      nix/excalidraw-renderer); EXCALIDRAW_LIB_DIR and EXCALIDRAW_NODE, the
+#      built renderer and the Node the isolation probe uses (default: read from
+#      the wrapper). tests/mutate-excalidraw.sh sets them to a broken copy.
 set -uo pipefail
 
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -47,8 +51,8 @@ if [[ -z $render ]]; then
   echo "skip: render, isolation (no excalidraw-render given)"
 else
   fixtures=$repo_dir/tests/fixtures/excalidraw
-  lib_dir=$(dirname "$(grep -o '/nix/store/[^ ]*/render.mjs' "$render")")
-  node=$(grep -o '/nix/store/[^ ]*/bin/node' "$render")
+  lib_dir=${EXCALIDRAW_LIB_DIR:-$(dirname "$(grep -o '/nix/store/[^ ]*/render.mjs' "$render")")}
+  node=${EXCALIDRAW_NODE:-$(grep -o '/nix/store/[^ ]*/bin/node' "$render")}
   png_width() { od -An -tu1 -j16 -N4 "$1" | awk 'NF { print $1 * 16777216 + $2 * 65536 + $3 * 256 + $4 }'; }
   png_color_type() { od -An -tu1 -j25 -N1 "$1" | tr -d ' '; }
 

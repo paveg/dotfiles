@@ -13,6 +13,11 @@ export const CHROME_ARGS = [
   "--webrtc-ip-handling-policy=disable_non_proxied_udp",
 ];
 
+// The one way the renderer starts Chrome, so tests/excalidraw/isolation.mjs probes what a render runs.
+export function launchChrome(chromium) {
+  return chromium.launch({ channel: "chrome", headless: true, args: CHROME_ARGS });
+}
+
 export const CONTENT_TYPES = {
   ".html": "text/html",
   ".mjs": "text/javascript",

@@ -6,7 +6,9 @@ import { join, resolve } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const rendererDir = resolve(fileURLToPath(import.meta.url), "../../../home/.claude/skills/personal/excalidraw-diagram/renderer");
+// tests/mutate-excalidraw.sh points this at a broken copy.
+const rendererDir = process.env.EXCALIDRAW_RENDERER_DIR ?? resolve(fileURLToPath(import.meta.url), "../../../nix/excalidraw-renderer");
+const skillPalette = resolve(fileURLToPath(import.meta.url), "../../../home/.claude/skills/personal/excalidraw-diagram/references/color-palette.md");
 const { boundTextRoom, lintDiagram, locateAsset, parseDiagram, readPalette, resolveAsset, textFitWarnings } = await import(
   join(rendererDir, "lib.mjs")
 );
@@ -214,6 +216,22 @@ describe("lintDiagram", () => {
     assert.match(warnings.join("\n"), /arrow: box does not list it in boundElements, so it will not follow that shape/);
   });
 
+  test("warns on a shape that lists a binding its arrow or text does not make", () => {
+    const { errors, warnings } = lint([
+      box({
+        boundElements: [
+          { id: "label", type: "text" },
+          { id: "arrow", type: "arrow" },
+        ],
+      }),
+      label({ containerId: undefined }),
+      arrow({ endBinding: undefined }),
+    ]);
+    assert.deepEqual(errors, []);
+    assert.match(warnings.join("\n"), /box: boundElements lists label, which does not point back/);
+    assert.match(warnings.join("\n"), /box: boundElements lists arrow, which does not point back/);
+  });
+
   test("warns on CJK outside Excalifont and on emoji", () => {
     const { warnings } = lint([{ id: "t", type: "text", text: "日本語", fontFamily: 3 }, { id: "e", type: "text", text: "ok 👍", fontFamily: 5 }]);
     assert.match(warnings.join("\n"), /t: CJK text in fontFamily 3/);
@@ -272,7 +290,14 @@ describe("textFitWarnings", () => {
 });
 
 describe("render.mjs checks before the browser", () => {
-  const run = (...args) => spawnSync("node", [join(rendererDir, "render.mjs"), ...args], { encoding: "utf8" });
+  const env = (palette) => {
+    const copy = { ...process.env };
+    delete copy.EXCALIDRAW_PALETTE;
+    return palette === undefined ? copy : { ...copy, EXCALIDRAW_PALETTE: palette };
+  };
+  const runWith = (palette, ...args) =>
+    spawnSync("node", [join(rendererDir, "render.mjs"), ...args], { encoding: "utf8", env: env(palette) });
+  const run = (...args) => runWith(skillPalette, ...args);
   const diagram = (strokeColor) =>
     JSON.stringify({ type: "excalidraw", elements: [{ id: "box", type: "rectangle", strokeColor }] });
   const write = (name, content) => {
@@ -281,7 +306,17 @@ describe("render.mjs checks before the browser", () => {
     return file;
   };
 
-  test("--check passes a diagram on the default palette without rendering", () => {
+  test("--help lists every option and what the checks do", () => {
+    const result = runWith(undefined, "--help");
+    assert.equal(result.status, 0);
+    for (const option of ["--output", "--scale", "--png-width", "--width", "--svg", "--transparent", "--palette", "--check"]) {
+      assert.match(result.stdout, new RegExp(`\\s${option}\\b`));
+    }
+    assert.match(result.stdout, /Errors stop it and write nothing/);
+    assert.match(result.stdout, /Nothing is sent/);
+  });
+
+  test("--check passes a diagram on the palette without rendering", () => {
     const result = run(write("on-palette.excalidraw", diagram("#1d4ed8")), "--check");
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /on-palette\.excalidraw: ok/);
@@ -295,7 +330,13 @@ describe("render.mjs checks before the browser", () => {
     assert.match(result.stderr, /nothing written/);
   });
 
-  test("--palette takes the colors from any document, and none turns the check off", () => {
+  test("takes the palette from EXCALIDRAW_PALETTE, and checks no colour without it", () => {
+    const off = write("off.excalidraw", diagram("#ff0000"));
+    assert.equal(runWith(skillPalette, off, "--check").status, 1);
+    assert.equal(runWith(undefined, off, "--check").status, 0);
+  });
+
+  test("--palette overrides EXCALIDRAW_PALETTE, takes colors from any document, and none turns the check off", () => {
     const palette = write("house.md", "| Ink | `#ff0000` |");
     assert.equal(run(write("house.excalidraw", diagram("#ff0000")), "--check", "--palette", palette).status, 0);
     assert.equal(run(write("anything.excalidraw", diagram("#123456")), "--check", "--palette", "none").status, 0);

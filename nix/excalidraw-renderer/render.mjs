@@ -3,10 +3,36 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { CHROME_ARGS, CONTENT_TYPES, ORIGIN, lintDiagram, locateAsset, parseDiagram, readPalette, textFitWarnings } from "./lib.mjs";
+import { CONTENT_TYPES, ORIGIN, launchChrome, lintDiagram, locateAsset, parseDiagram, readPalette, textFitWarnings } from "./lib.mjs";
 
 const usage =
   "usage: excalidraw-render <file.excalidraw> [--output out.png] [--scale 2 | --png-width px] [--width 1920] [--svg out.svg] [--transparent] [--palette file|none] [--check]";
+
+const help = `${usage}
+
+Render an Excalidraw file to a PNG (and an SVG) offline, and check it. Prints the PNG's path.
+
+Options:
+  --output <png>     where the PNG goes (default: next to the input)
+  --scale <n>        device pixels per unit (default 2)
+  --png-width <px>   exact PNG width instead of --scale, for example twice the width a README shows
+  --width <px>       widest drawing the page fits (default 1920)
+  --svg <svg>        also write the SVG, at the diagram's own size, fonts embedded
+  --transparent      no background in the SVG or the PNG, for a page whose CSS supplies one
+  --palette <file>   the allowed colours are every hex code in <file>; "none" turns the check off
+                     (default: $EXCALIDRAW_PALETTE, or no colour check when that is unset)
+  --check            run the checks before rendering, then stop, without a browser
+
+Before rendering. Errors stop it and write nothing: a duplicate id, a reference to a missing
+element, a colour outside the palette. Warnings are printed and it goes on: a binding written on
+one side only, CJK text outside Excalifont (fontFamily 5, the only font that embeds CJK), emoji,
+a duplicate seed, a line whose size disagrees with its points, text and originalText that differ.
+
+After rendering. Each text is measured with the fonts the SVG embeds; text wider or taller than
+its container, or wider than its own width, is reported as a warning.
+
+Network. Nothing is sent: the page and its fonts come from the renderer, every other request is
+refused (and fails the render, writing nothing), and Chrome resolves no hostname and has no route out.`;
 
 function fail(message) {
   console.error(`render.mjs: ${message}`);
@@ -31,10 +57,15 @@ try {
       transparent: { type: "boolean", default: false },
       palette: { type: "string" },
       check: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
     },
   }));
 } catch (error) {
   fail(`${error.message}\n${usage}`);
+}
+if (values.help) {
+  console.log(help);
+  process.exit(0);
 }
 if (positionals.length !== 1) fail(usage);
 if (values.scale !== undefined && values["png-width"] !== undefined) fail("--scale and --png-width are alternatives; pass one");
@@ -58,12 +89,9 @@ try {
 }
 
 let palette = null;
-if (values.palette !== "none") {
-  // Beside the renderer in the store build, one level up in the skill's source tree.
-  const defaultPalette = ["references/color-palette.md", "../references/color-palette.md"]
-    .map((path) => join(rendererDir, path))
-    .find((path) => existsSync(path));
-  const paletteFile = resolve(values.palette ?? defaultPalette ?? join(rendererDir, "references/color-palette.md"));
+const paletteSource = values.palette ?? process.env.EXCALIDRAW_PALETTE;
+if (paletteSource && paletteSource !== "none") {
+  const paletteFile = resolve(paletteSource);
   if (!existsSync(paletteFile)) fail(`palette not found: ${paletteFile}`);
   palette = readPalette(readFileSync(paletteFile, "utf8"));
   if (palette.size === 0) fail(`${paletteFile} lists no hex colors`);
@@ -89,7 +117,7 @@ if (!existsSync(assets.bundleFile)) {
 const { chromium } = await import("playwright-core");
 let browser;
 try {
-  browser = await chromium.launch({ channel: "chrome", headless: true, args: CHROME_ARGS });
+  browser = await launchChrome(chromium);
 } catch (error) {
   fail(`could not launch Google Chrome (${error.message.split("\n")[0]}). Install Chrome and retry.`);
 }
