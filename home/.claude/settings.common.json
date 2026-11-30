@@ -22,6 +22,7 @@
       "Read(~/.config/sops/age/**)",
       "Read(~/Library/Application Support/sops/age/**)",
       "Read(~/.config/argocd/**)",
+      "Read(~/.argocd/**)",
       "Read(~/.docker/config.json)",
       "Read(~/.gnupg/**)",
       "Read(~/.saml2aws)",
