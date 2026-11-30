@@ -431,6 +431,35 @@ Entries owned by other tools:
 
 **Safe updates.** Hooks, skills, and scripts ship with tests that run in CI. Removing a rule from a guard's table, or changing its tier, fails the guard's test: every rule is proved on its own (its fixtures get its decision from the built guard, and the decision changes when only that rule is removed), and has near-miss commands it must not reach. A sample of other breaks of the tables, the normalizer and the build (`tests/mutate-hooks.sh`) fails it too; what the guards leave open is listed in ADR 0007. CI also generates `settings.json` and checks that it is valid JSON and contains the required hooks and Orca's entries, and that the macOS drop-in contains the guards, using `profiles/work.example/` for the work side (`tests/agents.sh`, with mutants in `tests/mutate-agents.sh`).
 
+### Diagram renderer
+
+The personal profile's `excalidraw-diagram` skill (`home/.claude/skills/personal/excalidraw-diagram/`) writes Excalidraw files and renders them, so the agent can read the PNG and fix what it sees. `excalidraw-render` does the rendering. It sends nothing anywhere: the diagram, its text included, never leaves the machine.
+
+**Where.** The skill links on every personal host. The renderer is installed only where the skill is and the host is a Mac (`nix/agents-home.nix`), because it drives the Google Chrome the Macs install as a cask. On `wsl` the skill says it cannot render. `work-mac` gets neither.
+
+**Build.** `nix/excalidraw-renderer.nix`. `fetchPnpmDeps` (fetcher version 5, `pnpm_10`) fetches the packages in the skill's `renderer/pnpm-lock.yaml` into a fixed-output path, for every platform, with `--ignore-scripts`; `pnpmConfigHook` installs them in the build `--offline --ignore-scripts --frozen-lockfile` (both read in the locked nixpkgs' `pkgs/build-support/node/fetch-pnpm-deps/`). So no package's lifecycle script runs, at fetch or at build. esbuild then bundles Excalidraw's `exportToSvg` and `FONT_FAMILY` into one file, and the output keeps only that bundle, the fonts, the page, the two scripts, the palette, and `playwright-core`. `excalidraw-render` is a `writeShellApplication` wrapper with `inheritPath = false` that runs `render.mjs` on nixpkgs' Node.
+
+**Dependencies, and why they are not reviewed one by one.** The lockfile holds 250 packages. 205 come from `@excalidraw/excalidraw` 0.18.0, and 141 of them end up in the bundle: Excalidraw does not tree-shake, so mermaid, elkjs, KaTeX and cytoscape come with `exportToSvg` (measured from esbuild's metafile on 2026-12-01). Reviewing 141 packages the way the Loki server was reviewed is out of proportion, so the review is of where they run instead:
+
+- No package code runs at fetch or build time (above). esbuild reads the files; it does not execute them.
+- On the Node side, the only npm package `render.mjs` imports is `playwright-core` 1.64.1 (Apache-2.0, Microsoft, no dependencies of its own).
+- The bundle runs only inside a Chrome page. Its input is the diagram's JSON and its output is an SVG and a measurement of each text. It cannot read files: the page's origin is `http://excalidraw.local`, served by `page.route`, not `file://`.
+- The page reaches no network, below. The worst a hostile package could do is draw the diagram wrong, which the agent sees in the PNG.
+
+The licences are MIT (Excalidraw, React), Apache-2.0 (playwright-core) and the SIL Open Font License (the bundled fonts: Excalifont, Xiaolai, and the rest), which the wrapper's `meta.license` lists for `tests/licenses.sh`. A new lockfile changes the fixed-output hash, so a dependency bump is a reviewed edit of `nix/excalidraw-renderer.nix`, never a silent drift.
+
+**Isolation.** Two layers:
+
+- `page.route` answers only the page, the bundle and the fonts, from the store, and aborts every other request. One aborted request fails the render with nothing written (`tests/excalidraw.sh`, `render-outbound-*`).
+- `page.route` sees only HTTP, so Chrome is also launched with `CHROME_ARGS` (`renderer/lib.mjs`): `--host-resolver-rules=MAP * ~NOTFOUND`, `--proxy-server=http://127.0.0.1:9` with `--proxy-bypass-list=<-loopback>` (loopback goes through the dead proxy too), and `--webrtc-ip-handling-policy=disable_non_proxied_udp`. Measured on 2026-12-01 with `tests/excalidraw/isolation.mjs`, a page that sends a fetch and a WebSocket to a local TCP listener and a STUN request to a local UDP listener: without the flags the listeners heard TCP 2 and UDP 4; with them, 0 and 0, on three runs. `--force-webrtc-ip-handling-policy`, the name first tried, left UDP 4, so the probe's control run is what proves the probe can see a leak, and both runs are checks.
+- Chrome's own traffic (update checks, Safe Browsing) goes through the same dead proxy; that it stays off the network is **Unverified**, since the probe watches only what a page sends.
+
+**Checks before and after rendering.** Before Chrome starts, `render.mjs` checks the file. Errors stop it with nothing written: a duplicate id, a reference to a missing element, a colour outside the palette (by default the skill's `references/color-palette.md`; `--palette <file>` takes every hex code in any file, so a project passes its own palette document). Warnings do not: a binding written on one side only, CJK outside Excalifont, emoji, a duplicate seed, a line whose size disagrees with its points. After rendering, every text is measured in the page with the fonts the SVG embeds, and text wider or taller than its container (Excalidraw's own room for bound text), or wider than its declared `width`, is reported.
+
+**Japanese.** Only Excalifont (`fontFamily: 5`) has a CJK fallback embedded in the export, Xiaolai (`font-family="Excalifont, Xiaolai, Segoe UI Emoji"` in the SVG); Nunito, Helvetica and Cascadia hand CJK to the system font of whoever renders or opens the file (measured on 2026-12-01). The skill therefore puts any text with CJK in Excalifont, and the check warns otherwise.
+
+**Tests.** `tests/excalidraw.sh`: on Linux in the `agents` job, the checks that need no build or browser (`tests/excalidraw/guards.test.mjs`); on macOS in `macos-nix`, with the built `excalidraw-render`, the render checks on `tests/fixtures/excalidraw/` and both isolation runs. The runner image's Chrome is what they drive; the hosts' Chrome is a cask that updates itself, so a Chrome that changes what these flags do is caught by CI only on a runner with the same version.
+
 ### Secrets
 
 See [ADR 0002](adr/0002-vaults-and-work-profile.md).

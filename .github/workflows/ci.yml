@@ -285,6 +285,11 @@ jobs:
       - name: Generate settings.json for the personal and work profiles and check it
         if: startsWith(matrix.shard, '0/')
         run: tests/agents.sh
+      # The checks that need no build or browser, on the pinned nixpkgs' Node;
+      # macos-nix renders with the built renderer.
+      - name: Check the diagram renderer's lint and arguments
+        if: startsWith(matrix.shard, '0/')
+        run: nix shell --inputs-from . nixpkgs#nodejs --command tests/excalidraw.sh
       - name: Check that each settings check fails on a deliberately broken generator
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
@@ -448,6 +453,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: exec bash tests/lib/side-by-side.sh --time-limit 300 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'
       # The build above makes each DOTFILES_BUILD=1 build a cache hit.
+      # The runner image has Google Chrome, which the renderer drives.
+      - name: Render with the built diagram renderer, and check that it reaches no network
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#nodejs --command tests/excalidraw.sh "$(nix build --no-link --print-out-paths .#excalidraw-render)/bin/excalidraw-render"
       - name: Check the macOS settings each switch owns, the gh wrapper, and the 1Password document steps, side by side
         if: ${{ !cancelled() }}
         run: |

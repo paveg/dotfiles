@@ -5,6 +5,7 @@
 .mcp.json
 .claude/worktrees/
 *.excalidraw
+!tests/fixtures/excalidraw/*.excalidraw
 *_TTrace_*.tla
 *_TTrace_*.bin
 home/.config/zsh/.zshrc.local

@@ -51,8 +51,9 @@
       wsl = import ./hosts/wsl.nix;
     in
     {
-      # The agent hook builds, the gh wrapper and the personal render and
-      # restore steps, exposed so that CI can build and test them.
+      # The agent hook builds, the gh wrapper, the personal render and
+      # restore steps, and on macOS the diagram renderer, exposed so that CI
+      # can build and test them.
       packages = nixpkgs.lib.genAttrs [ "aarch64-darwin" "x86_64-linux" ] (
         system:
         let
@@ -61,6 +62,9 @@
         import ./nix/agents.nix { inherit pkgs; }
         // import ./nix/ghtkn.nix { inherit pkgs; }
         // import ./nix/op-documents.nix { inherit pkgs; }
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          excalidraw-render = import ./nix/excalidraw-renderer.nix { inherit pkgs; };
+        }
       );
 
       darwinConfigurations = nixpkgs.lib.genAttrs [ "personal-mac" "work-mac" ] darwinHost;
