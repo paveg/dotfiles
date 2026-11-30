@@ -10,8 +10,8 @@
 # runs a tests/mutate*.sh script on a Linux runner runs on a push to main and a
 # manual run alone, and one on a macOS runner on the nightly schedule and a
 # manual run alone; each step's OS is known; the workflow has the triggers its
-# steps name, and a nightly one prints the commits since its last successful
-# nightly run; and no other step that runs a command skips pull requests.
+# steps name, and a nightly one prints, from a job that runs only nightly, the
+# commits since its last successful nightly run; and no other step that runs a command skips pull requests.
 # Usage: tests/mutation-coverage.sh [repo-dir]   (default: this checkout)
 set -uo pipefail
 
@@ -82,24 +82,24 @@ shards_complete() { # <os> <runner>
 # "<job>\t<kind>\t<os>\t<if>\t<step>" for each step of <workflow>: kind is
 # mutation for a step that runs a tests/mutate*.sh script (by name, or a matrix
 # runner through $RUNNER), check for any other step with a run: block, and setup
-# for a uses: step. os is where the step runs: linux, macos, or both, from a
-# runner.os test in its if:, or else from the job's runs-on and matrix, leaving
-# out the ubuntu-latest a job takes when the changes job skips every step.
+# for a uses: step. os is where the step runs: linux, macos, or both, from the
+# job's runs-on and matrix, leaving out the ubuntu-latest a job takes when the
+# changes job skips every step, narrowed by a runner.os test in its if:; a test
+# for an OS the job never runs on gives never-<OS>.
 steps_of() { # <workflow>
   awk '
     function flush(   where, linux, macos) {
       if (step != "") {
         kind = uses ? "setup" : "check"
         if (text ~ /tests\/mutate[A-Za-z0-9-]*\.sh|tests\/"\$RUNNER"/) kind = "mutation"
-        if (cond ~ /runner\.os == .macOS./) os = "macos"
-        else if (cond ~ /runner\.os == .Linux./) os = "linux"
-        else {
-          where = runs_on
-          sub(/changed == .false. && .ubuntu-latest. \|\|/, "", where)
-          if (where ~ /matrix\.os/) where = where " " matrix_os
-          linux = (where ~ /ubuntu-latest/); macos = (where ~ /macos-latest/)
-          os = linux && macos ? "both" : linux ? "linux" : macos ? "macos" : "unknown"
-        }
+        where = runs_on
+        sub(/changed == .false. && .ubuntu-latest. \|\|/, "", where)
+        if (where ~ /matrix\.os/) where = where " " matrix_os
+        linux = (where ~ /ubuntu-latest/); macos = (where ~ /macos-latest/)
+        # A runner.os test names the OS, but only one the job can run on.
+        if (cond ~ /runner\.os == .macOS./) os = macos ? "macos" : "never-macOS"
+        else if (cond ~ /runner\.os == .Linux./) os = linux ? "linux" : "never-Linux"
+        else os = linux && macos ? "both" : linux ? "linux" : macos ? "macos" : "unknown"
         # A tab is whitespace to read, so an empty if: prints as "-".
         printf "%s\t%s\t%s\t%s\t%s\n", job, kind, os, (cond == "" ? "-" : cond), step
       }
@@ -186,12 +186,16 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
     else
       fail "mutants-macos-nightly-$wf" "a macOS mutation step whose if: lacks \"&& $macos_rule\", or names another event:$wrong_macos"
     fi
-    if triggers "$workflow" schedule "- cron: '0 18 * * *'" && triggers "$workflow" workflow_dispatch; then
+    if triggers "$workflow" schedule "- cron: '17 18 * * *'" && triggers "$workflow" workflow_dispatch; then
       ok "mutants-on-schedule-$wf"
     else
-      fail "mutants-on-schedule-$wf" "it runs $macos_steps macOS mutation steps but no nightly schedule (cron '0 18 * * *') or manual run triggers it"
+      fail "mutants-on-schedule-$wf" "it runs $macos_steps macOS mutation steps but no nightly schedule (cron '17 18 * * *') or manual run triggers it"
     fi
-    if grep -qF -- '--event schedule' "$workflow" && grep -qF -- '--status success' "$workflow" &&
+    range_if=$(awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job = $1 } job == "nightly-range:" && /^    if:/ {
+      sub(/^    if:[[:space:]]*/, ""); print }' "$workflow")
+    if [[ $range_if != "github.event_name == 'schedule'" ]]; then
+      fail "nightly-range-$wf" "the nightly-range job's if: is '$range_if', not github.event_name == 'schedule'"
+    elif grep -qF -- '--event schedule' "$workflow" && grep -qF -- '--status success' "$workflow" &&
       grep -qF 'git log --oneline "$previous..HEAD"' "$workflow"; then
       ok "nightly-range-$wf"
     else
@@ -199,7 +203,7 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
     fi
   fi
   if [[ -n $unplaced ]]; then
-    fail "mutants-os-$wf" "a mutation step whose OS is not one of linux or macos; test runner.os in its if::$unplaced"
+    fail "mutants-os-$wf" "a mutation step whose OS is not one of linux or macos (test runner.os in its if:), or whose runner.os test names an OS its job never runs on:$unplaced"
   elif ((linux_steps + macos_steps > 0)); then
     ok "mutants-os-$wf"
   fi

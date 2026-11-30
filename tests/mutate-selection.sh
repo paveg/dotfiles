@@ -123,8 +123,20 @@ mutant 'a Linux mutation step runs on pull requests' run_coverage mutants-linux-
         run: tests/mutate-deny-paths.sh'
 mutant 'a mutation step in a job on both OSes does not say which one it runs on' run_coverage mutants-os-shell \
   .github/workflows/shell.yml "runner.os == 'Linux' && $linux_rule" "$linux_rule"
+mutant 'a mutation step tests a runner.os its job never runs on' run_coverage mutants-os-nix \
+  .github/workflows/nix.yml "$macos_rule
+        env:
+          DOTFILES_HOST: \${{ matrix.host }}
+        run: tests/mutate-macos-defaults.sh" "runner.os == 'Linux' && $linux_rule
+        env:
+          DOTFILES_HOST: \${{ matrix.host }}
+        run: tests/mutate-macos-defaults.sh"
+mutant 'the nightly range job runs on pull requests' run_coverage nightly-range-nix \
+  .github/workflows/nix.yml "    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest" "    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest"
 mutant 'a workflow with macOS mutation steps loses its nightly schedule' run_coverage mutants-on-schedule-nix \
-  .github/workflows/nix.yml "    - cron: '0 18 * * *'" "    - cron: '0 18 * * 0'"
+  .github/workflows/nix.yml "    - cron: '17 18 * * *'" "    - cron: '17 18 * * 0'"
 mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutants-on-main-agents mutants-on-schedule-agents' \
   .github/workflows/agents.yml '  workflow_dispatch:' '  release:'
 mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-agents \

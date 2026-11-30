@@ -2,16 +2,19 @@ name: shell
 
 # No path filter: every pull request reports shell-passed, so it can be
 # required. The changes job decides whether the steps run; a step runs unless
-# that decision is 'false', so a push or a nightly run, which skips it, runs
-# every step.
+# that decision is 'false', so a push, a nightly run, and a manual run, which
+# skip it, run every check step. Each mutation step names its own events: on
+# Linux a push to main and a manual run, on macOS the nightly run and a manual
+# run.
 on:
   push:
     branches: [main]
   pull_request:
-  # The macOS mutation steps run nightly, at 03:00 JST, off the push path, so a
-  # merge does not fill the macOS runner pool.
+  # The macOS mutation steps run nightly, at 03:17 JST, off the push path, so a
+  # merge does not fill the macOS runner pool. The off minute: GitHub delays,
+  # and may drop, runs scheduled on the hour.
   schedule:
-    - cron: '0 18 * * *'
+    - cron: '17 18 * * *'
   # A manual run takes every step, the mutation steps on both OSes included.
   workflow_dispatch:
 
