@@ -51,17 +51,12 @@ jobs:
           MUTATE_BASE: origin/${{ github.base_ref }}
         run: tests/workflow-changed.sh bootstrap >>"$GITHUB_OUTPUT"
 
-  # The script with every command it calls stubbed, on bash 5 and on macOS's
-  # bash 3.2.
+  # The script with every command it calls stubbed, on bash 5. The run under
+  # macOS's bash 3.2 is in nix.yml's macos job, the one macOS job of a run.
   stubbed:
     needs: changes
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    # With every step skipped, the job needs no macOS runner.
-    runs-on: ${{ needs.changes.outputs.changed == 'false' && 'ubuntu-latest' || matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.changed != 'false'
@@ -72,7 +67,7 @@ jobs:
         if: needs.changes.outputs.changed != 'false'
         run: tests/bootstrap.sh
       - name: Check that the bootstrap checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false' && runner.os == 'Linux' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: MUTATE_OS=linux tests/mutate-bootstrap.sh
 
   bootstrap-passed:

@@ -2,20 +2,14 @@ name: shell
 
 # No path filter: every pull request reports shell-passed, so it can be
 # required. The changes job decides whether the steps run; a step runs unless
-# that decision is 'false', so a push, a nightly run, and a manual run, which
-# skip it, run every check step. Each mutation step names its own events: on
-# Linux a push to main and a manual run, on macOS the nightly run and a manual
-# run.
+# that decision is 'false', so a push and a manual run, which skip it, run every
+# check step; the mutation steps run on those two alone. Linux only: the
+# checks that need macOS run in nix.yml's macos job, the one macOS job of a run.
 on:
   push:
     branches: [main]
   pull_request:
-  # The macOS mutation steps run nightly, at 03:17 JST, off the push path, so a
-  # merge does not fill the macOS runner pool. The off minute: GitHub delays,
-  # and may drop, runs scheduled on the hour.
-  schedule:
-    - cron: '17 18 * * *'
-  # A manual run takes every step, the mutation steps on both OSes included.
+  # A manual run takes the push path: every step, the mutation steps included.
   workflow_dispatch:
 
 permissions:
@@ -62,12 +56,7 @@ jobs:
   zsh:
     needs: changes
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    # With every step skipped, the job needs no macOS runner.
-    runs-on: ${{ needs.changes.outputs.changed == 'false' && 'ubuntu-latest' || matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.changed != 'false'
@@ -75,7 +64,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install zsh
-        if: needs.changes.outputs.changed != 'false' && runner.os == 'Linux'
+        if: needs.changes.outputs.changed != 'false'
         run: |
           sudo apt-get update
           sudo apt-get install --yes zsh
@@ -101,13 +90,13 @@ jobs:
         if: needs.changes.outputs.changed != 'false'
         run: tests/remote-commit.sh
       - name: Check how the workflows and mutation scripts are selected, split by OS and sharded
-        if: needs.changes.outputs.changed != 'false' && runner.os == 'Linux'
+        if: needs.changes.outputs.changed != 'false'
         run: |
           tests/selection.sh
           tests/workflow-selection.sh
           tests/mutation-coverage.sh
       - name: Check that each check fails on a broken copy
-        if: needs.changes.outputs.changed != 'false' && runner.os == 'Linux' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           MUTATE_OS=linux tests/mutate-selection.sh
           MUTATE_OS=linux tests/mutate-reply-language.sh
@@ -117,43 +106,6 @@ jobs:
           MUTATE_OS=linux tests/mutate-pre-wipe-inventory.sh
           MUTATE_OS=linux tests/mutate-pr-conflicts.sh
           MUTATE_OS=linux tests/mutate-remote-commit.sh
-      - name: Check that the checks that depend on macOS fail on a broken copy
-        if: needs.changes.outputs.changed != 'false' && runner.os == 'macOS' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        run: |
-          MUTATE_OS=macos tests/mutate-git.sh
-          MUTATE_OS=macos tests/mutate-ssh.sh
-          MUTATE_OS=macos tests/mutate.sh
-          MUTATE_OS=macos tests/mutate-pre-wipe-inventory.sh
-
-  # A nightly run tests every merge since the last good one at once. This job
-  # lists those commits, so a nightly failure can be traced to a merge.
-  nightly-range:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: List the commits since the last successful nightly run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WORKFLOW: shell.yml
-        run: |
-          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" --event schedule \
-            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
-          if [ -z "$previous" ]; then
-            echo "no earlier successful nightly run of $WORKFLOW: this run covers $(git rev-parse --short HEAD) and everything before it"
-          elif ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
-            echo "the last successful nightly run of $WORKFLOW tested $previous, which this checkout does not have"
-          else
-            echo "commits since the last successful nightly run of $WORKFLOW ($previous):"
-            git log --oneline "$previous..HEAD"
-          fi
 
   shell-passed:
     if: always()
