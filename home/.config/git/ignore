@@ -1,1 +1,6 @@
 .claude/worktrees/
+# macOS Finder metadata, and editor swap and backup files.
+.DS_Store
+._*
+*.swp
+*~

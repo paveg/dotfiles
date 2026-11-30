@@ -7,10 +7,15 @@ name: bootstrap-real
 # apt's zsh the login shell; only the Windows-side tools and the person's steps
 # are stubbed, as tests/bootstrap.sh stubs them. It has no pull_request
 # trigger, so it is no required check (docs/design.md, CI): it runs after every
-# merge and on a manual run, which may name a branch; only ci.yml runs nightly.
+# merge, nightly, and on a manual run, which may name a branch. It stays
+# outside ci.yml, so ci-passed never waits on it.
 on:
   push:
     branches: [main]
+  # At the minute of ci.yml's nightly run, off the hour, which GitHub delays
+  # and may drop.
+  schedule:
+    - cron: '17 18 * * *'
   workflow_dispatch:
 
 permissions:

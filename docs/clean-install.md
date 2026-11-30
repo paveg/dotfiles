@@ -161,7 +161,7 @@ Things that may go wrong (**Unverified**):
 
 ## wsl
 
-`scripts/bootstrap.sh wsl` sets up a clean WSL2 Ubuntu by itself: Determinate Nix, the home-manager switch, and zsh from apt as the login shell. CI runs that bootstrap for real on a Linux runner after every merge (`.github/workflows/bootstrap-real.yml`, [design: CI](design.md#ci)); it is not WSL2, so the Windows side is first checked on the real machine.
+`scripts/bootstrap.sh wsl` sets up a clean WSL2 Ubuntu by itself: Determinate Nix, the home-manager switch, and zsh from apt as the login shell. CI runs that bootstrap for real on a Linux runner after every merge and nightly (`.github/workflows/bootstrap-real.yml`, [design: CI](design.md#ci)); it is not WSL2, so the Windows side is first checked on the real machine.
 
 ### Is it ready?
 
