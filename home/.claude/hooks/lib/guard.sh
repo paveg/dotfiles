@@ -62,6 +62,8 @@ guard_name_start='(^|[^[:alnum:]_-])'
 # Anything a shell expands and a matcher cannot. Quotes, backslashes and
 # newlines are gone by the time a pattern runs, but one of these can still hold
 # a protected name apart or build one at run time.
+# SC2034: a guard without shape rules leaves it unused.
+# shellcheck disable=SC2034
 guard_expansion='[$`*?[{]'
 
 # The rule table, in three parallel arrays. A `deny` rule is an exact pattern: a
@@ -85,6 +87,8 @@ guard_rule() { # <id> <deny|ask> <lowercase ERE>
 
 # Two rules for "A and B in either order, anywhere in the command", because one
 # alternation would let a fixture for one order keep the other order alive.
+# SC2329: a guard without shape rules never calls it.
+# shellcheck disable=SC2329
 guard_rule_both_orders() { # <id> <deny|ask> <ERE A> <ERE B>
   guard_rule "$1" "$2" "$3.*$4"
   guard_rule "$1-reversed" "$2" "$4.*$3"
@@ -165,19 +169,17 @@ guard_rank() { # <verdict>
 
 # The shell deletes a backslash and the newline after it, so `.s\<newline>sh` is
 # one word. Inside single quotes and a quoted heredoc it does not: the client
-# gets both lines, and `DROP\<newline>DATABASE` is a verb and a noun. A newline
-# that is neither separates two commands, so a bare `cd` at the end of a line
-# is a move home, where a space would give it the next word as its argument.
-# The command is read three ways, and the stricter verdict stands.
+# gets both lines, and `DROP\<newline>DATABASE` is a verb and a noun. The
+# command is read both ways, and the stricter verdict stands.
 guard_decide() { # <command>
-  local -a pair_becomes=('' ' ' '') newline_becomes=(' ' ' ' ';') readings=(0 1 2)
+  local -a pair_becomes=('' ' ') readings=(0 1)
   local reading scan verdict strictest=''
-  # With no newline the three readings are the same text.
+  # With no newline the two readings are the same text.
   if [[ $1 != *$'\n'* ]]; then
     readings=(0)
   fi
   for reading in "${readings[@]}"; do
-    scan=$(guard_normalize "$1" "${pair_becomes[reading]}" "${newline_becomes[reading]}")
+    scan=$(guard_normalize "$1" "${pair_becomes[reading]}" ' ')
     scan=$(guard_drop_exempt_tokens "$scan")
     verdict=$(guard_classify "$scan")
     if (($(guard_rank "$verdict") > $(guard_rank "$strictest"))); then
