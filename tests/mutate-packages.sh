@@ -221,9 +221,13 @@ if runs common; then
   expect_caught_moved 'p10k-kubecontext p10k-warnings-after-false p10k-warnings-after-slow p10k-warnings-while-typing' \
     "the Kubernetes context is on line one's right side" "$p10k_config" "$p10k_kube" "$p10k_time"
 
-  # Line two's right side is hidden once a typed command reaches it.
-  expect_caught_moved 'p10k-aws p10k-warnings-while-typing' "the AWS profile is on line two's right side" \
+  # Line three's right side is hidden once a typed command reaches it.
+  expect_caught_moved 'p10k-aws p10k-warnings-while-typing' "the AWS profile is on line three's right side" \
     "$p10k_config" "$p10k_aws" $'    newline\n    # ip                    # ip address'
+
+  expect_caught p10k-warnings-own-line 'the prompt character shares line two with the warnings' \
+    "$p10k_config" $'    # =========================[ Line #3 ]=========================\n    newline                 # \\n\n    prompt_char' \
+    $'    prompt_char'
 
   expect_caught p10k-ssh-context 'the prompt leaves out user@host over SSH' \
     "$p10k_config" $'    context                 # user@hostname\n' ''
