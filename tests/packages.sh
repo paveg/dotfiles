@@ -492,8 +492,10 @@ if [[ -n ${path_profile-} ]]; then
   # unexpanded prompt into the capture.
   p10k_home=$work_dir/p10k-home
   p10k_repo=$p10k_home/work/dots-probe-repo
-  # 68 columns from ~, so that p10k shortens it.
-  p10k_outside=$p10k_home/work/probe-outside-a-repository/with-two-long-directory-names/leaf
+  # 69 columns from ~, so that p10k shortens it: cutting work to w leaves 66,
+  # cutting the next directory to p leaves exactly 41, and only cutting the
+  # third to w fits in 40. A cap anywhere from 41 to 80 leaves a longer path.
+  p10k_outside=$p10k_home/work/probe-outside-a-repository/with-a-thirty-column-directory/leaf
   mkdir -p "$p10k_home/.kube" "$p10k_repo/a/b" "$p10k_outside"
   cp -R "$repo_dir/home/." "$p10k_home/"
   ln -s "$path_profile" "$p10k_home/.nix-profile"
@@ -536,8 +538,20 @@ KUBE
           if zpty -r -t probe line; then out+=$line; else zselect -t 5; fi
         done
       }
-      drain 5
-      local read deadline
+      # Nothing is typed until start-up is over: a line typed during it runs
+      # before p10k has saved an instant prompt for the start directory, and
+      # the next terminal would start with none. Start-up is over once zle
+      # turns on bracketed paste. An instant prompt turns it on too, after
+      # saving the cursor with \e7, so each \e7 takes one more.
+      count() { # <string>: how many times it is in the capture
+        print -r -- $(( (${#out} - ${#${out//"$1"/}}) / ${#1} ))
+      }
+      local deadline=$((EPOCHREALTIME + 30))
+      while (( $(count $'\''\e[?2004h'\'') <= $(count $'\''\e7'\'') && EPOCHREALTIME < deadline )); do
+        drain 0.2
+      done
+      drain 1
+      local read
       for read; do
         case $read in
         outside) zpty -w probe "cd ${(q)outside}"; drain 2 ;;
@@ -659,7 +673,7 @@ KUBE
   # Line one: outside a repository a long path has its first directories cut
   # to their shortest unique prefix until it fits in 40 columns; inside one
   # the path starts at its root. Then the branch with its counts.
-  p10k_check p10k-dir-short outside 'text(1) | (capture("(?<d>~/[^ ]*leaf)") | .d) as $d | ($d | length) <= 40 and ($d | startswith("~/w/"))'
+  p10k_check p10k-dir-short outside 'text(1) | test(" ~/w/p/w/leaf ")'
   p10k_check p10k-dir-from-repo-root first 'text(1) | test("(^|[^/])dots-probe-repo/a/b ")'
   p10k_check p10k-git-status first 'text(1) | contains(" dots-probe-branch *1 +1 ?1 ")'
   # Line two's left side: the Kubernetes context and the AWS profile with its
@@ -679,17 +693,24 @@ KUBE
   p10k_check p10k-ssh-context wide 'text(1) | contains(" " + $user + "@")'
   p10k_check p10k-time wide 'text(1) | test(" [0-2][0-9]:[0-5][0-9]:[0-5][0-9]")'
   # Nothing printed during start-up, which the instant prompt of the
-  # 200-column terminal would answer with a warning.
-  if [[ -s $work_dir/p10k-wide.raw ]] && ! grep -q 'Console output during zsh initialization' "$work_dir"/p10k-*.raw; then
-    ok p10k-instant-prompt-quiet
+  # 200-column terminal would answer with a warning. That terminal has to
+  # start from an instant prompt for its silence to mean anything: before it
+  # first turns on bracketed paste, the capture saves the cursor and draws a
+  # prompt up to ❯. (The instant prompt leaves out kubecontext and aws.)
+  p10k_wide=$(cat "$work_dir/p10k-wide.raw" 2>/dev/null)
+  p10k_wide=${p10k_wide%%$'\e[?2004h'*}
+  if [[ $p10k_wide != *$'\e7'*❯* ]]; then
+    fail p10k-instant-prompt-quiet "the 200-column terminal starts with no instant prompt"
+  elif grep -q 'Console output during zsh initialization' "$work_dir"/p10k-*.raw; then
+    fail p10k-instant-prompt-quiet "a capture holds p10k's instant prompt warning"
   else
-    fail p10k-instant-prompt-quiet "the 200-column capture is missing, or a capture holds p10k's instant prompt warning"
+    ok p10k-instant-prompt-quiet
   fi
   # Every segment in the element lists, in each of its states, and each colour
   # the Git formatter writes on each vcs background, reads at 4.5:1 or more
   # under the Ghostty palette; a colour the checker cannot resolve fails too.
   if got=$(python3 -I "$repo_dir/tests/p10k-contrast.py" "$zsh_bin" "$repo_dir/home/.config/zsh/.p10k.zsh" \
-    "$repo_dir/home/.config/ghostty/config" 2>&1); then
+    "$repo_dir/home/.config/ghostty/config" "$path_profile/share/zsh-powerlevel10k/internal/p10k.zsh" 2>&1); then
     ok p10k-contrast
   else
     fail p10k-contrast "$(grep -v '^ok ' <<<"$got" | tr '\n' ';')"

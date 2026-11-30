@@ -199,6 +199,9 @@ if runs common; then
   expect_caught p10k-dir-short 'a long path is shortened only past 80 columns' \
     "$p10k_config" 'POWERLEVEL9K_DIR_MAX_LENGTH=40' 'POWERLEVEL9K_DIR_MAX_LENGTH=80'
 
+  expect_caught p10k-dir-short 'a long path is shortened only past 64 columns' \
+    "$p10k_config" 'POWERLEVEL9K_DIR_MAX_LENGTH=40' 'POWERLEVEL9K_DIR_MAX_LENGTH=64'
+
   expect_caught 'p10k-kubecontext p10k-kubecontext-prod-red-bold' 'the prompt leaves out the Kubernetes context' \
     "$p10k_config" "$p10k_kube" ''
 
@@ -240,6 +243,11 @@ if runs common; then
   expect_caught p10k-instant-prompt-quiet 'the config prints during start-up' \
     "$p10k_config" $'  # Zsh >= 5.1 is required.\n' $'  print -r -- probe-startup-noise\n  # Zsh >= 5.1 is required.\n'
 
+  # Past the probe's old fixed 5 s wait: typed into start-up, its first line
+  # left the next terminal without an instant prompt to warn from.
+  expect_caught p10k-instant-prompt-quiet 'start-up prints after 6 s' \
+    home/.config/zsh/.zshrc $'  source $ZDOTDIR/.zshrc.local\nfi\n' $'  source $ZDOTDIR/.zshrc.local\nfi\nsleep 6; echo dots-init-noise\n'
+
   expect_caught p10k-kubecontext-prod-red-bold 'a production Kubernetes context is not singled out' \
     "$p10k_config" $'KUBECONTEXT_CLASSES=(\n      \'*prod*\'  PROD\n' $'KUBECONTEXT_CLASSES=(\n'
 
@@ -265,6 +273,14 @@ if runs common; then
     "$p10k_config" 'AWS_PROD_CONTENT_EXPANSION="%B$' 'AWS_PROD_CONTENT_EXPANSION="$'
 
   # The contrast check reads the config itself, so these need no prompt.
+  # A class with no colours of its own is drawn in p10k's built-in ones:
+  # white on red for aws, white on magenta for kubecontext.
+  expect_caught p10k-contrast "a staging AWS class takes p10k's built-in colours" \
+    "$p10k_config" $'AWS_CLASSES=(\n      \'*prod*\'  PROD\n' $'AWS_CLASSES=(\n      \'*prod*\'  PROD\n      \'*stg*\'   STAGING\n'
+
+  expect_caught p10k-contrast "a staging Kubernetes class takes p10k's built-in colours" \
+    "$p10k_config" $'KUBECONTEXT_CLASSES=(\n      \'*prod*\'  PROD\n' $'KUBECONTEXT_CLASSES=(\n      \'*prod*\'  PROD\n      \'*stg*\'   STAGING\n'
+
   expect_caught p10k-contrast 'a non-production AWS profile is light grey on orange' \
     "$p10k_config" 'POWERLEVEL9K_AWS_DEFAULT_FOREGROUND=0' 'POWERLEVEL9K_AWS_DEFAULT_FOREGROUND=7'
 
