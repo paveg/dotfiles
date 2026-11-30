@@ -404,6 +404,12 @@ if runs per-user; then
 
       expect_caught homebrew-brewfile "$host gets an app of personal-mac's too" \
         "hosts/$host.nix" 'casks = [ "slack" ];' 'casks = [ "slack" "discord" ];'
+
+      expect_caught homebrew-brewfile "$host loses one of its formulae" \
+        "hosts/$host.nix" $'    "saml2aws"\n' ''
+
+      expect_caught homebrew-brewfile "the host's formulae are never added to the list" \
+        nix/darwin.nix $'  homebrew.brews = host.brews or [ ];\n' ''
     fi
 
     # An untrusted tap aborts activation on Homebrew 6.0.0 and later, so the

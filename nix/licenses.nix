@@ -63,9 +63,12 @@ in
       spotify = unfree;
       todoist-app = unfree;
     };
-    # The casks hosts/work-mac.nix adds.
+    # The casks and formulae hosts/work-mac.nix adds. Each formula's licence is
+    # nixpkgs' meta.license for the same package.
     work-mac = casks // {
       slack = unfree;
+      "openssl@3" = asl20;
+      saml2aws = mit;
     };
     # MoonBit inside WSL; the Windows side, by winget id, and the font, installed by hand.
     wsl = {

@@ -101,10 +101,11 @@ fi
 # launchd.user.envVariables on macOS, as <name>=<value>.
 launchd_vars=(ORCA_TELEMETRY_DISABLED=1 HOMEBREW_NO_ANALYTICS=1)
 # What `brew bundle` installs on macOS, as the Brewfile the built switch hands
-# it spells them: the macOS GUI apps of docs/design.md "Packages" and the tap
-# Orca comes from, which Homebrew 6.0.0 and later refuse untrusted. nix-darwin
-# marks a cask trusted by default, and that takes effect on a fully-qualified
-# name alone, so the plain casks carry the option without needing it.
+# it spells them: the macOS GUI apps and formulae of docs/design.md "Packages"
+# and the tap Orca comes from, which Homebrew 6.0.0 and later refuse untrusted.
+# nix-darwin marks a cask or formula trusted by default, and that takes effect
+# on a fully-qualified name alone, so the plain ones carry the option without
+# needing it.
 brewfile_lines=(
   'cask "1password", trusted: true'
   'cask "figma", trusted: true'
@@ -129,7 +130,11 @@ if [[ $host == personal-mac ]]; then
     'cask "todoist-app", trusted: true'
   )
 else
-  brewfile_lines+=('cask "slack", trusted: true')
+  brewfile_lines+=(
+    'brew "openssl@3", trusted: true'
+    'brew "saml2aws", trusted: true'
+    'cask "slack", trusted: true'
+  )
 fi
 # The flags that follow the Brewfile on every `brew bundle` the switch runs:
 # --no-upgrade from homebrew.onActivation.upgrade staying false, and nothing

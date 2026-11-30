@@ -81,6 +81,8 @@ in
     "stablyai/orca/orca"
   ]
   ++ host.casks;
+  # The host's own formulae, if it has any (hosts/<host>.nix).
+  homebrew.brews = host.brews or [ ];
 
   # $ZDOTDIR/.zshrc runs the one compinit, after it has put each profile's
   # completions on fpath, and sets its own prompt.
