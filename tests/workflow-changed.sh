@@ -13,7 +13,7 @@ source "$(dirname "$0")/lib/mutate.sh"
 # runs them all.
 mutate_inputs tests/workflow-changed.sh tests/lib
 case ${1-} in
-shell) mutate_inputs home nix profiles tests scripts/pre-wipe-inventory.sh scripts/pr-conflicts.sh ;;
+shell) mutate_inputs home nix profiles tests scripts/pre-wipe-inventory.sh scripts/pr-conflicts.sh scripts/remote-commit.sh ;;
 hooks)
   mutate_inputs home/.claude/hooks nix/agents.nix nix/ghtkn.nix nix/gh.sh nix/ghtkn-render.sh nix/op-documents.nix nix/op-documents-restore.sh hosts tests/hooks.sh tests/mutate-hooks.sh \
     tests/fixtures/hooks tests/reply-language.sh tests/fixtures/reply-language
