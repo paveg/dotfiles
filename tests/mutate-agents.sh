@@ -165,6 +165,13 @@ expect_caught_jq no-telemetry-personal 'the tracked personal profile exports pro
   home/.claude/settings.personal.json '.env.OTEL_LOG_USER_PROMPTS = "true"'
 expect_caught_jq 'no-telemetry-work no-telemetry-no-profile' 'telemetry is turned on in the common settings' \
   home/.claude/settings.common.json '. + {env: {CLAUDE_CODE_ENABLE_TELEMETRY: "1"}}'
+expect_caught_jq 'settings-edit-deny-personal settings-edit-deny-work' 'the agent may edit settings.json' \
+  home/.claude/settings.common.json '.permissions.deny -= ["Edit(~/.claude/settings.json)"]'
+expect_caught_jq 'tier-soft-deny-personal tier-soft-deny-work tier-auto-mode-text-personal tier-auto-mode-text-work' \
+  'the classifier lets an agent edit a hook' \
+  home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Editing Claude Code'"'"'s hooks: ") | not))'
+expect_caught_jq 'bypass-disabled-personal bypass-disabled-work' 'bypass mode stays available' \
+  home/.claude/settings.common.json 'del(.permissions.disableBypassPermissionsMode)'
 expect_caught_jq 'tier-soft-deny-personal tier-soft-deny-work tier-auto-mode-text-personal tier-auto-mode-text-work' \
   'the classifier lets an agent run sudo or a switch' \
   home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Root through sudo: ") | not))'

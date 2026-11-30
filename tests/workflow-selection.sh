@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
-# Check how tests/workflow-changed.sh decides whether a workflow's checks run on
-# a pull request, through git in a throwaway repository. For each workflow, a
-# change to a path its pull_request paths filter matched before every workflow
-# ran on every pull request runs it, one path per entry of that filter, and so
-# does a change to the decision itself; README.md or docs/adr/ alone does not.
-# The macOS jobs (darwin) run on a change to an input of shell, nix or
-# bootstrap, and not on docs/design.md or the other models under spec/ alone.
-# An unset MUTATE_BASE, a base git does not know, a base with no merge base, a
-# shallow clone, an input whose name git would quote, a deleted input and an
-# input moved out of the inputs all run it, every workflow guards the decision
-# code against deciding for itself, as ci.yml's plan does, whose macOS jobs skip
-# on the darwin area alone, and an unknown workflow name fails. On a
-# pull request the decision gates the configuration checks alone: the mutation
-# steps skip every pull request and run on a push to main, where push-runs
-# shows the decision runs every step (tests/mutation-coverage.sh checks that
-# wiring).
+# Check how tests/workflow-changed.sh decides whether an area of ci.yml runs on
+# a pull request, through git in a throwaway repository. For each area, a
+# change to a path the pull_request paths filter of the workflow it replaced
+# matched runs it, one path per entry of that filter, and so does a change to
+# the decision itself; README.md or docs/adr/ alone does not. The macOS jobs
+# (darwin) run on a change to an input of shell, nix or bootstrap, and not on
+# docs/design.md or the other models under spec/ alone. An unset MUTATE_BASE,
+# a base git does not know, a base with no merge base, a shallow clone, an
+# input whose name git would quote, a deleted input and an input moved out of
+# the inputs all run it; ci.yml's plan guards the decision code against
+# deciding for itself and asks it for every area, and its macOS jobs skip on
+# the darwin area alone; and an unknown area fails. On a pull request the
+# decision gates the configuration checks alone: the mutation steps skip every
+# pull request and run on a push to main, where push-runs shows the decision
+# runs every step (tests/mutation-coverage.sh checks that wiring).
 # Usage: tests/workflow-selection.sh [script [helper]]
 #        (default: tests/workflow-changed.sh and tests/lib/mutate.sh)
 set -uo pipefail
@@ -65,14 +64,14 @@ change() { # <path>...
   fixture_git -C "$repo" commit -qm case
 }
 
-# What the script prints for <workflow> in <checkout>, run under `env <env>...`.
+# What the script prints for <area> in <checkout>, run under `env <env>...`.
 decide() { # <checkout> <workflow> <env>...
   local checkout=$1 workflow=$2
   shift 2
   env "$@" bash "$checkout/tests/workflow-changed.sh" "$workflow" 2>/dev/null
 }
 
-# Each <path>, changed alone, must print changed=<want> for <workflow>.
+# Each <path>, changed alone, must print changed=<want> for <area>.
 expect() { # <name> <workflow> <true|false> <path>...
   local name=$1 workflow=$2 want=$3 path got wrong=
   shift 3
@@ -88,7 +87,7 @@ expect() { # <name> <workflow> <true|false> <path>...
   fi
 }
 
-# What every workflow takes in, then each workflow's old paths filter.
+# What every area takes in, then the old paths filter of each area's workflow.
 every=(flake.nix flake.lock .github/workflows/case.yml tests/workflow-changed.sh tests/lib/mutate.sh)
 expect shell-runs shell true "${every[@]}" home/case nix/case profiles/case tests/case scripts/pre-wipe-inventory.sh \
   scripts/pr-conflicts.sh scripts/remote-commit.sh
@@ -148,29 +147,6 @@ mkdir -p "$repo/docs"
 fixture_git -C "$repo" mv home/kept docs/kept
 fixture_git -C "$repo" commit -qm case
 is rename-out-runs changed=true "$(decide "$repo" shell MUTATE_BASE=main)"
-
-# The changes job of every workflow runs every check when the decision code
-# changed, before the pull request's own copy of it decides.
-for workflow in shell hooks agents nix spec bootstrap; do
-  file=$repo_dir/.github/workflows/$workflow.yml
-  if grep -qF 'git diff --quiet "origin/$BASE...HEAD" -- tests/workflow-changed.sh tests/lib' "$file" &&
-    grep -qF "changed: \${{ steps.guard.outputs.self == 'true' && 'true' || steps.inputs.outputs.changed }}" "$file"; then
-    ok "$workflow-guards-its-decision"
-  else
-    fail "$workflow-guards-its-decision" "$file lacks the guard on tests/workflow-changed.sh and tests/lib"
-  fi
-done
-# The macOS jobs decide from their own output, under the same guard: every
-# runs-on that names a macOS runner takes it from that output.
-file=$repo_dir/.github/workflows/nix.yml
-darwin_runs_on="    runs-on: \${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}"
-if grep -qF "darwin: \${{ steps.guard.outputs.self == 'true' && 'true' || steps.darwin.outputs.changed }}" "$file" &&
-  grep -qF 'run: tests/workflow-changed.sh darwin >>"$GITHUB_OUTPUT"' "$file" &&
-  grep -qxF "$darwin_runs_on" "$file" && ! grep -E '^ +runs-on:.*macos' "$file" | grep -vqxF "$darwin_runs_on"; then
-  ok darwin-guards-its-decision
-else
-  fail darwin-guards-its-decision "$file lacks the darwin output under the guard or its decision step, or a macOS job's runs-on does not come from it"
-fi
 
 # ci.yml's plan runs every area under the same guard, asks the decision for
 # each area by name, and its macOS jobs skip on the darwin area alone

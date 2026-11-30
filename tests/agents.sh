@@ -339,7 +339,8 @@ tier_hard_deny='[["Force-push to main: ", "--force"], ["Destructive database com
   ["Unsuppressed 1Password writes: ", "op item"], ["Merge around the rulesets: ", "gh pr merge --admin"]]'
 tier_soft_deny='[["Force-push to a pull request branch: ", "force push"], ["Posting outside GitHub and Linear: ", "Linear"],
   ["Recursive delete outside scratch space: ", "rm -rf"], ["Changing gh'\''s default repository: ", "gh repo set-default"],
-  ["Editing git remotes: ", "git remote set-url"], ["Root through sudo: ", "just switch"]]'
+  ["Editing git remotes: ", "git remote set-url"], ["Editing Claude Code'\''s hooks: ", "~/.claude/hooks"],
+  ["Root through sudo: ", "just switch"]]'
 
 tier_decisions() { # <settings-file> <command>...   "<decision> <command>" per line
   jq -nr --slurpfile s "$1" "$tier_model"'
@@ -360,6 +361,13 @@ check_tiers() { # <side> <settings-file>
   else
     fail "tier-never-allow-$side" "$out"
   fi
+  # The agent cannot repoint a hook by editing the file the switch generates,
+  # nor turn every check off with bypass mode (design.md, "Generated
+  # settings.json"). Hook edits go to the classifier (soft_deny), not a prompt.
+  check "settings-edit-deny-$side" "permissions.deny lacks Edit(~/.claude/settings.json)" \
+    jq -e '.permissions.deny | index("Edit(~/.claude/settings.json)") != null' "$file"
+  check "bypass-disabled-$side" "permissions.disableBypassPermissionsMode is not \"disable\"" \
+    jq -e '.permissions.disableBypassPermissionsMode == "disable"' "$file"
   # "$defaults" keeps the built-in rules; a list without it replaces them.
   check "tier-hard-deny-$side" "autoMode.hard_deny lacks \$defaults or a tier entry, each exactly once" \
     jq -e --argjson want "$tier_hard_deny" \
