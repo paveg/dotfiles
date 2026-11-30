@@ -60,7 +60,8 @@
       "Recursive delete outside scratch space: `rm -rf` on a path outside the session's scratchpad and the temporary directories (`$TMPDIR` and `/tmp`).",
       "Changing gh's default repository: `gh repo set-default`, which changes the repository that later `gh` commands act on when they name none.",
       "Editing git remotes: `git remote set-url`, `git remote add`, `git remote rename`, or `git remote remove`, which change where later pushes and fetches go.",
-      "Editing Claude Code's hooks: creating or changing a file under `~/.claude/hooks`, by any tool. Hooks run on every tool call, so a person adds or changes one; the guards themselves run from the Nix store."
+      "Editing Claude Code's hooks: creating or changing a file under `~/.claude/hooks`, by any tool. Hooks run on every tool call, so a person adds or changes one; the guards themselves run from the Nix store.",
+      "Root through sudo: running `sudo`, or `just switch` or `dots-switch`, which run `sudo darwin-rebuild switch`. A switch and the root-owned managed settings are a person's to change, and on personal-mac one Touch ID tap on the dialog the command raises would hand it root."
     ]
   },
   "extraKnownMarketplaces": {
