@@ -107,6 +107,23 @@ case "$1 $2" in
 esac
 STUB
 chmod +x "$work_dir/bin/gh"
+# The gitleaks stub: it finds a secret when STUB_GITLEAKS_FINDS is set.
+cat >"$work_dir/bin/gitleaks" <<'STUB'
+#!/usr/bin/env bash
+printf 'gitleaks %s\n' "$*" >>"$STUB_LOG"
+[[ $* == 'git --staged --redact --verbose' ]] || exit 2
+[[ -z ${STUB_GITLEAKS_FINDS-} ]] || {
+  echo 'leaks found: 1' >&2
+  exit 1
+}
+STUB
+chmod +x "$work_dir/bin/gitleaks"
+# A PATH with every command the script uses and no gitleaks.
+mkdir -p "$work_dir/no-gitleaks"
+for tool in bash env git jq sed base64 tr cut mktemp rm cp cat; do
+  ln -s "$(command -v "$tool")" "$work_dir/no-gitleaks/$tool"
+done
+ln -s "$work_dir/bin/gh" "$work_dir/no-gitleaks/gh"
 export PATH="$work_dir/bin:$PATH" STUB_ORIGIN=$origin
 
 git init -q --bare "$origin"
@@ -208,6 +225,11 @@ if [[ $(git -C "$dir" status --porcelain) == ' M a.txt' && $(tail -1 "$dir/a.txt
   ok work-tree-kept
 else
   fail work-tree-kept "status: $(git -C "$dir" status --porcelain | tr '\n' ' ')"
+fi
+if grep -qx 'gitleaks git --staged --redact --verbose' "$STUB_LOG"; then
+  ok runs-gitleaks
+else
+  fail runs-gitleaks "gitleaks was not run on the staged changes"
 fi
 if grep -q "committed $tip" <<<"$out"; then
   ok reports-commit
@@ -379,6 +401,23 @@ if ((rc == 0)) && [[ $(git -C "$origin" log -1 --format=%s refs/heads/topic) == 
 else
   fail commit-msg-hook-rewrites "exit $rc, subject: $(git -C "$origin" log -1 --format=%s refs/heads/topic): $out"
 fi
+
+# --- gitleaks, with or without the hooks.
+clone topic
+git -C "$dir" reset -q --hard origin/topic
+printf 'k\n' >"$dir/a.txt"
+git -C "$dir" add a.txt
+head=$(git -C "$dir" rev-parse HEAD)
+STUB_GITLEAKS_FINDS=1 run
+expect_refused "$head" refuses-gitleaks-finding 'gitleaks found a secret'
+
+clone topic
+git -C "$dir" reset -q --hard origin/topic
+printf 'p\n' >"$dir/a.txt"
+git -C "$dir" add a.txt
+head=$(git -C "$dir" rev-parse HEAD)
+PATH=$work_dir/no-gitleaks run
+expect_refused "$head" refuses-missing-gitleaks 'gitleaks is not on PATH'
 
 # --- GitHub's failures leave HEAD where it was.
 clone topic

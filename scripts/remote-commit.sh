@@ -7,7 +7,8 @@
 # from ghtkn (docs/adr/0004-github-auth-ghtkn.md).
 #
 # It commits what `git commit` would: the index against HEAD, after the
-# pre-commit and commit-msg hooks `git commit` would run. It refuses what
+# pre-commit and commit-msg hooks `git commit` would run, and after gitleaks on
+# the staged changes, which it runs itself and requires. It refuses what
 # the mutation cannot express rather than commit something else: a new file
 # that is executable (GitHub creates every new file as 100644), a mode change,
 # a symlink or a submodule. A modified file keeps its mode, 100755 included.
@@ -82,6 +83,12 @@ cp "$message_file" "$work/message"
 git hook run --ignore-missing pre-commit || die "the pre-commit hook failed; nothing was sent"
 git hook run --ignore-missing commit-msg -- "$work/message" || die "the commit-msg hook failed; nothing was sent"
 message_file=$work/message
+
+# gitleaks on the staged changes whether or not the hooks are installed: a
+# clone without `lefthook install` runs no pre-commit hook at all, and the
+# repository is public the moment GitHub has the commit.
+command -v gitleaks >/dev/null || die "gitleaks is not on PATH, so the staged changes cannot be checked for secrets; nothing was sent"
+gitleaks git --staged --redact --verbose >&2 || die "gitleaks found a secret in the staged changes, or failed; nothing was sent"
 
 headline=$(sed -n 1p "$message_file")
 [[ -n ${headline//[[:space:]]/} ]] || die "the message file has no subject line"

@@ -62,6 +62,12 @@ expect_caught 'the commit-msg hook is not run' \
   'git hook run --ignore-missing commit-msg -- "$work/message" || die "the commit-msg hook failed; nothing was sent"' ':' commit-msg-hook-rewrites
 expect_caught 'the message is read before commit-msg rewrites it' 'message_file=$work/message' ':' commit-msg-hook-rewrites
 
+expect_caught 'gitleaks is not run' \
+  'gitleaks git --staged --redact --verbose >&2 || die "gitleaks found a secret in the staged changes, or failed; nothing was sent"' ':' runs-gitleaks refuses-gitleaks-finding
+expect_caught 'gitleaks checks the work tree, not the staged changes' 'gitleaks git --staged --redact' 'gitleaks git --redact' runs-gitleaks commits-index
+expect_caught 'a missing gitleaks is not named' \
+  'command -v gitleaks >/dev/null || die "gitleaks is not on PATH, so the staged changes cannot be checked for secrets; nothing was sent"' ':' refuses-missing-gitleaks
+
 # The remote branch.
 expect_caught 'a remote branch elsewhere is committed on' 'elif [[ $remote_head != "$head" ]]; then' 'elif false; then' refuses-remote-elsewhere
 expect_caught 'a missing remote branch is not created' 'gh api "repos/$repo/git/refs" -f "ref=refs/heads/$branch" -f "sha=$head" >/dev/null ||' 'false ||' creates-branch
