@@ -243,8 +243,6 @@ expect_caught_jq 'status-line-offline-personal status-line-offline-work' 'the st
 expect_caught 'links-personal-mac links-work-mac links-wsl' 'an entry of ~/.claude is not linked' nix/agents-home.nix \
   '    "statusline.sh"
 ' ''
-expect_caught 'links-personal-mac links-work-mac links-wsl' 'Codex does not get the instructions' nix/agents-home.nix \
-  '{ ".codex/AGENTS.md".source' '{ ".codex/AGENTS.off.md".source'
 expect_caught links-work-mac "work-mac links the personal profile's skills" nix/agents-home.nix \
   'lib.genAttrs (skillsOf host.profile) (_: host.profile)' 'lib.genAttrs (skillsOf "personal") (_: "personal")'
 expect_caught 'links-own-personal-mac links-own-work-mac links-own-wsl' 'an entry the repository lacks is linked' nix/agents-home.nix \

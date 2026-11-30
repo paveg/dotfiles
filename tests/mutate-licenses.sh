@@ -305,7 +305,7 @@ if [[ $host != wsl ]]; then
 
   expect_caught "no-entry-$h-jq" \
     'a Homebrew formula has no entry in nix/licenses.nix' \
-    nix/darwin.nix $'  nix.enable = false;\n' $'  nix.enable = false;\n  homebrew.brews = [ "jq" ];\n'
+    nix/darwin.nix 'homebrew.brews = host.brews or [ ];' 'homebrew.brews = (host.brews or [ ]) ++ [ "jq" ];'
 
   expect_caught "unread-$h-extraConfig" \
     'a Homebrew cask is given through homebrew.extraConfig, which the check does not read' \

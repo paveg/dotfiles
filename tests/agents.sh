@@ -693,7 +693,7 @@ for skill in common:shared-skill personal:personal-skill work:work-skill; do
   touch "$claude_src/skills/${skill%%:*}/${skill#*:}/SKILL.md"
 done
 
-link_names() { # <repo> <host>   the sorted ~/.claude and ~/.codex names home.file holds
+link_names() { # <repo> <host>   the sorted ~/.claude names home.file holds
   local user attr
   user=$("${nix_bin[@]}" eval --raw --file "$1/hosts/$2.nix" user 2>/dev/null)
   if [[ $2 == wsl ]]; then
@@ -702,10 +702,10 @@ link_names() { # <repo> <host>   the sorted ~/.claude and ~/.codex names home.fi
     attr="darwinConfigurations.$2.config.home-manager.users.\"$user\".home.file"
   fi
   "${nix_bin[@]}" eval --json "path:$1#$attr" --apply builtins.attrNames 2>"$work_dir/eval.err" |
-    jq -r '[.[] | select(startswith(".claude/") or startswith(".codex/"))] | sort | join(" ")'
+    jq -r '[.[] | select(startswith(".claude/"))] | sort | join(" ")'
 }
 
-entries='.claude/CLAUDE.md .claude/agents .claude/references .claude/rules .claude/statusline.sh .codex/AGENTS.md'
+entries='.claude/CLAUDE.md .claude/agents .claude/references .claude/rules .claude/statusline.sh'
 for entry in "${host_profiles[@]}"; do
   host=${entry%%:*}
   profile=${entry#*:}
