@@ -129,7 +129,7 @@ Two hook entries in the previous settings are not files: the `type: "agent"` Sto
 
 | Name | Purpose | Source | Proposal | Profile | Reason |
 |---|---|---|---|---|---|
-| `CLAUDE.md` | Global instructions: reply language, pointer to `workflow.md` | `home/dot_claude/CLAUDE.md` | keep | common | ADR 0003 links it, and the same file becomes `~/.codex/AGENTS.md`. design.md ("Environment facts for agents") adds four facts it does not hold yet |
+| `CLAUDE.md` | Global instructions: reply language, pointer to `workflow.md` | `home/dot_claude/CLAUDE.md` | keep | common | ADR 0003 links it. design.md ("Environment facts for agents") adds four facts it does not hold yet |
 | `statusline.sh` | One- or two-line status from the session JSON plus a cached `git status` | `home/dot_claude/executable_statusline.sh` | keep | common | ADR 0003 links it. The external commands it names are `cat`, `jq`, `git`, `awk`, and `date`; `jq` and `git` are in `nix/packages.nix` |
 | `settings.json`, common part | Advisor model, auto-mode environment, permissions, status line, hook registration, `claudeMdExcludes`, worktree base | `home/dot_claude/settings.json.tmpl` | keep | common | Goes into `settings.common.json` (ADR 0003). That file so far holds the same `Read(...)` deny rules as the previous one and nothing else; the remaining rules are rewritten to design.md's "Permission rules" forms, not carried over. Its `soft_deny` entry for `chezmoi init` has no use under Nix. **Flag**: `additionalDirectories` and the herdr hook are written with the chezmoi home-directory variable |
 | `settings.json`, personal part | Personal plugins, the `rust-skills` marketplace, `skipDangerousModePermissionPrompt` | `home/dot_claude/settings.json.tmpl` | keep | personal | Goes into `settings.personal.json`. The previous file sets both `skipDangerousModePermissionPrompt: true` (personal) and `disableBypassPermissionsMode: "disable"` (common), and design.md keeps only the latter; whether the former still does anything was not checked. `skillOverrides` is not personal: it sits outside every `business_use` conditional, so it applied on both machine kinds and belongs to the common part. Of its 18 entries, 6 turn off managed skills and 12 turn off unmanaged or plugin skills |
@@ -160,7 +160,7 @@ Two hook entries in the previous settings are not files: the `type: "agent"` Sto
 
 - **Plugin-provided**: everything under `~/.claude/plugins`.
 - **Live `~/.claude/skills/` entries that chezmoi never managed**: `gh-stack` (installed by a chezmoi `gh skill` script, not a managed file); `orca-cli`, `orca-computer-use`, `orca-linear`, `orchestration` (Orca's skills); the Cloudflare skills that match no installed plugin (`basin`, `cf-cli`, `gateway-workers`, `k2`, `nextjs-on-cloudflare`, `sandbox-sdk`, `workers-profiling`); and `feature`, `japanese-legal-proofreader`, `seo-affiliate-article`, `synced`, whose origin was not found.
-- **Outside `~/.claude`**: `home/dot_codex/` (Codex `AGENTS.md` and rules) and `home/dot_agents/` (a symlink to the skills directory).
+- **Outside `~/.claude`**: `home/dot_codex/` (Codex `AGENTS.md` and rules; not carried over, since Codex is no longer wired) and `home/dot_agents/` (a symlink to the skills directory).
 
 ## Summary
 
