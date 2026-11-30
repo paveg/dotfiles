@@ -36,9 +36,13 @@
     dir                     # current directory
     vcs                     # git status
     # =========================[ Line #2 ]=========================
+    # A line of their own, on the left, so that p10k never drops them and the
+    # command line still starts at column 1.
     newline                 # \n
     kubecontext             # kubernetes context, always on, so a production one is seen before Enter
     aws                     # aws profile and region, always on
+    # =========================[ Line #3 ]=========================
+    newline                 # \n
     prompt_char             # prompt symbol
   )
 
@@ -109,6 +113,8 @@
     # cpu_arch              # CPU architecture
     time                    # current time
     # =========================[ Line #2 ]=========================
+    newline
+    # =========================[ Line #3 ]=========================
     newline
     # ip                    # ip address and bandwidth usage for a specified network interface
     # public_ip             # public IP address

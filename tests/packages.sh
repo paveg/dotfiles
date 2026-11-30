@@ -599,9 +599,10 @@ KUBE
   # capture is replayed cell by cell (text, cursor moves, erases and colours,
   # all that zsh writes there). zle turns on bracketed paste once the prompt
   # is drawn, with the cursor on its last line, so the last `\e[?2004h` marks
-  # line two; line one is the row above it, and a command typed past the end
-  # of line two wraps onto the rows below. Earlier prompts, which the
-  # transient prompt has cut to `❯ <command>`, are the rows above line one.
+  # line three; lines one and two are the two rows above it, and a command
+  # typed past the end of line three wraps onto the rows below. Earlier
+  # prompts, which the transient prompt has cut to `❯ <command>`, are the rows
+  # above line one.
   # Each cell is [character, foreground, background, bold], a colour as
   # "r;g;b", "5;<index>", an SGR code or null.
   p10k_prompt() { # <read> <columns>
@@ -645,7 +646,7 @@ KUBE
           end)
       | .z as $z
       | [.rows[] | [(. // [])[] | . // [" ", null, null, false]]]
-      | if $z == null or $z < 1 then {p: [], before: []} else {p: .[$z - 1:], before: .[:$z - 1]} end' \
+      | if $z == null or $z < 2 then {p: [], before: []} else {p: .[$z - 2:], before: .[:$z - 2]} end' \
       <"$work_dir/p10k-$1.raw" >"$work_dir/p10k-$1.json" 2>>"$work_dir/p10k.err"
   }
   # A query on that prompt: <read> <jq expression>.
@@ -653,18 +654,17 @@ KUBE
     "$profile/bin/jq" -e --arg typed "$p10k_typed" --arg user "$(id -un)" '
       def row: map(.[0]) | join("");
       def text($n): .p[$n - 1] | row;
-      # Line two with the rows a typed command wrapped onto.
-      def typed_text: .p[1:] | map(row) | join("");
-      # Line two up to ❯: its left side, which p10k never drops and zsh never
-      # hides while a command is typed.
-      def left($n): text($n) | (index("❯") // length) as $i | .[:$i];
-      def warnings: left(2) | contains("probe-prod-ctx/probe-ns") and contains("probe-prod ap-northeast-1");
+      # Line three with the rows a typed command wrapped onto.
+      def typed_text: .p[2:] | map(row) | join("");
+      # Line two: the warnings alone, on a line whose left side p10k never
+      # drops and where a typed command never reaches.
+      def warnings: text(2) | contains("probe-prod-ctx/probe-ns") and contains("probe-prod ap-northeast-1");
       # An earlier prompt that ran <command>.
       def ran($cmd): any(.before[] | row; contains("❯ " + $cmd));
       # <name> on line <n>, every cell of it bold #1a1b26 on #f7768e.
       def warned($n; $name): .p[$n - 1] as $row | (text($n) | index($name)) as $i
         | $i != null and all($row[$i:$i + ($name | length)][]; .[1] == "26;27;38" and .[2] == "247;118;142" and .[3] == true);
-      (.p | length) >= 2 and ('"$2"')' "$work_dir/p10k-$1.json" >/dev/null 2>>"$work_dir/p10k.err"
+      (.p | length) >= 3 and ('"$2"')' "$work_dir/p10k-$1.json" >/dev/null 2>>"$work_dir/p10k.err"
   }
   for p10k_read in outside first false slow typing wide; do
     p10k_cols=82
@@ -689,19 +689,21 @@ KUBE
   p10k_check p10k-dir-short outside 'text(1) | test(" ~/w/p/w/leaf ")'
   p10k_check p10k-dir-from-repo-root first 'text(1) | test("(^|[^/])dots-probe-repo/a/b ")'
   p10k_check p10k-git-status first 'text(1) | contains(" dots-probe-branch *1 +1 ?1 ")'
-  # Line two's left side: the Kubernetes context and the AWS profile with its
-  # region before ❯, each bold #1a1b26 on Tokyo Night's red.
-  p10k_check p10k-kubecontext first 'left(2) | contains("probe-prod-ctx/probe-ns")'
-  p10k_check p10k-aws first 'left(2) | contains("probe-prod ap-northeast-1")'
+  # Line two: the Kubernetes context and the AWS profile with its region, and
+  # no ❯, each bold #1a1b26 on Tokyo Night's red.
+  p10k_check p10k-kubecontext first 'text(2) | contains("probe-prod-ctx/probe-ns")'
+  p10k_check p10k-aws first 'text(2) | contains("probe-prod ap-northeast-1")'
+  p10k_check p10k-warnings-own-line first '(text(2) | contains("❯") | not) and (text(3) | test("^❯"))'
   p10k_check p10k-kubecontext-prod-red-bold first 'warned(2; "probe-prod-ctx/probe-ns")'
   p10k_check p10k-aws-prod-red-bold first 'warned(2; "probe-prod ap-northeast-1")'
   # Both warnings stay on screen after a failed command, which turns ❯ red,
   # after a slow one, and while a long command is typed after ❯.
-  p10k_check p10k-warnings-after-false false 'ran("false") and (.p[1][] | select(.[0] == "❯") | .[1]) == "31" and warnings'
+  p10k_check p10k-warnings-after-false false 'ran("false") and (.p[2][] | select(.[0] == "❯") | .[1]) == "31" and warnings'
   p10k_check p10k-warnings-after-slow slow 'ran("sleep 3") and warnings'
   p10k_check p10k-warnings-while-typing typing '(typed_text | contains("❯ " + $typed)) and warnings'
-  # Earlier prompts are cut to ❯ and their command.
-  p10k_check p10k-transient-prompt slow 'any(.before[] | row | sub(" +$"; ""); . == "❯ false")'
+  # Earlier prompts are cut to ❯ and their command: line three alone would
+  # read the same, so the warnings line must be gone from them too.
+  p10k_check p10k-transient-prompt slow 'any(.before[] | row | sub(" +$"; ""); . == "❯ false") and all(.before[] | row; contains("probe-prod-ctx/probe-ns") | not)'
   # At 200 columns line one has room for user@host and the time on its right.
   p10k_check p10k-ssh-context wide 'text(1) | contains(" " + $user + "@")'
   p10k_check p10k-time wide 'text(1) | test(" [0-2][0-9]:[0-5][0-9]:[0-5][0-9]")'
