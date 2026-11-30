@@ -11,7 +11,7 @@ repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=tests/lib/mutate.sh
 source "$repo_dir/tests/lib/mutate.sh"
 
-copied=(flake.nix flake.lock hosts nix home profiles)
+copied=(flake.nix flake.lock hosts nix home profiles plugins .claude-plugin)
 copy_repo() { # <dir>
   local entry
   for entry in "${copied[@]}"; do
@@ -187,6 +187,24 @@ expect_caught_jq unifi-personal 'the UniFi marketplace points elsewhere' \
   home/.claude/settings.personal.json '.extraKnownMarketplaces["unifi-plugins"].source.repo = "someone/unifi-mcp"'
 expect_caught_jq unifi-not-work 'the UniFi plugin moves to the common settings' \
   home/.claude/settings.common.json '.enabledPlugins["unifi-network@unifi-plugins"] = true'
+expect_caught_jq homelab-obs-personal 'the homelab-obs marketplace points elsewhere' \
+  home/.claude/settings.personal.json '.extraKnownMarketplaces["dotfiles"].source.repo = "someone/dotfiles"'
+expect_caught_jq homelab-obs-personal 'homelab-obs is not enabled on the personal side' \
+  home/.claude/settings.personal.json 'del(.enabledPlugins["homelab-obs@dotfiles"])'
+expect_caught_jq homelab-obs-not-work 'homelab-obs moves to the common settings' \
+  home/.claude/settings.common.json '.enabledPlugins["homelab-obs@dotfiles"] = true'
+expect_caught_jq homelab-obs-listed 'the marketplace drops homelab-obs' \
+  .claude-plugin/marketplace.json '.plugins = []'
+expect_caught_jq homelab-obs-pinned 'the Loki server floats to latest' \
+  plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.loki.args[1] = "github.com/scottlepp/loki-mcp/cmd/server@latest"'
+expect_caught_jq homelab-obs-pinned 'the Prometheus server is unpinned' \
+  plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.prometheus.args[-1] = "prometheus-mcp-server"'
+expect_caught_jq homelab-obs-pinned 'the Loki URL gets a tracked default' \
+  plugins/homelab-obs/.claude-plugin/plugin.json '.userConfig.loki_url.default = "http://loki.invalid:3100"'
+expect_caught_jq homelab-obs-pinned 'a third server is added' \
+  plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.grafana = {command: "mcp-grafana"}'
+expect_caught_jq no-ipv4-settings 'an obs-01 address is committed to the plugin' \
+  plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.loki.env.LOKI_URL = "http://10.0.0.60:3100"'
 expect_caught_jq no-tracked-plugin-configs 'the UniFi options are committed to the personal settings' \
   home/.claude/settings.personal.json '.pluginConfigs = {"unifi-network@unifi-plugins": {options: {host: "unifi.invalid"}}}'
 expect_caught_jq no-telemetry-work 'the work profile carries the exporter shape' \

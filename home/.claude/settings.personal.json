@@ -13,9 +13,16 @@
         "source": "github",
         "repo": "sirkirby/unifi-mcp"
       }
+    },
+    "dotfiles": {
+      "source": {
+        "source": "github",
+        "repo": "paveg/dotfiles"
+      }
     }
   },
   "enabledPlugins": {
-    "unifi-network@unifi-plugins": true
+    "unifi-network@unifi-plugins": true,
+    "homelab-obs@dotfiles": true
   }
 }

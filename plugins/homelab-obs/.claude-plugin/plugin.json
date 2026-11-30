@@ -1,0 +1,38 @@
+{
+  "name": "homelab-obs",
+  "version": "0.1.0",
+  "description": "Read-only Loki and Prometheus MCP servers for the homelab's obs-01, where Claude Code's own telemetry lands",
+  "author": {
+    "name": "paveg"
+  },
+  "license": "MIT",
+  "mcpServers": {
+    "loki": {
+      "command": "go",
+      "args": ["run", "github.com/scottlepp/loki-mcp/cmd/server@v0.6.0"],
+      "env": {
+        "LOKI_URL": "${user_config.loki_url}"
+      }
+    },
+    "prometheus": {
+      "command": "uvx",
+      "args": ["--python-preference", "system", "prometheus-mcp-server==1.6.2"],
+      "env": {
+        "PROMETHEUS_URL": "${user_config.prometheus_url}",
+        "PROMETHEUS_DISABLE_LINKS": "true"
+      }
+    }
+  },
+  "userConfig": {
+    "loki_url": {
+      "type": "string",
+      "title": "Loki URL",
+      "description": "Base URL of the Loki that receives Claude Code's OTLP logs"
+    },
+    "prometheus_url": {
+      "type": "string",
+      "title": "Prometheus URL",
+      "description": "Base URL of the Prometheus that receives Claude Code's OTLP metrics"
+    }
+  }
+}
