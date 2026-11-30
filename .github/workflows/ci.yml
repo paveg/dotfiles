@@ -1,0 +1,612 @@
+name: ci
+
+# One workflow, one verdict: ci-passed. The plan job decides, once per run,
+# which areas run; each job needs the plan alone and skips at job level when
+# its area is 'false', so an unchanged area takes no runner. ci-passed accepts
+# a skipped job only where the plan said 'false' for its area. A push to main,
+# a nightly run and a manual run run every area. Each mutation step names its
+# own events: on Linux a push to main and a manual run, on macOS the nightly
+# run and a manual run. tests/ci-plan.sh checks the graph and the gate.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The macOS mutation steps run nightly, at 03:17 JST, off the push path, so a
+  # merge does not fill the macOS runner pool. The off minute: GitHub delays,
+  # and may drop, runs scheduled on the hour.
+  schedule:
+    - cron: '17 18 * * *'
+  # A manual run takes every step, the mutation steps on both OSes included.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same pull request cancels this run. A push to main gets
+  # a group of its own per commit, so no run on main is ever cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      repo: ${{ steps.areas.outputs.repo }}
+      shell: ${{ steps.areas.outputs.shell }}
+      hooks: ${{ steps.areas.outputs.hooks }}
+      agents: ${{ steps.areas.outputs.agents }}
+      nix: ${{ steps.areas.outputs.nix }}
+      spec: ${{ steps.areas.outputs.spec }}
+      bootstrap: ${{ steps.areas.outputs.bootstrap }}
+      darwin: ${{ steps.areas.outputs.darwin }}
+      nightly: ${{ steps.areas.outputs.nightly }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide which areas run
+        id: areas
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          # Every area runs on a push, a nightly run and a manual run, and on a
+          # pull request that changes what decides: the decision script and its
+          # helper, which must not decide for themselves, the workflows and the
+          # flake. Any git error also runs every area. Otherwise an area runs
+          # when tests/workflow-changed.sh says one of its inputs changed. The
+          # repository checks always run; nightly-range only nightly. Each
+          # output is the literal true or false, which ci-passed compares.
+          all=false
+          if [ "$EVENT_NAME" != pull_request ]; then
+            all=true
+          elif ! git diff --quiet "origin/$BASE...HEAD" -- tests/workflow-changed.sh tests/lib .github/workflows flake.nix flake.lock; then
+            all=true
+          fi
+          out=$(mktemp)
+          {
+            echo repo=true
+            if [ "$EVENT_NAME" = schedule ]; then echo nightly=true; else echo nightly=false; fi
+            for area in shell hooks agents nix spec bootstrap darwin; do
+              if [ "$all" = true ]; then
+                echo "$area=true"
+                continue
+              fi
+              decision=$(MUTATE_BASE="origin/$BASE" tests/workflow-changed.sh "$area")
+              case $decision in
+              changed=true | changed=false) echo "$area=${decision#changed=}" ;;
+              *)
+                echo "tests/workflow-changed.sh $area printed '$decision', not changed=true or changed=false" >&2
+                exit 1
+                ;;
+              esac
+            done
+          } >"$out"
+          cat "$out"
+          cat "$out" >>"$GITHUB_OUTPUT"
+
+  # gitleaks, lefthook, just, deny-paths, diff-check, actionlint and zizmor in
+  # one job: one runner start and one Nix install. Every step runs after a
+  # failed one, so one round reports every failure.
+  repo:
+    needs: [plan]
+    if: needs.plan.outputs.repo == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Scan the whole history of the checked-out commit
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#gitleaks --command tests/gitleaks.sh
+      - name: Check that the scan refuses what it must
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: nix shell --inputs-from . nixpkgs#gitleaks --command tests/mutate-gitleaks.sh
+      - name: Check what the installed pre-commit hook refuses
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks --command tests/lefthook.sh
+      - name: Check that the hook checks fail on a broken configuration
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks --command tests/mutate-lefthook.sh
+      - name: Check what each justfile recipe runs
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#just --command tests/just.sh
+      - name: Check that the recipe checks fail on a broken justfile
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: nix shell --inputs-from . nixpkgs#just --command tests/mutate-just.sh
+      - name: Check that no tracked path matches an agent Read deny rule
+        if: ${{ !cancelled() }}
+        run: tests/deny-paths.sh
+      - name: Check that the deny-path check refuses what it must
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: tests/mutate-deny-paths.sh
+      - name: Reject leftover conflict markers and whitespace errors
+        if: ${{ !cancelled() }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            git diff --check "origin/$BASE_REF...HEAD"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git diff --check "$BEFORE" HEAD
+          else
+            # A push with no previous commit, a nightly or manual run, or a
+            # force-push whose previous commit the clone does not have: check
+            # the whole tree.
+            git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+          fi
+      - name: Lint every workflow
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#actionlint --command actionlint
+      - name: Audit every workflow and the Dependabot config
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#zizmor --command zizmor --offline .
+
+  # Linux only: the checks that need macOS run in the macos-stock job.
+  shell:
+    needs: [plan]
+    if: needs.plan.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes zsh
+      - name: Start zsh in a temporary HOME and check the layout
+        if: ${{ !cancelled() }}
+        run: tests/shell.sh
+      - name: Check the reply-language hook
+        if: ${{ !cancelled() }}
+        run: tests/reply-language.sh
+      - name: Check the git files in a temporary HOME
+        if: ${{ !cancelled() }}
+        run: tests/git.sh
+      - name: Check the ssh config with ssh -G
+        if: ${{ !cancelled() }}
+        run: tests/ssh.sh
+      - name: Check the pre-wipe inventory
+        if: ${{ !cancelled() }}
+        run: tests/pre-wipe-inventory.sh
+      - name: Check the pull request conflict report
+        if: ${{ !cancelled() }}
+        run: tests/pr-conflicts.sh
+      - name: Check the GitHub-signed commit script
+        if: ${{ !cancelled() }}
+        run: tests/remote-commit.sh
+      # The helper of the macos-nix job; it is not executable, nor is its test
+      # or mutation runner, so bash runs them.
+      - name: Check the side-by-side helper, cancelled and timed out too
+        if: ${{ !cancelled() }}
+        run: bash tests/side-by-side.sh
+      - name: Check how the workflows and mutation scripts are selected, split by OS and sharded, and this workflow's plan and gate
+        if: ${{ !cancelled() }}
+        run: |
+          tests/selection.sh
+          tests/workflow-selection.sh
+          tests/mutation-coverage.sh
+          bash tests/ci-plan.sh
+      - name: Check that each check fails on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: |
+          MUTATE_OS=linux tests/mutate-selection.sh
+          MUTATE_OS=linux bash tests/mutate-ci-plan.sh
+          MUTATE_OS=linux tests/mutate-reply-language.sh
+          MUTATE_OS=linux tests/mutate-git.sh
+          MUTATE_OS=linux tests/mutate-ssh.sh
+          MUTATE_OS=linux tests/mutate.sh
+          MUTATE_OS=linux tests/mutate-pre-wipe-inventory.sh
+          MUTATE_OS=linux tests/mutate-pr-conflicts.sh
+          MUTATE_OS=linux tests/mutate-remote-commit.sh
+          MUTATE_OS=linux bash tests/mutate-side-by-side.sh
+
+  # Linux only: the guards run on the same pinned Nix tools on both OSes; the
+  # macos-nix job runs them on macOS nightly and on a manual run. The first
+  # shard runs the checks. On a pull request the shards after the first skip
+  # every step and still succeed.
+  hooks:
+    name: hooks (${{ matrix.shard }})
+    needs: [plan]
+    if: needs.plan.outputs.hooks == 'true'
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, runner: mutate-hooks.sh, shard: 0/5 }
+          - { os: ubuntu-latest, runner: mutate-hooks.sh, shard: 1/5 }
+          - { os: ubuntu-latest, runner: mutate-hooks.sh, shard: 2/5 }
+          - { os: ubuntu-latest, runner: mutate-hooks.sh, shard: 3/5 }
+          - { os: ubuntu-latest, runner: mutate-hooks.sh, shard: 4/5 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        if: startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Build the guard hooks
+        if: startsWith(matrix.shard, '0/')
+        run: nix build --no-link ".#block-destructive-db" ".#block-sensitive-read" ".#check-reply-language"
+      - name: Check each guard against its fixtures under an empty PATH
+        if: startsWith(matrix.shard, '0/')
+        run: tests/hooks.sh
+      - name: Check the built reply-language hook against its fixtures
+        if: startsWith(matrix.shard, '0/')
+        run: tests/reply-language.sh "$(nix build --no-link --print-out-paths .#check-reply-language)/bin/check-reply-language"
+      - name: Check that each guard check fails on a deliberately broken guard
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          MUTATE_OS: linux
+          MUTATE_SHARD: ${{ matrix.shard }}
+          RUNNER: ${{ matrix.runner }}
+        run: tests/"$RUNNER"
+
+  # Linux only, as hooks. The first shard runs the checks.
+  agents:
+    name: agents (${{ matrix.shard }})
+    needs: [plan]
+    if: needs.plan.outputs.agents == 'true'
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, runner: mutate-agents.sh, shard: 0/2 }
+          - { os: ubuntu-latest, runner: mutate-agents.sh, shard: 1/2 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        if: startsWith(matrix.shard, '0/') || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Generate settings.json for the personal and work profiles and check it
+        if: startsWith(matrix.shard, '0/')
+        run: tests/agents.sh
+      - name: Check that each settings check fails on a deliberately broken generator
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          MUTATE_OS: linux
+          MUTATE_SHARD: ${{ matrix.shard }}
+          RUNNER: ${{ matrix.runner }}
+        run: tests/"$RUNNER"
+
+  wsl:
+    needs: [plan]
+    if: needs.plan.outputs.nix == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      # An early signal for a broken Mac configuration, before the macos-nix
+      # job has a runner. Not a substitute for its build: evaluation builds
+      # nothing, and both darwin failures on pull requests so far were on the
+      # built system.
+      - name: Evaluate the personal-mac and work-mac systems, with import from derivation off
+        run: |
+          for host in personal-mac work-mac; do
+            nix eval --option allow-import-from-derivation false --raw ".#darwinConfigurations.$host.system.drvPath"
+            echo
+          done
+      - name: Install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes zsh
+      - name: Check the licence of everything wsl installs
+        run: tests/licenses.sh
+      # The licence check is evaluation only, so the Macs' checks and mutants
+      # run here and take no macOS runner.
+      - name: Check the licence of everything personal-mac installs
+        env:
+          DOTFILES_HOST: personal-mac
+        run: tests/licenses.sh
+      - name: Check the licence of everything work-mac installs
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/licenses.sh
+      - name: Check that the licence checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: tests/mutate-licenses.sh
+      - name: Check that the personal-mac licence checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          DOTFILES_HOST: personal-mac
+        run: tests/mutate-licenses.sh
+      - name: Check that the work-mac licence checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/mutate-licenses.sh
+      - name: Build the wsl home configuration
+        run: nix build --no-link ".#homeConfigurations.\"$(nix eval --raw --file hosts/wsl.nix user)@wsl\".activationPackage"
+      - name: Check what the wsl profile gives the host
+        run: tests/packages.sh
+      - name: Check that the wsl configuration writes no macOS default
+        run: tests/macos-defaults.sh
+      - name: Check that the macOS default check fails on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: tests/mutate-macos-defaults.sh
+      - name: Check the gh wrapper and the ghtkn.yaml render step with a stub ghtkn and op
+        run: tests/ghtkn.sh
+      - name: Check that the gh wrapper and render step checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: MUTATE_OS=linux tests/mutate-ghtkn.sh
+      - name: Check the 1Password document restore and store steps with a stub op
+        run: tests/op-documents.sh
+      - name: Check that the document restore and store checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: MUTATE_OS=linux tests/mutate-op-documents.sh
+      - name: Check that the host-independent package checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: tests/mutate-packages.sh common
+      - name: Check that the wsl package set fails with another host's packages
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: tests/mutate-packages.sh per-host
+
+  # The checks that need macOS, for both Macs, in two jobs per run, so a run
+  # takes two of the account's five macOS runners and its verdict waits for the
+  # slower job, not for both in series. Every check step runs after a failed
+  # one, so one round reports every failure.
+  # macos-stock: the checks that need no Nix, on the runner's stock /etc and
+  # bash 3.2, which installing Nix would change.
+  macos-stock:
+    needs: [plan]
+    if: needs.plan.outputs.darwin == 'true'
+    runs-on: macos-latest
+    # About 80 s of checks (PR #85's macos job); the nightly and manual runs add
+    # the no-Nix macOS mutants, about 10 minutes (shell's macOS job, PR #75).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 40 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Start zsh in a temporary HOME and check the layout
+        if: ${{ !cancelled() }}
+        run: tests/shell.sh
+      - name: Check the reply-language hook
+        if: ${{ !cancelled() }}
+        run: tests/reply-language.sh
+      - name: Check the git files in a temporary HOME
+        if: ${{ !cancelled() }}
+        run: tests/git.sh
+      - name: Check the ssh config with ssh -G
+        if: ${{ !cancelled() }}
+        run: tests/ssh.sh
+      - name: Check the pre-wipe inventory
+        if: ${{ !cancelled() }}
+        run: tests/pre-wipe-inventory.sh
+      - name: Check the pull request conflict report
+        if: ${{ !cancelled() }}
+        run: tests/pr-conflicts.sh
+      - name: Check the GitHub-signed commit script
+        if: ${{ !cancelled() }}
+        run: tests/remote-commit.sh
+      - name: Run the bootstrap for every host in throwaway homes, under bash 3.2
+        if: ${{ !cancelled() }}
+        run: tests/bootstrap.sh
+      - name: Check that the checks that depend on macOS fail on a broken copy
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: |
+          MUTATE_OS=macos tests/mutate-git.sh
+          MUTATE_OS=macos tests/mutate-ssh.sh
+          MUTATE_OS=macos tests/mutate.sh
+          MUTATE_OS=macos tests/mutate-pre-wipe-inventory.sh
+
+  # macos-nix: one build of both Mac systems, then the checks on the built
+  # systems. Checks that share nothing but the Nix store run side by side
+  # (tests/lib/side-by-side.sh), each with a log and an exit status of its own;
+  # the helper is not executable, as tests/lib/mutate.sh is not, so bash runs it.
+  # exec makes it the step's process, the one a cancel signals, so a cancelled
+  # step still prints every log. Each --time-limit is about 6 times the slowest
+  # run measured (tests/packages.sh 37-52 s, the four after it 4-16 s), and the
+  # two add up to well under the job's timeout, so a hang ends in a printed log.
+  macos-nix:
+    needs: [plan]
+    if: needs.plan.outputs.darwin == 'true'
+    runs-on: macos-latest
+    # About 4 minutes of install, build and checks; the nightly and manual runs
+    # add the built-system macOS mutants and the hooks and settings checks,
+    # about 25 minutes (the darwin jobs of run 46294553522 and PR #75's agents
+    # shards).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Build the personal-mac and work-mac systems
+        if: ${{ !cancelled() }}
+        run: nix build --no-link .#darwinConfigurations.personal-mac.system .#darwinConfigurations.work-mac.system
+      - name: Check what the personal-mac and work-mac profiles give the hosts, side by side
+        if: ${{ !cancelled() }}
+        run: exec bash tests/lib/side-by-side.sh --time-limit 300 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'
+      # The build above makes each DOTFILES_BUILD=1 build a cache hit.
+      - name: Check the macOS settings each switch owns, the gh wrapper, and the 1Password document steps, side by side
+        if: ${{ !cancelled() }}
+        run: |
+          exec bash tests/lib/side-by-side.sh --time-limit 90 'DOTFILES_HOST=personal-mac DOTFILES_BUILD=1 tests/macos-defaults.sh' \
+            'DOTFILES_HOST=work-mac DOTFILES_BUILD=1 tests/macos-defaults.sh' tests/ghtkn.sh tests/op-documents.sh
+      - name: Check that the personal-mac macOS settings checks fail on a broken copy
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          DOTFILES_HOST: personal-mac
+        run: tests/mutate-macos-defaults.sh
+      - name: Check that the work-mac macOS settings checks fail on a broken copy
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/mutate-macos-defaults.sh
+      - name: Check that the personal-mac per-user profile checks fail on a broken copy
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          DOTFILES_HOST: personal-mac
+        run: tests/mutate-packages.sh per-user
+      - name: Check that the work-mac per-user profile checks fail on a broken copy
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/mutate-packages.sh per-user
+      - name: Check that the personal-mac package set fails with another host's packages
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          DOTFILES_HOST: personal-mac
+        run: tests/mutate-packages.sh per-host
+      - name: Check that the work-mac package set fails with another host's packages
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/mutate-packages.sh per-host
+      # The guard hooks and the settings generator run on the same pinned Nix
+      # tools on both OSes, and the Mac builds above already build the hooks:
+      # the hooks and agents jobs check them on Linux on every pull request and
+      # every push to main, and macOS only nightly and on a manual run.
+      # tests/mutation-coverage.sh lets these checks alone skip pull requests,
+      # and only while a Linux step of this workflow runs the same command there.
+      - name: Check each guard against its fixtures under an empty PATH
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: tests/hooks.sh
+      - name: Check the built reply-language hook against its fixtures
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: tests/reply-language.sh "$(nix build --no-link --print-out-paths .#check-reply-language)/bin/check-reply-language"
+      - name: Generate settings.json for the personal and work profiles and check it
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: tests/agents.sh
+      - name: Check that the settings checks that depend on macOS fail on a broken generator
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        run: MUTATE_OS=macos tests/mutate-agents.sh
+
+  spec:
+    needs: [plan]
+    if: needs.plan.outputs.spec == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Model-check the specs and their mutants
+        run: nix shell nixpkgs#tlaplus18 nixpkgs#python3 --command spec/check.sh
+
+  # The script with every command it calls stubbed, on bash 5. The run under
+  # macOS's bash 3.2 is in the macos-stock job, before Nix is installed.
+  bootstrap:
+    needs: [plan]
+    if: needs.plan.outputs.bootstrap == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run the bootstrap for every host in throwaway homes
+        run: tests/bootstrap.sh
+      - name: Check that the bootstrap checks fail on a broken copy
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: MUTATE_OS=linux tests/mutate-bootstrap.sh
+
+  # A nightly run tests every merge since the last good one at once. This job
+  # lists those commits, so a nightly failure can be traced to a merge.
+  nightly-range:
+    needs: [plan]
+    if: needs.plan.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the commits since the last successful nightly run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ci.yml
+        run: |
+          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" --event schedule \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ -z "$previous" ]; then
+            echo "no earlier successful nightly run of $WORKFLOW: this run covers $(git rev-parse --short HEAD) and everything before it"
+          elif ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
+            echo "the last successful nightly run of $WORKFLOW tested $previous, which this checkout does not have"
+          else
+            echo "commits since the last successful nightly run of $WORKFLOW ($previous):"
+            git log --oneline "$previous..HEAD"
+          fi
+
+  # The one required check. It runs whatever happened before it, and passes
+  # only when the plan passed and every other job passed, or was skipped while
+  # the plan's output for its area was the literal 'false': an empty or missing
+  # output, a failure and a cancel fail it. AREAS names each job's area; a
+  # needed job without one fails it.
+  ci-passed:
+    if: always()
+    needs: [plan, repo, shell, hooks, agents, wsl, macos-stock, macos-nix, spec, bootstrap, nightly-range]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless the plan passed and every job passed or was skipped by the plan
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          AREAS: |
+            repo repo
+            shell shell
+            hooks hooks
+            agents agents
+            wsl nix
+            macos-stock darwin
+            macos-nix darwin
+            spec spec
+            bootstrap bootstrap
+            nightly-range nightly
+        run: |
+          status=0
+          plan=$(jq -r '.plan.result // "missing"' <<<"$NEEDS")
+          echo "plan: $plan"
+          [ "$plan" = success ] || status=1
+          for job in $(jq -r 'keys[] | select(. != "plan")' <<<"$NEEDS"); do
+            result=$(jq -r --arg job "$job" '.[$job].result' <<<"$NEEDS")
+            area=$(awk -v job="$job" '$1 == job { print $2 }' <<<"$AREAS")
+            if [ -z "$area" ]; then
+              echo "$job: $result; FAIL: AREAS names no area for it"
+              status=1
+              continue
+            fi
+            # JSON, so an empty output prints as "" and a missing one as null.
+            value=$(jq -c --arg area "$area" '.plan.outputs[$area]' <<<"$NEEDS")
+            if [ "$result" = success ]; then
+              verdict=ok
+            elif [ "$result" = skipped ] && [ "$value" = '"false"' ]; then
+              verdict='ok, the plan skipped it'
+            else
+              verdict=FAIL
+              status=1
+            fi
+            echo "$job: $result; plan $area: $value; $verdict"
+          done
+          exit "$status"

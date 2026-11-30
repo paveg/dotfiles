@@ -15,6 +15,10 @@
 # command skips pull requests, except a macOS step on the nightly rule whose
 # whole command a Linux step runs on every pull request, and every tests/*.sh
 # such a step runs is a check named in nightly_checks below.
+# ci.yml is to replace the other workflows, so the wiring is checked for it and
+# for the rest apart: each must run every runner on every OS its mutants name,
+# in all its shards, and the Linux twin of a macOS check that skips pull
+# requests must be in the same one. ci.yml's wiring checks start with ci.yml-.
 # Usage: tests/mutation-coverage.sh [repo-dir]   (default: this checkout)
 set -uo pipefail
 
@@ -61,19 +65,35 @@ covered() { # <path> <input>...
   return 1
 }
 
-# "<os> <runner> <k>/<n>" for each CI run of a runner split by OS: a step that
-# runs `MUTATE_OS=<os> tests/<runner>` or `MUTATE_OS=<os> bash tests/<runner>`
-# (a runner that is not executable), or a matrix entry written on one line as
-# `{ os: <os>-latest, runner: <runner>, shard: <k>/<n> }`.
-invocations=$({
-  grep -ohE 'MUTATE_OS=(linux|macos) (bash )?tests/mutate[A-Za-z0-9-]*\.sh' "$repo_dir"/.github/workflows/*.yml |
-    sed -E 's#^MUTATE_OS=([a-z]+) (bash )?tests/(.*)$#\1 \3 0/1#'
-  grep -ohE 'os: (ubuntu|macos)-latest, runner: mutate[A-Za-z0-9-]*\.sh, shard: [0-9]+/[0-9]+' \
-    "$repo_dir"/.github/workflows/*.yml |
-    sed -E 's#^os: ([a-z]+)-latest, runner: ([^,]+), shard: (.*)$#\1 \2 \3#; s#^ubuntu #linux #'
-} | sort)
+ci_workflow=$repo_dir/.github/workflows/ci.yml
+other_workflows=()
+for workflow in "$repo_dir"/.github/workflows/*.yml; do
+  [[ $workflow == "$ci_workflow" ]] || other_workflows+=("$workflow")
+done
+groups=()
+((${#other_workflows[@]} == 0)) || groups+=(other)
+[[ ! -f $ci_workflow ]] || groups+=(ci)
+# The workflow files of <group> (ci or other), one per line.
+group_files() { # <group>
+  if [[ $1 == ci ]]; then echo "$ci_workflow"; else printf '%s\n' "${other_workflows[@]}"; fi
+}
 
-# Succeeds when the shards CI runs <runner> in on <os> are 0/n .. n-1/n, once each.
+# "<os> <runner> <k>/<n>" for each CI run of a runner split by OS in
+# <workflow>s: a step that runs `MUTATE_OS=<os> tests/<runner>` or
+# `MUTATE_OS=<os> bash tests/<runner>` (a runner that is not executable), or a
+# matrix entry written on one line as
+# `{ os: <os>-latest, runner: <runner>, shard: <k>/<n> }`.
+invocations_of() { # <workflow>...
+  {
+    grep -ohE 'MUTATE_OS=(linux|macos) (bash )?tests/mutate[A-Za-z0-9-]*\.sh' "$@" |
+      sed -E 's#^MUTATE_OS=([a-z]+) (bash )?tests/(.*)$#\1 \3 0/1#'
+    grep -ohE 'os: (ubuntu|macos)-latest, runner: mutate[A-Za-z0-9-]*\.sh, shard: [0-9]+/[0-9]+' "$@" |
+      sed -E 's#^os: ([a-z]+)-latest, runner: ([^,]+), shard: (.*)$#\1 \2 \3#; s#^ubuntu #linux #'
+  } | sort
+}
+
+# Succeeds when the shards $invocations runs <runner> in on <os> are 0/n ..
+# n-1/n, once each.
 shards_complete() { # <os> <runner>
   local shards count want='' index
   shards=$(awk -v os="$1" -v runner="$2" '$1 == os && $2 == runner { print $3 }' <<<"$invocations")
@@ -173,16 +193,23 @@ triggers() { # <workflow> <event> [<pattern>]
 # every pull request: a script alone would let the unbuilt tests/reply-language.sh
 # of shell.yml stand in for the built check-reply-language hook of hooks.yml.
 nightly_checks=" tests/hooks.sh tests/reply-language.sh tests/agents.sh "
-# The command of each Linux check step on every pull request, in any workflow,
-# one per line.
-linux_pr_commands=$'\n'"$(for workflow in "$repo_dir"/.github/workflows/*.yml; do steps_of "$workflow"; done |
-  event_filter=$event_filter awk -F '\t' '$2 == "check" && ($3 == "linux" || $3 == "both") && $4 !~ ENVIRON["event_filter"] { print $6 }' |
-  sort -u)"$'\n'
+# The command of each Linux check step on every pull request, in any of
+# <workflow>s, one per line.
+linux_pr_commands_of() { # <workflow>...
+  local workflow
+  for workflow; do steps_of "$workflow"; done |
+    event_filter=$event_filter awk -F '\t' '$2 == "check" && ($3 == "linux" || $3 == "both") && $4 !~ ENVIRON["event_filter"] { print $6 }' |
+    sort -u
+}
+other_pr_commands=$'\n'"$( ((${#other_workflows[@]} == 0)) || linux_pr_commands_of "${other_workflows[@]}")"$'\n'
+ci_pr_commands=$'\n'"$([[ ! -f $ci_workflow ]] || linux_pr_commands_of "$ci_workflow")"$'\n'
 
 for workflow in "$repo_dir"/.github/workflows/*.yml; do
   wf=${workflow##*/}
   wf=${wf%.yml}
   listing=$(steps_of "$workflow")
+  linux_pr_commands=$other_pr_commands
+  [[ $workflow != "$ci_workflow" ]] || linux_pr_commands=$ci_pr_commands
   linux_steps=0 macos_steps=0 nightly_steps=0 unplaced='' wrong_linux='' wrong_macos='' skips_pr='' off_list=''
   while IFS=$'\t' read -r job kind os cond scripts command step; do
     [[ -n $job ]] || continue
@@ -234,7 +261,10 @@ for workflow in "$repo_dir"/.github/workflows/*.yml; do
     fi
     range_if=$(awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job = $1 } job == "nightly-range:" && /^    if:/ {
       sub(/^    if:[[:space:]]*/, ""); print }' "$workflow")
-    if [[ $range_if != "github.event_name == 'schedule'" ]]; then
+    # ci.yml's jobs skip on a plan output, which is true on the nightly run
+    # alone (tests/ci-plan.sh checks that).
+    if [[ $range_if != "github.event_name == 'schedule'" &&
+      ! ($workflow == "$ci_workflow" && $range_if == "needs.plan.outputs.nightly == 'true'") ]]; then
       fail "nightly-range-$wf" "the nightly-range job's if: is '$range_if', not github.event_name == 'schedule'"
     elif grep -qF -- '--event schedule' "$workflow" && grep -qF -- '--status success' "$workflow" &&
       grep -qF 'git log --oneline "$previous..HEAD"' "$workflow"; then
@@ -265,11 +295,17 @@ done
 for runner in "$repo_dir"/tests/mutate*.sh; do
   name=${runner##*/}
   if ! grep -q '^source "$repo_dir/tests/lib/mutate.sh"' "$runner"; then
-    if grep -qE "tests/$name( |\$)" "$repo_dir"/.github/workflows/*.yml; then
-      ok "run-$name"
-    else
-      fail "run-$name" "no workflow runs it"
-    fi
+    for group in "${groups[@]}"; do
+      prefix=${group/#other/}
+      prefix=${prefix:+ci.yml-}
+      files=()
+      while IFS= read -r file; do files+=("$file"); done < <(group_files "$group")
+      if grep -qE "tests/$name( |\$)" "${files[@]}"; then
+        ok "${prefix}run-$name"
+      else
+        fail "${prefix}run-$name" "no workflow runs it"
+      fi
+    done
     continue
   fi
   if ! listing=$(env MUTATE_LIST=1 bash "$runner" 2>&1); then
@@ -307,48 +343,55 @@ for runner in "$repo_dir"/tests/mutate*.sh; do
     fail "shards-$name" "the shards of a split into n do not hold each mutant once, for n:$uneven"
   fi
 
-  oses=$(awk -v runner="$name" '$2 == runner { print $1 }' <<<"$invocations" | sort -u | tr '\n' ' ')
-  if [[ -z $oses ]]; then
-    if grep -qE "tests/$name( |\$)" "$repo_dir"/.github/workflows/*.yml; then
-      ok "run-$name"
-      echo "  not split by OS: every job that runs it runs every mutant its host has"
-    else
-      fail "run-$name" "no workflow runs it"
+  for group in "${groups[@]}"; do
+    prefix=${group/#other/}
+    prefix=${prefix:+ci.yml-}
+    files=()
+    while IFS= read -r file; do files+=("$file"); done < <(group_files "$group")
+    invocations=$(invocations_of "${files[@]}")
+    oses=$(awk -v runner="$name" '$2 == runner { print $1 }' <<<"$invocations" | sort -u | tr '\n' ' ')
+    if [[ -z $oses ]]; then
+      if grep -qE "tests/$name( |\$)" "${files[@]}"; then
+        ok "${prefix}run-$name"
+        echo "  not split by OS: every job that runs it runs every mutant its host has"
+      else
+        fail "${prefix}run-$name" "no workflow runs it"
+      fi
+      continue
     fi
-    continue
-  fi
-  unrun='' linux=0 macos=0 both=0 declared=
-  while IFS= read -r line; do
-    runs_on=${line#mutant: }
-    runs_on=${runs_on%%: *}
-    for os in $runs_on; do
-      declared="$declared$os"$'\t'"${line#mutant: "$runs_on": }"$'\n'
+    unrun='' linux=0 macos=0 both=0 declared=
+    while IFS= read -r line; do
+      runs_on=${line#mutant: }
+      runs_on=${runs_on%%: *}
+      for os in $runs_on; do
+        declared="$declared$os"$'\t'"${line#mutant: "$runs_on": }"$'\n'
+      done
+      [[ " $runs_on " == *" linux "* ]] && linux=$((linux + 1))
+      [[ " $runs_on " == *" macos "* ]] && macos=$((macos + 1))
+      [[ " $runs_on " == *" linux "* && " $runs_on " == *" macos "* ]] && both=$((both + 1))
+    done < <(grep '^mutant: ' <<<"$listing")
+    declared_oses=$(cut -f1 <<<"$declared" | sort -u)
+    for os in $(tr ' ' '\n' <<<"$oses $declared_oses" | sort -u); do
+      if shards_complete "$os" "$name"; then
+        ok "${prefix}ci-shards-$name-$os"
+      else
+        fail "${prefix}ci-shards-$name-$os" "the shards CI runs on $os are not 0/n to n-1/n once each: $(awk -v os="$os" -v runner="$name" '$1 == os && $2 == runner { printf "%s ", $3 }' <<<"$invocations")"
+      fi
     done
-    [[ " $runs_on " == *" linux "* ]] && linux=$((linux + 1))
-    [[ " $runs_on " == *" macos "* ]] && macos=$((macos + 1))
-    [[ " $runs_on " == *" linux "* && " $runs_on " == *" macos "* ]] && both=$((both + 1))
-  done < <(grep '^mutant: ' <<<"$listing")
-  declared_oses=$(cut -f1 <<<"$declared" | sort -u)
-  for os in $(tr ' ' '\n' <<<"$oses $declared_oses" | sort -u); do
-    if shards_complete "$os" "$name"; then
-      ok "ci-shards-$name-$os"
+    for os in $declared_oses; do
+      [[ " $oses" == *" $os "* ]] && continue
+      unrun="$unrun $os:"
+      while IFS=$'\t' read -r declared_os description; do
+        [[ $declared_os == "$os" ]] && unrun="$unrun '$description'"
+      done <<<"$declared"
+    done
+    if [[ -z $unrun ]]; then
+      ok "${prefix}run-$name"
     else
-      fail "ci-shards-$name-$os" "the shards CI runs on $os are not 0/n to n-1/n once each: $(awk -v os="$os" -v runner="$name" '$1 == os && $2 == runner { printf "%s ", $3 }' <<<"$invocations")"
+      fail "${prefix}run-$name" "no workflow runs it on an OS its mutants declare (it runs on: $oses); OS and the mutants for it:$unrun"
     fi
+    echo "  linux $linux, macos $macos, both $both, of $(grep -c '^mutant: ' <<<"$listing"); $([[ $group == ci ]] && echo ci.yml || echo 'the other workflows') run it on: $oses"
   done
-  for os in $declared_oses; do
-    [[ " $oses" == *" $os "* ]] && continue
-    unrun="$unrun $os:"
-    while IFS=$'\t' read -r declared_os description; do
-      [[ $declared_os == "$os" ]] && unrun="$unrun '$description'"
-    done <<<"$declared"
-  done
-  if [[ -z $unrun ]]; then
-    ok "run-$name"
-  else
-    fail "run-$name" "no workflow runs it on an OS its mutants declare (it runs on: $oses); OS and the mutants for it:$unrun"
-  fi
-  echo "  linux $linux, macos $macos, both $both, of $(grep -c '^mutant: ' <<<"$listing"); workflows run it on: $oses"
 done
 
 echo "summary: $checks checks, $failures failed"
