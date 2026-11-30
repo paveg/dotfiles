@@ -63,8 +63,7 @@ in
       spotify = unfree;
       todoist-app = unfree;
     };
-    # The casks and formulae hosts/work-mac.nix adds. Each formula's licence is
-    # nixpkgs' meta.license for the same package.
+    # Formula licences are nixpkgs' meta.license for the same package.
     work-mac = casks // {
       slack = unfree;
       "openssl@3" = asl20;
