@@ -123,6 +123,10 @@ jobs:
   # systems. Checks that share nothing but the Nix store run side by side
   # (tests/lib/side-by-side.sh), each with a log and an exit status of its own;
   # the helper is not executable, as tests/lib/mutate.sh is not, so bash runs it.
+  # exec makes it the step's process, the one a cancel signals, so a cancelled
+  # step still prints every log. Each --time-limit is about 6 times the slowest
+  # run measured (tests/packages.sh 37-52 s, the four after it 4-16 s), and the
+  # two add up to well under the job's timeout, so a hang ends in a printed log.
   macos-nix:
     needs: changes
     runs-on: ${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}
@@ -144,12 +148,12 @@ jobs:
         run: nix build --no-link .#darwinConfigurations.personal-mac.system .#darwinConfigurations.work-mac.system
       - name: Check what the personal-mac and work-mac profiles give the hosts, side by side
         if: needs.changes.outputs.darwin != 'false' && !cancelled()
-        run: bash tests/lib/side-by-side.sh 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'
+        run: exec bash tests/lib/side-by-side.sh --time-limit 300 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'
       # The build above makes each DOTFILES_BUILD=1 build a cache hit.
       - name: Check the macOS settings each switch owns, the gh wrapper, and the 1Password document steps, side by side
         if: needs.changes.outputs.darwin != 'false' && !cancelled()
         run: |
-          bash tests/lib/side-by-side.sh 'DOTFILES_HOST=personal-mac DOTFILES_BUILD=1 tests/macos-defaults.sh' \
+          exec bash tests/lib/side-by-side.sh --time-limit 90 'DOTFILES_HOST=personal-mac DOTFILES_BUILD=1 tests/macos-defaults.sh' \
             'DOTFILES_HOST=work-mac DOTFILES_BUILD=1 tests/macos-defaults.sh' tests/ghtkn.sh tests/op-documents.sh
       - name: Check that the personal-mac macOS settings checks fail on a broken copy
         if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')

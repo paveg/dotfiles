@@ -62,11 +62,12 @@ covered() { # <path> <input>...
 }
 
 # "<os> <runner> <k>/<n>" for each CI run of a runner split by OS: a step that
-# runs `MUTATE_OS=<os> tests/<runner>`, or a matrix entry written on one line as
+# runs `MUTATE_OS=<os> tests/<runner>` or `MUTATE_OS=<os> bash tests/<runner>`
+# (a runner that is not executable), or a matrix entry written on one line as
 # `{ os: <os>-latest, runner: <runner>, shard: <k>/<n> }`.
 invocations=$({
-  grep -ohE 'MUTATE_OS=(linux|macos) tests/mutate[A-Za-z0-9-]*\.sh' "$repo_dir"/.github/workflows/*.yml |
-    sed -E 's#^MUTATE_OS=([a-z]+) tests/(.*)$#\1 \2 0/1#'
+  grep -ohE 'MUTATE_OS=(linux|macos) (bash )?tests/mutate[A-Za-z0-9-]*\.sh' "$repo_dir"/.github/workflows/*.yml |
+    sed -E 's#^MUTATE_OS=([a-z]+) (bash )?tests/(.*)$#\1 \3 0/1#'
   grep -ohE 'os: (ubuntu|macos)-latest, runner: mutate[A-Za-z0-9-]*\.sh, shard: [0-9]+/[0-9]+' \
     "$repo_dir"/.github/workflows/*.yml |
     sed -E 's#^os: ([a-z]+)-latest, runner: ([^,]+), shard: (.*)$#\1 \2 \3#; s#^ubuntu #linux #'
@@ -271,7 +272,7 @@ for runner in "$repo_dir"/tests/mutate*.sh; do
     fi
     continue
   fi
-  if ! listing=$(env MUTATE_LIST=1 "$runner" 2>&1); then
+  if ! listing=$(env MUTATE_LIST=1 bash "$runner" 2>&1); then
     fail "list-$name" "MUTATE_LIST=1 failed: $(tail -n 3 <<<"$listing")"
     continue
   fi
@@ -296,7 +297,7 @@ for runner in "$repo_dir"/tests/mutate*.sh; do
   uneven=
   for ((count = 2; count <= 6; count++)); do
     shards=$(for ((index = 0; index < count; index++)); do
-      env MUTATE_LIST=1 MUTATE_SHARD="$index/$count" "$runner" 2>&1 | grep '^mutant: '
+      env MUTATE_LIST=1 MUTATE_SHARD="$index/$count" bash "$runner" 2>&1 | grep '^mutant: '
     done | sort)
     [[ $shards == "$whole" ]] || uneven="$uneven $count"
   done

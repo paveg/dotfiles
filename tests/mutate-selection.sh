@@ -159,7 +159,7 @@ mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutan
   .github/workflows/nix.yml '  workflow_dispatch:' '  release:'
 mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-nix \
   .github/workflows/nix.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
-packages_step="run: bash tests/lib/side-by-side.sh 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'"
+packages_step="run: exec bash tests/lib/side-by-side.sh --time-limit 300 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'"
 mutant 'a configuration check that needs macOS runs only nightly' run_coverage checks-on-pr-nix \
   .github/workflows/nix.yml "!cancelled()
         $packages_step" "!cancelled() && $macos_rule
