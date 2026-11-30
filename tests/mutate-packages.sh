@@ -421,6 +421,12 @@ if runs per-user; then
       nix/darwin.nix $'  homebrew.enable = true;\n' \
       $'  homebrew.enable = true;\n  homebrew.onActivation.cleanup = "zap";\n'
 
+    expect_caught touch-id-sudo 'sudo asks for the password alone' \
+      nix/darwin.nix 'touchIdAuth = true;' 'touchIdAuth = false;'
+
+    expect_caught touch-id-sudo 'sudo inside tmux gets no Touch ID' \
+      nix/darwin.nix 'reattach = true;' 'reattach = false;'
+
     # The Brewfile above is installed only because nix-homebrew puts Homebrew
     # there first. Each of these leaves the Brewfile untouched, so the mutants
     # above stay caught while the switch itself stops working.

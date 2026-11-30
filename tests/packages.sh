@@ -406,6 +406,10 @@ else
       "daemons=${#tailscaled_plists[@]} RunAtLoad=$tailscaled_run_at_load cli=$tailscale_cli"
     is computer-sleep "$sleep_want" \
       "$(grep -E '^[[:space:]]*systemsetup -setComputerSleep' "$system/activate" | sed -E 's/^[[:space:]]+//' | tr '\n' ' ' | sed 's/ $//')"
+    # sudo on either Mac asks for Touch ID first, also inside tmux.
+    sudo_local=$system/etc/pam.d/sudo_local
+    is touch-id-sudo 'pam_reattach=1 pam_tid=1' \
+      "pam_reattach=$(grep -cE '^auth[[:space:]]+optional[[:space:]]+[^[:space:]]*pam_reattach[.]so' "$sudo_local" 2>/dev/null) pam_tid=$(grep -cE '^auth[[:space:]]+sufficient[[:space:]]+pam_tid[.]so' "$sudo_local" 2>/dev/null)"
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
     # generated /etc/zshrc, read before it, does neither. The header proves the
     # file is nix-darwin's and not missing.
