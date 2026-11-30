@@ -11,7 +11,8 @@
       "command": "go",
       "args": ["run", "github.com/incu6us/loki-mcp-server/cmd/loki-mcp-server@v0.0.4"],
       "env": {
-        "LOKI_URL": "${user_config.loki_url}"
+        "LOKI_URL": "${user_config.loki_url}",
+        "MCP_HTTP_ADDR": ""
       }
     },
     "prometheus": {
