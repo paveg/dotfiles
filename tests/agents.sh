@@ -382,6 +382,16 @@ check_tiers() { # <side> <settings-file>
 check_tiers personal "$work_dir/personal/.claude/settings.json"
 check_tiers work "$work_dir/work/.claude/settings.json"
 
+# The credential files of the tools nix/packages.nix and the work brews install
+# stay out of the Read tool on both sides; block-sensitive-read.sh covers Bash.
+tool_credential_rules='["Read(~/.config/sops/age/**)", "Read(~/Library/Application Support/sops/age/**)",
+  "Read(~/.config/argocd/**)", "Read(~/.argocd/**)", "Read(~/.docker/config.json)", "Read(~/.gnupg/**)",
+  "Read(~/.saml2aws)", "Read(~/.pgpass)"]'
+for side in personal work; do
+  check "tool-credentials-deny-$side" "a tool credential file is missing from permissions.deny" \
+    jq -e --argjson want "$tool_credential_rules" '$want - .permissions.deny == []' "$work_dir/$side/.claude/settings.json"
+done
+
 # Telemetry is off unless an untracked local file on a personal host supplies
 # it: tracked settings carry no address, no switch that turns it on, and none
 # of the variables that export prompts or tool content and arguments.

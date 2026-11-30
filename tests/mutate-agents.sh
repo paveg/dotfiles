@@ -172,6 +172,8 @@ expect_caught_jq 'tier-soft-deny-personal tier-soft-deny-work tier-auto-mode-tex
   home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Editing Claude Code'"'"'s hooks: ") | not))'
 expect_caught_jq 'bypass-disabled-personal bypass-disabled-work' 'bypass mode stays available' \
   home/.claude/settings.common.json 'del(.permissions.disableBypassPermissionsMode)'
+expect_caught_jq 'tool-credentials-deny-personal tool-credentials-deny-work' 'the sops age key is readable' \
+  home/.claude/settings.common.json '.permissions.deny -= ["Read(~/.config/sops/age/**)"]'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not enabled in the common settings' \
   home/.claude/settings.common.json 'del(.enabledPlugins)'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'the pstack marketplace points elsewhere' \
