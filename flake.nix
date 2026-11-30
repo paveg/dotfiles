@@ -42,6 +42,8 @@
               nix-homebrew = {
                 enable = true;
                 user = host.user;
+                # Without it, a Mac that already has /opt/homebrew stops the first switch.
+                autoMigrate = true;
               };
             }
           ];
