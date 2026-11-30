@@ -14,14 +14,14 @@ let
   renderer = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "excalidraw-renderer";
     # The @excalidraw/excalidraw release in pnpm-lock.yaml.
-    version = "0.18.0";
+    version = "0.18.1";
     src = ./excalidraw-renderer;
 
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs) pname version src;
       inherit pnpm;
       fetcherVersion = 5;
-      hash = "sha256-Dc9rL/EcYEopy2+Wylqz9mNgo8i8rT1IG29s3uW96Ec=";
+      hash = "sha256-v3PRINokMo7LkBWeVQxdHCkzEkT8a8WpUSr/vBVGQPw=";
     };
 
     nativeBuildInputs = [
