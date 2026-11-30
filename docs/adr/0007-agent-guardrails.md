@@ -2,7 +2,7 @@
 
 - Status: Accepted (sandbox adoption gated on measurement)
 - Date: 2026-11-25
-- Amended: 2026-11-30, Codex is no longer wired, so the remark below on Codex's hook contract no longer applies; the `Read(~/.codex/auth.json)` deny rule and its guard in `block-sensitive-read.sh` stay, because the credential file is still on disk
+- Amended: 2026-11-30, Codex is no longer wired, so the remark below on Codex's hook contract no longer applies; the `Read(~/.codex/auth.json)` deny rule and its guard in `block-sensitive-read.sh` stay, because the credential file is still on disk; 2026-11-30, the unsigned-commit deny rules were dropped (see the triage table)
 
 ## Context
 
@@ -29,7 +29,7 @@ Triage of the previous hooks:
 |---|---|---|
 | Destructive-database guard | Guard | Kept, with `onFailure: "block"` |
 | Credential-read guard | Guard | Kept until sandbox `denyRead` is enabled and measured on the host, then removed. Until then `Read(...)` deny rules miss Bash reads they do not recognize |
-| Unsigned-commit guard | — | Removed. Replaced by deny rules for `--no-gpg-sign`, `-c commit.gpgsign=false`, and `git config … commit.gpgsign`, and by "require signed commits" on GitHub |
+| Unsigned-commit guard | — | Removed. Replaced by "require signed commits" on GitHub alone. Deny rules were tried and dropped: git takes `--no-gpg` for `--no-gpg-sign` and any case of a config key (`commit.GPGSIGN`), so a pattern missed real unsigned commits, and a pattern on `commit.gpgsign` denied reads such as `git config --get` and `git grep` (measured with git 2.43) |
 | Comment-rot check | Checker | Kept (its value is feedback at write time), rewritten from Python; fails open |
 | PR, browser, and Japanese-writing context | Injector | Kept |
 | Unaddressed-request check (`type: "agent"`) | Checker | Kept as a prompt in the common settings; nothing to build |

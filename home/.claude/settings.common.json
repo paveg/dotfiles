@@ -30,10 +30,9 @@
       "Read(**/.netrc)",
       "Read(**/.npmrc)",
       "Edit(~/.claude/settings.json)",
-      "Bash(git *--no-gpg-sign*)",
-      "Bash(git *commit.gpgsign*)",
-      "Bash(git *commit.gpgSign*)"
+      "Edit(~/.claude/hooks/**)"
     ],
+    "disableBypassPermissionsMode": "disable",
     "allow": [
       "Bash(gh pr checks)",
       "Bash(gh pr view)"

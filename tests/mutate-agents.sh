@@ -165,14 +165,12 @@ expect_caught_jq no-telemetry-personal 'the tracked personal profile exports pro
   home/.claude/settings.personal.json '.env.OTEL_LOG_USER_PROMPTS = "true"'
 expect_caught_jq 'no-telemetry-work no-telemetry-no-profile' 'telemetry is turned on in the common settings' \
   home/.claude/settings.common.json '. + {env: {CLAUDE_CODE_ENABLE_TELEMETRY: "1"}}'
-expect_caught_jq 'tier-unsigned-deny-personal tier-unsigned-deny-work' 'a commit may skip its signature' \
-  home/.claude/settings.common.json '.permissions.deny -= ["Bash(git *--no-gpg-sign*)"]'
-expect_caught_jq 'tier-unsigned-deny-personal tier-unsigned-deny-work' 'a config change may turn signing off' \
-  home/.claude/settings.common.json '.permissions.deny -= ["Bash(git *commit.gpgSign*)"]'
-expect_caught_jq 'tier-signed-not-denied-personal tier-signed-not-denied-work' 'every git commit is denied' \
-  home/.claude/settings.common.json '.permissions.deny += ["Bash(git commit *)"]'
 expect_caught_jq 'settings-edit-deny-personal settings-edit-deny-work' 'the agent may edit settings.json' \
   home/.claude/settings.common.json '.permissions.deny -= ["Edit(~/.claude/settings.json)"]'
+expect_caught_jq 'settings-edit-deny-personal settings-edit-deny-work' 'the agent may edit a hook under ~/.claude/hooks' \
+  home/.claude/settings.common.json '.permissions.deny -= ["Edit(~/.claude/hooks/**)"]'
+expect_caught_jq 'bypass-disabled-personal bypass-disabled-work' 'bypass mode stays available' \
+  home/.claude/settings.common.json 'del(.permissions.disableBypassPermissionsMode)'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not enabled in the common settings' \
   home/.claude/settings.common.json 'del(.enabledPlugins)'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'the pstack marketplace points elsewhere' \
