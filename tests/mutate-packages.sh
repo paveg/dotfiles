@@ -421,12 +421,6 @@ if runs per-user; then
       nix/darwin.nix $'  homebrew.enable = true;\n' \
       $'  homebrew.enable = true;\n  homebrew.onActivation.cleanup = "zap";\n'
 
-    expect_caught touch-id-sudo 'sudo asks for the password alone' \
-      nix/darwin.nix 'touchIdAuth = true;' 'touchIdAuth = false;'
-
-    expect_caught touch-id-sudo 'sudo inside tmux gets no Touch ID' \
-      nix/darwin.nix 'reattach = true;' 'reattach = false;'
-
     # The Brewfile above is installed only because nix-homebrew puts Homebrew
     # there first. Each of these leaves the Brewfile untouched, so the mutants
     # above stay caught while the switch itself stops working.
@@ -465,12 +459,21 @@ if runs per-host; then
 
     expect_caught computer-sleep 'personal-mac sleeps after an hour' \
       nix/darwin.nix 'then "never" else null;' 'then 60 else null;'
+
+    expect_caught touch-id-sudo 'personal-mac sudo asks for the password alone' \
+      hosts/personal-mac.nix 'touchId = true;' 'touchId = false;'
+
+    expect_caught touch-id-sudo 'sudo inside tmux gets no Touch ID' \
+      nix/darwin.nix 'reattach = host.touchId or false;' 'reattach = false;'
   elif [[ $host == work-mac ]]; then
     expect_caught tailscale 'work-mac runs Tailscale too' \
       nix/darwin.nix 'services.tailscale.enable = host.tailscale or false;' 'services.tailscale.enable = true;'
 
     expect_caught computer-sleep 'work-mac never sleeps either' \
       nix/darwin.nix 'if host.tailscale or false then "never" else null;' '"never";'
+
+    expect_caught touch-id-sudo 'work-mac sudo asks for a Touch ID it cannot reach' \
+      nix/darwin.nix 'touchIdAuth = host.touchId or false;' 'touchIdAuth = true;'
   fi
 
   personal_app_link='{ "ghtkn/gh-app".source = linkHome ".config/ghtkn/gh-app.personal"; }'

@@ -150,6 +150,9 @@ tailscale_want='daemons=0 RunAtLoad= cli=absent'
 # none elsewhere, so another Mac's own setting is left alone.
 sleep_want=''
 [[ $host == personal-mac ]] && sleep_want="systemsetup -setComputerSleep 'never' &> /dev/null"
+# Only personal-mac has a Touch ID sensor in reach, so only its sudo asks for it.
+touch_id_want='pam_reattach=0 pam_tid=0'
+[[ $host == personal-mac ]] && touch_id_want='pam_reattach=1 pam_tid=1'
 # <link>:<file under home/>, where the file that is linked depends on the OS.
 platform=darwin
 [[ $host == wsl ]] && platform=wsl
@@ -406,10 +409,11 @@ else
       "daemons=${#tailscaled_plists[@]} RunAtLoad=$tailscaled_run_at_load cli=$tailscale_cli"
     is computer-sleep "$sleep_want" \
       "$(grep -E '^[[:space:]]*systemsetup -setComputerSleep' "$system/activate" | sed -E 's/^[[:space:]]+//' | tr '\n' ' ' | sed 's/ $//')"
-    # sudo on either Mac asks for Touch ID first, also inside tmux.
-    sudo_local=$system/etc/pam.d/sudo_local
-    is touch-id-sudo 'pam_reattach=1 pam_tid=1' \
-      "pam_reattach=$(grep -cE '^auth[[:space:]]+optional[[:space:]]+[^[:space:]]*pam_reattach[.]so' "$sudo_local" 2>/dev/null) pam_tid=$(grep -cE '^auth[[:space:]]+sufficient[[:space:]]+pam_tid[.]so' "$sudo_local" 2>/dev/null)"
+    # sudo on personal-mac asks for Touch ID first, also inside tmux; work-mac
+    # keeps the password alone. A missing file counts as neither line.
+    sudo_local=$(cat "$system/etc/pam.d/sudo_local" 2>/dev/null) || sudo_local=
+    is touch-id-sudo "$touch_id_want" \
+      "pam_reattach=$(grep -cE '^auth[[:space:]]+optional[[:space:]]+[^[:space:]]*pam_reattach[.]so' <<<"$sudo_local") pam_tid=$(grep -cE '^auth[[:space:]]+sufficient[[:space:]]+pam_tid[.]so' <<<"$sudo_local")"
     # $ZDOTDIR/.zshrc runs the one compinit and sets the prompt, so the
     # generated /etc/zshrc, read before it, does neither. The header proves the
     # file is nix-darwin's and not missing.

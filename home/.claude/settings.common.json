@@ -33,6 +33,11 @@
     "allow": [
       "Bash(gh pr checks)",
       "Bash(gh pr view)"
+    ],
+    "ask": [
+      "Bash(sudo *)",
+      "Bash(just switch)",
+      "Bash(dots-switch *)"
     ]
   },
   "autoMode": {

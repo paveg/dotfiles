@@ -52,12 +52,13 @@ in
   # other hosts' sleep setting alone.
   power.sleep.computer = if host.tailscale or false then "never" else null;
 
-  # sudo, which every switch runs, asks for Touch ID before the password. A
-  # session with no Touch ID to hand, such as one over SSH, still gets the
-  # password prompt. reattach gives Touch ID to sudo inside tmux too.
+  # sudo, which every switch runs, asks for Touch ID before the password, on a
+  # host that has a Touch ID sensor to reach (hosts/<host>.nix); work-mac has
+  # none in reach, so it keeps the password alone. reattach gives Touch ID to
+  # sudo inside tmux too.
   security.pam.services.sudo_local = {
-    touchIdAuth = true;
-    reattach = true;
+    touchIdAuth = host.touchId or false;
+    reattach = host.touchId or false;
   };
 
   # Installs op at /usr/local/bin/op, the path nix/vaults.nix gives the render and restore steps.

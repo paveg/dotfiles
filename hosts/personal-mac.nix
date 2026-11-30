@@ -15,4 +15,6 @@
   ];
   # The unattended host, reached over Tailscale (ADR 0010).
   tailscale = true;
+  # sudo asks for Touch ID first (nix/darwin.nix).
+  touchId = true;
 }
