@@ -193,7 +193,11 @@ expect_caught 'work-mac-keeps-what-was-there work-mac-rerun-keeps-what-was-there
 expect_caught "$(each "$all" runs-the-expected-commands)" 'the steps after the clone run outside the checkout' $S \
   '  cd "$checkout"' '  :'
 expect_caught "$(each "$macs" runs-the-expected-commands)" 'the Mac switch runs without sudo' $S \
-  '    sudo nix run nix-darwin' '    nix run nix-darwin'
+  '    sudo nix run --inputs-from . nix-darwin' '    nix run --inputs-from . nix-darwin'
+expect_caught "$(each "$macs" runs-the-expected-commands)" 'the Mac switch resolves nix-darwin through the registry' $S \
+  'nix run --inputs-from . nix-darwin' 'nix run nix-darwin'
+expect_caught wsl-runs-the-expected-commands 'the wsl switch resolves home-manager through the registry' $S \
+  'nix run --inputs-from . home-manager' 'nix run home-manager'
 expect_caught "$(each "$macs" puts-the-profile-on-path-behind-the-stubs)" 'the Mac switch leaves the per-user profile off PATH' $S \
   '    path_prepend "/etc/profiles/per-user/$(id -un)/bin"' '    :'
 # On a Mac switched to this repository, that directory holds the real ghtkn,

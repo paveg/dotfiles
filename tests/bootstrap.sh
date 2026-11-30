@@ -128,7 +128,7 @@ shell)
   ;;
 eval) if [ "$2" = --expr ]; then echo 1; else echo ryota; fi ;;
 run)
-  if [ "$2" = home-manager ]; then
+  if [ "$4" = home-manager ]; then
     mkdir -p "$HOME/.local/state/nix/profiles"
     ln -sfn "$case_dir/decoys" "$HOME/.local/state/nix/profiles/profile"
     ln -sfn "$HOME/.local/state/nix/profiles/profile" "$HOME/.nix-profile"
@@ -344,11 +344,11 @@ expected_log() { # <host> [<login shell>]
   local co='~/repos/github.com/paveg/dotfiles' switch login=
   if [[ $1 == wsl ]]; then
     switch="$co nix eval --raw --file hosts/wsl.nix user
-$co nix run home-manager -- switch --flake .#ryota@wsl"
+$co nix run --inputs-from . home-manager -- switch --flake .#ryota@wsl"
     login=${2:-$co getent passwd $user}
   else
-    switch="$co sudo nix run nix-darwin -- switch --flake .#$1
-$co nix run nix-darwin -- switch --flake .#$1"
+    switch="$co sudo nix run --inputs-from . nix-darwin -- switch --flake .#$1
+$co nix run --inputs-from . nix-darwin -- switch --flake .#$1"
   fi
   echo 'step StepCheckHost'
   echo 'step StepInstallNix'

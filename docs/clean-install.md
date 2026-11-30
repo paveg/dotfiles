@@ -101,7 +101,7 @@ Commands you type yourself after step 5 (step 9's `ghtkn`, and everything in [Af
 | 2 | Installs Determinate Nix with its installer | Enter your password when the installer asks |
 | 3 | Records the host in `~/.config/dotfiles/host` | — |
 | 4 | Clones this repository over HTTPS into `~/repos/github.com/paveg/dotfiles` | — |
-| 5 | First switch: `sudo nix run nix-darwin -- switch --flake .#personal-mac`, which also sets up Homebrew and installs the casks | Enter your password for `sudo` |
+| 5 | First switch: `sudo nix run --inputs-from . nix-darwin -- switch --flake .#personal-mac` (the locked nix-darwin from `flake.lock`, with no GitHub API lookup), which also sets up Homebrew and installs the casks | Enter your password for `sudo` |
 | 6 | Waits for the 1Password SSH agent socket | Sign in to the 1Password app; in its settings turn on the SSH agent and "Integrate with 1Password CLI" |
 | 7 | Nothing (work-mac only) | — |
 | 8 | Second switch, which renders `~/.config/ghtkn/ghtkn.yaml` and puts back the 1Password documents; then `mise install` | Approve 1Password's prompt for `op` |

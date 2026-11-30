@@ -137,10 +137,10 @@ switch() {
   local user
   if [[ $host == wsl ]]; then
     user=$(nix eval --raw --file hosts/wsl.nix user)
-    nix run home-manager -- switch --flake ".#$user@wsl"
+    nix run --inputs-from . home-manager -- switch --flake ".#$user@wsl"
     path_prepend "$HOME/.nix-profile/bin"
   else
-    sudo nix run nix-darwin -- switch --flake ".#$host"
+    sudo nix run --inputs-from . nix-darwin -- switch --flake ".#$host"
     path_prepend "/etc/profiles/per-user/$(id -un)/bin"
   fi
 }
