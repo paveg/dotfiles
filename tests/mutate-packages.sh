@@ -441,7 +441,7 @@ fi
 if runs per-host; then
   if [[ $host == work-mac ]]; then
     expect_caught 'bin-peco zsh-peco package-names' 'work-mac loses peco' \
-      hosts/work-mac.nix 'packages = pkgs: [ pkgs.peco ];' 'packages = pkgs: [ ];'
+      hosts/work-mac.nix $'    pkgs.peco\n' ''
 
     expect_caught 'bin-peco zsh-peco package-names' 'the host list is never added to the profile' \
       nix/packages.nix $'  ]\n  ++ host.packages pkgs;\n' $'  ];\n'

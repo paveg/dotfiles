@@ -32,6 +32,8 @@
     uv
     rustup
     elan
+    sops
+    argocd
     atuin
   ]
   ++ host.packages pkgs;
