@@ -38,6 +38,12 @@ in
         ) skills
       );
 
+  # The excalidraw-diagram skill's renderer drives the installed Google Chrome,
+  # which only the Macs have (docs/design.md "Diagram renderer").
+  home.packages = lib.optional (skills ? excalidraw-diagram && pkgs.stdenv.hostPlatform.isDarwin) (
+    import ./excalidraw-renderer.nix { inherit pkgs; }
+  );
+
   # A regular file, not a home.file link: Claude Code and Orca write to it.
   # After opDocuments, so a wiped personal host merges the settings.local.json
   # that step restores in the same switch; work-mac has no such step.

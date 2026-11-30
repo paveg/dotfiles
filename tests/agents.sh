@@ -726,14 +726,16 @@ for entry in "${host_profiles[@]}"; do
   fi
 done
 
-# Links. The repository holds only rules/ of the linked entries, so a copy gets
-# placeholders: each ~/.claude entry, and one skill per profile directory.
+# Links. The repository holds only rules/ and a few skills of the linked
+# entries, so a copy gets placeholders instead of its skills: each ~/.claude
+# entry, and one skill per profile directory.
 links_repo=$work_dir/links-repo
 mkdir -p "$links_repo"
 for entry in flake.nix flake.lock hosts nix home profiles; do
   cp -R "$repo_dir/$entry" "$links_repo/$entry"
 done
 claude_src=$links_repo/home/.claude
+rm -rf "$claude_src/skills"
 mkdir -p "$claude_src/rules" "$claude_src/agents" "$claude_src/references"
 touch "$claude_src/CLAUDE.md" "$claude_src/statusline.sh" "$claude_src/rules/placeholder.md" \
   "$claude_src/agents/placeholder.md" "$claude_src/references/placeholder.md"
@@ -761,8 +763,15 @@ for entry in "${host_profiles[@]}"; do
   want=$(printf '%s\n' $entries .claude/skills/shared-skill ".claude/skills/$profile-skill" | LC_ALL=C sort | tr '\n' ' ')
   got=$(link_names "$links_repo" "$host")
   if [[ "$got " == "$want" ]]; then ok "links-$host"; else fail "links-$host" "want '$want', got '$got'"; fi
+  own=$(
+    echo .claude/rules
+    for dir in "$repo_dir/home/.claude/skills/common"/*/ "$repo_dir/home/.claude/skills/$profile"/*/; do
+      [[ -d $dir ]] && echo ".claude/skills/$(basename "$dir")"
+    done
+  )
+  own=$(LC_ALL=C sort <<<"$own" | tr '\n' ' ')
   got=$(link_names "$repo_dir" "$host")
-  if [[ $got == .claude/rules ]]; then ok "links-own-$host"; else fail "links-own-$host" "the repository holds only rules/, but home.file holds '$got'"; fi
+  if [[ "$got " == "$own" ]]; then ok "links-own-$host"; else fail "links-own-$host" "the repository holds '$own', but home.file holds '$got'"; fi
 done
 
 # A skill in common and in a profile is an evaluation error on that profile's hosts.
