@@ -78,12 +78,16 @@ mutant 'a workflow leaves out a path its paths filter matched' run_workflow_sele
 mutant 'a change to the workflow selection runs only the workflows that name it' run_workflow_selection \
   'hooks-runs agents-runs spec-runs bootstrap-runs' "$workflow" 'mutate_inputs tests/workflow-changed.sh tests/lib' ':'
 mutant 'a workflow or flake change runs only the workflows that name it' run_workflow_selection \
-  'shell-runs hooks-runs agents-runs nix-runs spec-runs bootstrap-runs' "$lib" \
+  'shell-runs hooks-runs agents-runs nix-runs spec-runs bootstrap-runs darwin-runs' "$lib" \
   'for input in .github/workflows flake.nix flake.lock "${mutate_input_paths[@]}"; do' \
   'for input in "${mutate_input_paths[@]}"; do'
 mutant 'a pull request that changes no input runs every workflow' run_workflow_selection \
-  'shell-skips hooks-skips agents-skips nix-skips spec-skips bootstrap-skips' "$workflow" \
-  'if [[ $mutate_mode == none ]]; then' 'if false; then'
+  'shell-skips hooks-skips agents-skips nix-skips spec-skips bootstrap-skips darwin-skips darwin-skips-design-and-spec' \
+  "$workflow" 'if [[ $mutate_mode == none ]]; then' 'if false; then'
+mutant 'the macOS job runs on a change to docs/design.md alone' run_workflow_selection darwin-skips-design-and-spec \
+  "$workflow" '[[ $input == docs/design.md ]] || mutate_inputs "$input"' 'mutate_inputs "$input"'
+mutant 'the macOS job leaves out the bootstrap inputs' run_workflow_selection darwin-runs "$workflow" \
+  'for input in "${shell[@]}" "${nix[@]}" "${bootstrap[@]}"; do' 'for input in "${shell[@]}" "${nix[@]}"; do'
 mutant 'an unset MUTATE_BASE runs only the workflows whose inputs changed' run_workflow_selection push-runs \
   "$lib" '    echo "mode: full (MUTATE_BASE is unset)"' '    mutate_mode=none; echo "mode: full (MUTATE_BASE is unset)"'
 mutant 'a diff that cannot be computed skips the workflow' run_workflow_selection \
@@ -100,36 +104,45 @@ mutant 'a runner leaves its subject out of its inputs' run_coverage inputs-mutat
 mutant 'a mutant names an OS no workflow runs its runner on' run_coverage run-mutate-ssh.sh \
   tests/mutate-ssh.sh "mutate_runs_on='linux macos'" "mutate_runs_on='macOS'"
 mutant 'a workflow stops running a runner on an OS one of its mutants declares' run_coverage run-mutate-ssh.sh \
-  .github/workflows/shell.yml 'MUTATE_OS=macos tests/mutate-ssh.sh' 'true'
+  .github/workflows/nix.yml 'MUTATE_OS=macos tests/mutate-ssh.sh' 'true'
 linux_rule="(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
 macos_rule="(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
-mutant 'a macOS mutation step runs on pull requests' run_coverage mutants-macos-nightly-shell \
-  .github/workflows/shell.yml "runner.os == 'macOS' && $macos_rule" "runner.os == 'macOS'"
-mutant 'a macOS mutation step runs on a push to main' run_coverage mutants-macos-nightly-shell \
-  .github/workflows/shell.yml "runner.os == 'macOS' && $macos_rule" "runner.os == 'macOS' && $linux_rule"
+# The macos job's first mutation step, and the Linux one of the shell workflow.
+macos_step="!cancelled() && $macos_rule
+        run: |
+          MUTATE_OS=macos tests/mutate-git.sh"
+linux_step="$linux_rule
+        run: |
+          MUTATE_OS=linux tests/mutate-selection.sh"
+mutant 'a macOS mutation step runs on pull requests' run_coverage mutants-macos-nightly-nix \
+  .github/workflows/nix.yml "$macos_step" "${macos_step/" && $macos_rule"/}"
+mutant 'a macOS mutation step runs on a push to main' run_coverage mutants-macos-nightly-nix \
+  .github/workflows/nix.yml "$macos_step" "${macos_step/"$macos_rule"/"$linux_rule"}"
 mutant 'a macOS mutation step adds a push to its nightly rule' run_coverage mutants-macos-nightly-nix \
   .github/workflows/nix.yml "$macos_rule
         env:
-          DOTFILES_HOST: \${{ matrix.host }}
+          DOTFILES_HOST: work-mac
         run: tests/mutate-macos-defaults.sh" "$macos_rule || github.event_name == 'push'
         env:
-          DOTFILES_HOST: \${{ matrix.host }}
+          DOTFILES_HOST: work-mac
         run: tests/mutate-macos-defaults.sh"
 mutant 'a Linux mutation step also runs nightly' run_coverage mutants-linux-on-push-shell \
-  .github/workflows/shell.yml "runner.os == 'Linux' && $linux_rule" "runner.os == 'Linux' && github.event_name != 'pull_request'"
+  .github/workflows/shell.yml "$linux_step" "${linux_step/"$linux_rule"/"github.event_name != 'pull_request'"}"
 mutant 'a Linux mutation step runs on pull requests' run_coverage mutants-linux-on-push-repo-checks \
   .github/workflows/repo-checks.yml "if: $linux_rule
         run: tests/mutate-deny-paths.sh" 'if: true
         run: tests/mutate-deny-paths.sh'
 mutant 'a mutation step in a job on both OSes does not say which one it runs on' run_coverage mutants-os-shell \
-  .github/workflows/shell.yml "runner.os == 'Linux' && $linux_rule" "$linux_rule"
+  .github/workflows/shell.yml '    timeout-minutes: 20
+    runs-on: ubuntu-latest' "    timeout-minutes: 20
+    runs-on: \${{ github.event_name == 'schedule' && 'macos-latest' || 'ubuntu-latest' }}"
 mutant 'a mutation step tests a runner.os its job never runs on' run_coverage mutants-os-nix \
   .github/workflows/nix.yml "$macos_rule
         env:
-          DOTFILES_HOST: \${{ matrix.host }}
+          DOTFILES_HOST: personal-mac
         run: tests/mutate-macos-defaults.sh" "runner.os == 'Linux' && $linux_rule
         env:
-          DOTFILES_HOST: \${{ matrix.host }}
+          DOTFILES_HOST: personal-mac
         run: tests/mutate-macos-defaults.sh"
 mutant 'the nightly range job runs on pull requests' run_coverage nightly-range-nix \
   .github/workflows/nix.yml "    if: github.event_name == 'schedule'
@@ -137,14 +150,26 @@ mutant 'the nightly range job runs on pull requests' run_coverage nightly-range-
     runs-on: ubuntu-latest"
 mutant 'a workflow with macOS mutation steps loses its nightly schedule' run_coverage mutants-on-schedule-nix \
   .github/workflows/nix.yml "    - cron: '17 18 * * *'" "    - cron: '17 18 * * 0'"
-mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutants-on-main-agents mutants-on-schedule-agents' \
-  .github/workflows/agents.yml '  workflow_dispatch:' '  release:'
-mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-agents \
-  .github/workflows/agents.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
-mutant 'a configuration check runs only nightly' run_coverage checks-on-pr-nix \
-  .github/workflows/nix.yml "!= 'false'
-        run: tests/packages.sh" "!= 'false' && $macos_rule
+mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutants-on-main-nix mutants-on-schedule-nix' \
+  .github/workflows/nix.yml '  workflow_dispatch:' '  release:'
+mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-nix \
+  .github/workflows/nix.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
+mutant 'a configuration check that needs macOS runs only nightly' run_coverage checks-on-pr-nix \
+  .github/workflows/nix.yml "!cancelled()
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/packages.sh" "!cancelled() && $macos_rule
+        env:
+          DOTFILES_HOST: work-mac
         run: tests/packages.sh"
+mutant 'a macOS check runs only nightly while Linux no longer runs it on pull requests' run_coverage checks-on-pr-nix \
+  .github/workflows/hooks.yml "startsWith(matrix.shard, '0/')
+        run: tests/hooks.sh" "startsWith(matrix.shard, '0/') && $linux_rule
+        run: tests/hooks.sh"
+mutant 'a macOS check that may run nightly also runs on a push to main' run_coverage checks-on-pr-nix \
+  .github/workflows/nix.yml "$macos_rule
+        run: tests/agents.sh" "$macos_rule || github.event_name == 'push'
+        run: tests/agents.sh"
 mutant 'a configuration check skips pull requests' run_coverage checks-on-pr-shell \
   .github/workflows/shell.yml "!= 'false'
         run: tests/ssh.sh" "!= 'false' && github.event_name != 'pull_request'

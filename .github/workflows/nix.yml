@@ -1,11 +1,13 @@
 name: nix
 
 # No path filter: every pull request reports nix-passed, so it can be
-# required. The changes job decides whether the steps run; a step runs unless
-# that decision is 'false', so a push, a nightly run, and a manual run, which
-# skip it, run every check step. Each mutation step names its own events: on
-# Linux a push to main and a manual run, on macOS the nightly run and a manual
-# run.
+# required. The changes job decides whether the steps run, for the wsl job from
+# this workflow's inputs and for the macos job from the inputs of every check
+# it runs (tests/workflow-changed.sh darwin); a step runs unless that decision
+# is 'false', so a push, a nightly run, and a manual run, which skip it, run
+# every check step. Each mutation step names its own events: on Linux a push
+# to main and a manual run, on macOS the nightly run and a manual run. The
+# macos job is the only macOS job of any workflow.
 on:
   push:
     branches: [main]
@@ -33,6 +35,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       changed: ${{ steps.guard.outputs.self == 'true' && 'true' || steps.inputs.outputs.changed }}
+      darwin: ${{ steps.guard.outputs.self == 'true' && 'true' || steps.darwin.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,69 +61,144 @@ jobs:
         env:
           MUTATE_BASE: origin/${{ github.base_ref }}
         run: tests/workflow-changed.sh nix >>"$GITHUB_OUTPUT"
+      - name: Decide whether the pull request changed an input of the macOS job
+        id: darwin
+        if: github.event_name == 'pull_request' && steps.guard.outputs.self != 'true'
+        env:
+          MUTATE_BASE: origin/${{ github.base_ref }}
+        run: tests/workflow-changed.sh darwin >>"$GITHUB_OUTPUT"
 
-  darwin:
+  # The one macOS job of a run: every check that needs macOS, for both Macs,
+  # so a run takes one of the account's five macOS runners. The checks that
+  # need no Nix run first, on the runner's stock /etc and bash 3.2, then one
+  # build of both Mac systems, then the checks on the built systems. Every check
+  # step runs after a failed one, so one round reports every failure.
+  macos:
     needs: changes
     # With every step skipped, the job needs no macOS runner.
-    runs-on: ${{ needs.changes.outputs.changed == 'false' && 'ubuntu-latest' || 'macos-latest' }}
-    # The mutation steps, which run only nightly or on a manual run, run every
-    # mutant, which took the job past 15 minutes on a busy runner (run
-    # 46242632805).
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        host: [personal-mac, work-mac]
+    runs-on: ${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}
+    # The nightly and manual runs add every macOS mutant, about 35 minutes of
+    # them (run 46294553522 and its siblings, summed).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.darwin != 'false'
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Start zsh in a temporary HOME and check the layout
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/shell.sh
+      - name: Check the reply-language hook
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/reply-language.sh
+      - name: Check the git files in a temporary HOME
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/git.sh
+      - name: Check the ssh config with ssh -G
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/ssh.sh
+      - name: Check the pre-wipe inventory
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/pre-wipe-inventory.sh
+      - name: Check the pull request conflict report
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/pr-conflicts.sh
+      - name: Check the GitHub-signed commit script
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/remote-commit.sh
+      - name: Run the bootstrap for every host in throwaway homes, under bash 3.2
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: tests/bootstrap.sh
+      - name: Check that the checks that depend on macOS fail on a broken copy
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: |
+          MUTATE_OS=macos tests/mutate-git.sh
+          MUTATE_OS=macos tests/mutate-ssh.sh
+          MUTATE_OS=macos tests/mutate.sh
+          MUTATE_OS=macos tests/mutate-pre-wipe-inventory.sh
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        if: needs.changes.outputs.changed != 'false'
-      - name: Check the licence of everything ${{ matrix.host }} installs
-        if: needs.changes.outputs.changed != 'false'
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+      - name: Build the personal-mac and work-mac systems
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        run: nix build --no-link .#darwinConfigurations.personal-mac.system .#darwinConfigurations.work-mac.system
+      - name: Check what the personal-mac profile gives the host
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
         env:
-          DOTFILES_HOST: ${{ matrix.host }}
-        run: tests/licenses.sh
-      - name: Build the ${{ matrix.host }} system
-        if: needs.changes.outputs.changed != 'false'
-        env:
-          HOST: ${{ matrix.host }}
-        run: nix build --no-link ".#darwinConfigurations.${HOST}.system"
-      - name: Check what the ${{ matrix.host }} profile gives the host
-        if: needs.changes.outputs.changed != 'false'
-        env:
-          DOTFILES_HOST: ${{ matrix.host }}
+          DOTFILES_HOST: personal-mac
         run: tests/packages.sh
-      - name: Check the macOS settings the ${{ matrix.host }} switch owns
-        if: needs.changes.outputs.changed != 'false'
+      - name: Check what the work-mac profile gives the host
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
         env:
-          DOTFILES_HOST: ${{ matrix.host }}
+          DOTFILES_HOST: work-mac
+        run: tests/packages.sh
+      - name: Check the macOS settings the personal-mac switch owns
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
+        env:
+          DOTFILES_HOST: personal-mac
           # The build above makes this a cache hit.
           DOTFILES_BUILD: "1"
         run: tests/macos-defaults.sh
-      - name: Check that the macOS settings checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      - name: Check the macOS settings the work-mac switch owns
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
         env:
-          DOTFILES_HOST: ${{ matrix.host }}
-        run: tests/mutate-macos-defaults.sh
+          DOTFILES_HOST: work-mac
+          DOTFILES_BUILD: "1"
+        run: tests/macos-defaults.sh
       - name: Check the gh wrapper and the ghtkn.yaml render step with a stub ghtkn and op
-        if: needs.changes.outputs.changed != 'false' && matrix.host == 'personal-mac'
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
         run: tests/ghtkn.sh
       - name: Check the 1Password document restore and store steps with a stub op
-        if: needs.changes.outputs.changed != 'false' && matrix.host == 'personal-mac'
+        if: needs.changes.outputs.darwin != 'false' && !cancelled()
         run: tests/op-documents.sh
-      - name: Check that the per-user profile checks fail on a broken copy
-        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      - name: Check that the personal-mac macOS settings checks fail on a broken copy
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
-          DOTFILES_HOST: ${{ matrix.host }}
+          DOTFILES_HOST: personal-mac
+        run: tests/mutate-macos-defaults.sh
+      - name: Check that the work-mac macOS settings checks fail on a broken copy
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/mutate-macos-defaults.sh
+      - name: Check that the personal-mac per-user profile checks fail on a broken copy
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          DOTFILES_HOST: personal-mac
         run: tests/mutate-packages.sh per-user
-      - name: Check that the ${{ matrix.host }} package set fails with another host's packages
-        if: needs.changes.outputs.changed != 'false' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      - name: Check that the work-mac per-user profile checks fail on a broken copy
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
-          DOTFILES_HOST: ${{ matrix.host }}
+          DOTFILES_HOST: work-mac
+        run: tests/mutate-packages.sh per-user
+      - name: Check that the personal-mac package set fails with another host's packages
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          DOTFILES_HOST: personal-mac
         run: tests/mutate-packages.sh per-host
+      - name: Check that the work-mac package set fails with another host's packages
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/mutate-packages.sh per-host
+      # The guard hooks and the settings generator run on the same pinned Nix
+      # tools on both OSes, and the Mac builds above already build the hooks:
+      # Linux checks them on every pull request (hooks.yml, agents.yml), and
+      # macOS only nightly and on a manual run. tests/mutation-coverage.sh lets
+      # these checks alone skip pull requests, and only while Linux runs them
+      # there.
+      - name: Check each guard against its fixtures under an empty PATH
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: tests/hooks.sh
+      - name: Check the built reply-language hook against its fixtures
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: tests/reply-language.sh "$(nix build --no-link --print-out-paths .#check-reply-language)/bin/check-reply-language"
+      - name: Generate settings.json for the personal and work profiles and check it
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: tests/agents.sh
+      - name: Check that the settings checks that depend on macOS fail on a broken generator
+        if: needs.changes.outputs.darwin != 'false' && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: MUTATE_OS=macos tests/mutate-agents.sh
 
   wsl:
     needs: changes
@@ -133,6 +211,17 @@ jobs:
           persist-credentials: false
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         if: needs.changes.outputs.changed != 'false'
+      # An early signal for a broken Mac configuration, before the macOS job
+      # has a runner. Not a substitute for its build: evaluation builds nothing,
+      # and both darwin failures on pull requests so far were on the built
+      # system.
+      - name: Evaluate the personal-mac and work-mac systems, with import from derivation off
+        if: needs.changes.outputs.changed != 'false'
+        run: |
+          for host in personal-mac work-mac; do
+            nix eval --option allow-import-from-derivation false --raw ".#darwinConfigurations.$host.system.drvPath"
+            echo
+          done
       - name: Install zsh
         if: needs.changes.outputs.changed != 'false'
         run: |
@@ -141,11 +230,21 @@ jobs:
       - name: Check the licence of everything wsl installs
         if: needs.changes.outputs.changed != 'false'
         run: tests/licenses.sh
+      # The licence check is evaluation only, so the Macs' checks and mutants
+      # run here and take no macOS runner.
+      - name: Check the licence of everything personal-mac installs
+        if: needs.changes.outputs.changed != 'false'
+        env:
+          DOTFILES_HOST: personal-mac
+        run: tests/licenses.sh
+      - name: Check the licence of everything work-mac installs
+        if: needs.changes.outputs.changed != 'false'
+        env:
+          DOTFILES_HOST: work-mac
+        run: tests/licenses.sh
       - name: Check that the licence checks fail on a broken copy
         if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: tests/mutate-licenses.sh
-      # The licence check is evaluation only, so the Mac mutants run here too,
-      # after every merge, and take no macOS runner.
       - name: Check that the personal-mac licence checks fail on a broken copy
         if: needs.changes.outputs.changed != 'false' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
@@ -219,7 +318,7 @@ jobs:
 
   nix-passed:
     if: always()
-    needs: [darwin, wsl]
+    needs: [macos, wsl]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
