@@ -12,7 +12,7 @@ The previous setup deployed `~/.claude` from the chezmoi source of `paveg/dots` 
 - **Referenced by**: other files in `home/dot_claude/` that name the entry by its file or skill name. A `settings.json.tmpl` hit that is only a `skillOverrides` entry is listed as "off", not as a use. No count is given where the name is a common word.
 - **Profile**: the previous `.chezmoiignore` left six skills out when `business_use` was set (block "Personal-only skills"). Those are `personal`; everything else was deployed on both kinds of machine, so it is `common` unless the row says otherwise.
 - **Disabled**: the previous `settings.json.tmpl` sets `skillOverrides` to `"off"` for `browser-e2e-test`, `interrupt`, `ipo-decision`, `issue-ship`, `learning-primer`, and `x-post-craft`.
-- **Runtimes**: `nix/packages.nix` has no `python3`, `uv`, `node`, `pnpm`, `npx`, `textlint`, or `codex`, and design.md ("Packages") says "No other language runtimes". A row that needs one says so.
+- **Runtimes**: `nix/packages.nix` has no `python3`, `uv`, `node`, `pnpm`, `npx`, or `textlint`, and design.md ("Packages") says "No other language runtimes". A row that needs one says so.
 - **Plugins**: no managed skill or agent has the same name as a skill or agent in an installed plugin (`~/.claude/plugins/cache`). Overlaps in purpose are named per row. Plugin-provided entries are not listed.
 - **Hooks**: from ADR 0007, design.md ("Guardrails"), `docs/verification.md` ("Hook need across repositories"), and what `home/.claude/hooks/` already holds.
 
@@ -28,7 +28,7 @@ Source paths are relative to `home/dot_claude/` in `paveg/dots`. Target: `home/.
 | `browser-e2e-test` | `skills/browser-e2e-test/` | E2E testing of web apps through Chrome, filing GitHub Issues for bugs | drop | — | Off in `skillOverrides`; no other entry references it |
 | `claude-md-layout` | `skills/claude-md-layout/` | Decide which directory-level CLAUDE.md holds which convention | keep | common | Consumer named in `references/model-profiles/README.md`; referenced by `empirical-prompt-tuning`; last change 2026-07-26 |
 | `code-rationale` | `skills/code-rationale/` | Trace why code has its shape from every evidence source; cited, confidence-tiered answer | drop | — | Adapted from pstack `why` (its own header says so); the pstack plugin is installed and ships `why`, and ADR 0003 leaves third-party skills to marketplaces. Mixed: last change 2026-11-25, and kept `rules/repo-notes.md` names it. **Flag**: its `LICENSE` names a person (MIT copyright holder) |
-| `codex-subagent` | `skills/codex-subagent/` | Delegate a bounded task to the local Codex CLI and verify the result | keep | common | Named by `rules/workflow.md` for when an independent model's read is the point, and the only Codex mechanism under `home/dot_claude`. Needs `codex`, which is not in `nix/packages.nix` |
+| `codex-subagent` | `skills/codex-subagent/` | Delegate a bounded task to the local Codex CLI and verify the result | drop | — | Codex is no longer used (owner decision 6) |
 | `context-diet` | `skills/context-diet/` | Cut what skills, rules, and CLAUDE.md cost in context without losing behaviour | keep | common | Consumer named in `model-profiles/README.md`. `scripts/measure.py` runs with `python3`, not in `nix/packages.nix` |
 | `empirical-prompt-tuning` | `skills/empirical-prompt-tuning/` | Improve agent-facing instructions by having a bias-free executor run them | keep | common | 6 commits, last 2026-10-08; consumer named in `model-profiles/README.md`. **Flag**: tells the agent to edit the chezmoi source path, which does not exist under Nix |
 | `equity-decision` | `skills/equity-decision/` | One-page purchase memo for a US or JP stock | keep | personal | Personal-only in `.chezmoiignore`. Scripts run with `uv`, not in `nix/packages.nix`. **Flag**: `scripts/fetch_edgar.py` carries the owner's email address, and four files carry a literal 1Password item reference |
@@ -168,8 +168,8 @@ Rows: 77 (27 skills, 19 rules, 10 references, 6 agents, 8 hooks, 7 rows for 4 ot
 
 | Proposal | Skills | Rules | References | Agents | Hooks | Other | Total |
 |---|---|---|---|---|---|---|---|
-| keep | 20 (16 common, 4 personal) | 16 | 8 | 6 | 7 | 7 (3 common, 2 personal, 2 work) | 64 |
-| drop | 7 | 1 | 2 | 0 | 1 | 0 | 11 |
+| keep | 19 (15 common, 4 personal) | 16 | 8 | 6 | 7 | 7 (3 common, 2 personal, 2 work) | 63 |
+| drop | 8 | 1 | 2 | 0 | 1 | 0 | 12 |
 | move | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 
 The five decisions where the evidence is mixed:
@@ -177,7 +177,7 @@ The five decisions where the evidence is mixed:
 1. **`issue-ship` and `learning-primer`**: both are off in `skillOverrides`, yet kept entries name them (`workflow.md` and `adversarial-review` name `issue-ship`; `repo-notes.md` defines `learning-primer`'s output). `learning-primer` changed as recently as 2026-11-25. Drop both and edit those three files, or keep them and drop the override.
 2. **`code-rationale`**: a local adaptation of pstack `why`, and pstack is installed. Dropping it follows ADR 0003's third-party rule, but the adaptation changed on 2026-11-25 and `repo-notes.md` relies on it.
 3. **`drizzle.md` and `react.md`**: `harness-meta.md` sends project-specific rules to the project, but both are already path-scoped (they cost nothing outside matching files), and 14 repositories carry drizzle configs or SQL migrations. Moving means copying them into each of those repositories.
-4. **Runtimes for kept skills and agents**: `writing-proofread`, `prose-reviewer`, `wording-reviewer`, `context-diet`, `equity-decision`, and `excalidraw-diagram` need `python3`, `uv`, `node`, `pnpm`, or `npx`, and `codex-subagent` needs `codex`; `nix/packages.nix` has none, and design.md rules out other language runtimes. Choose between adding them (globally or per skill), changing the skills, or dropping them. The yomiyasu scripts also need a new source: a Nix fetch of v3.1.0, or the installed plugin (2.5.0).
+4. **Runtimes for kept skills and agents**: `writing-proofread`, `prose-reviewer`, `wording-reviewer`, `context-diet`, `equity-decision`, and `excalidraw-diagram` need `python3`, `uv`, `node`, `pnpm`, or `npx`; `nix/packages.nix` has none, and design.md rules out other language runtimes. Choose between adding them (globally or per skill), changing the skills, or dropping them. The yomiyasu scripts also need a new source: a Nix fetch of v3.1.0, or the installed plugin (2.5.0).
 5. **`pr-monitor`**: two kept entries (`loop-engineering.md`, `loop-design`) and `issue-ship`, which is proposed for dropping, reference it, but its last change is 2026-07-26, and the built-in `/steward` now watches a PR through merge. Keep it, or drop it and point `loop-engineering.md` and `loop-design` at `/steward`.
 
 Not classified: `feature`, `japanese-legal-proofreader`, `seo-affiliate-article`, and `synced` in the live skills directory, which have neither a chezmoi source nor a plugin; and `block-credential-read.sh` was classified from ADR 0007 without its body being read.
@@ -191,3 +191,4 @@ These override the proposals above where they differ.
 3. `drizzle.md` and `react.md` become templates in this repository, copied into a project's own `.claude/rules/` by an explicit command when the project is set up. They are not linked globally.
 4. Language runtimes stay narrow. Nix installs the version managers (mise, uv, rustup, elan). mise holds a global default and per-project versions for go, node, pnpm, deno and ruby. Swift comes from Xcode. MoonBit uses its official installer, and its licence must be checked before it is installed on `work-mac`. Python is used through `uv` for the skills that need it. This replaces design.md's "No other language runtimes", which an ADR records.
 5. `pr-monitor`: drop, because `/steward` replaces it. Note: `/steward` is not a drop-in equivalent. It watches in the current session and starts no background watch, while `pr-monitor` watched asynchronously so the session could keep working (code.claude.com/docs/en/ship-command, by a review agent).
+6. `codex-subagent`: drop. Codex is no longer used, and the `~/.codex` wiring is removed (ADR 0003, ADR 0007); only the `Read` deny rule for `~/.codex/auth.json` stays.
