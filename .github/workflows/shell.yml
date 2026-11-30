@@ -4,7 +4,8 @@ name: shell
 # required. The changes job decides whether the steps run; a step runs unless
 # that decision is 'false', so a push and a manual run, which skip it, run every
 # check step; the mutation steps run on those two alone. Linux only: the
-# checks that need macOS run in nix.yml's macos job, the one macOS job of a run.
+# checks that need macOS run in nix.yml's macos-stock job, before Nix is
+# installed.
 on:
   push:
     branches: [main]

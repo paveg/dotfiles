@@ -4,7 +4,7 @@
 # change to a path its pull_request paths filter matched before every workflow
 # ran on every pull request runs it, one path per entry of that filter, and so
 # does a change to the decision itself; README.md or docs/adr/ alone does not.
-# The macOS job (darwin) runs on a change to an input of shell, nix or
+# The macOS jobs (darwin) run on a change to an input of shell, nix or
 # bootstrap, and not on docs/design.md or the other models under spec/ alone.
 # An unset MUTATE_BASE, a base git does not know, a base with no merge base, a
 # shallow clone, an input whose name git would quote, a deleted input and an
@@ -159,14 +159,16 @@ for workflow in shell hooks agents nix spec bootstrap; do
     fail "$workflow-guards-its-decision" "$file lacks the guard on tests/workflow-changed.sh and tests/lib"
   fi
 done
-# The macos job decides from its own output, under the same guard.
+# The macOS jobs decide from their own output, under the same guard: every
+# runs-on that names a macOS runner takes it from that output.
 file=$repo_dir/.github/workflows/nix.yml
+darwin_runs_on="    runs-on: \${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}"
 if grep -qF "darwin: \${{ steps.guard.outputs.self == 'true' && 'true' || steps.darwin.outputs.changed }}" "$file" &&
   grep -qF 'run: tests/workflow-changed.sh darwin >>"$GITHUB_OUTPUT"' "$file" &&
-  grep -qF "runs-on: \${{ needs.changes.outputs.darwin == 'false' && 'ubuntu-latest' || 'macos-latest' }}" "$file"; then
+  grep -qxF "$darwin_runs_on" "$file" && ! grep -E '^ +runs-on:.*macos' "$file" | grep -vqxF "$darwin_runs_on"; then
   ok darwin-guards-its-decision
 else
-  fail darwin-guards-its-decision "$file lacks the darwin output under the guard, its decision step, or the macos job's runs-on from it"
+  fail darwin-guards-its-decision "$file lacks the darwin output under the guard or its decision step, or a macOS job's runs-on does not come from it"
 fi
 
 change README.md
