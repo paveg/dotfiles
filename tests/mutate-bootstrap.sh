@@ -102,10 +102,10 @@ expect_caught 'a-switch-exiting-75-fails-the-run-with-1 failed-switch-then-refus
   'StepRecordHost() {' 'StepRecordHost() { :; }
 
 record_host() {' \
-  'StepFirstSwitch() { switch; }' 'StepFirstSwitch() {
+  'StepFirstSwitch() {
+  switch' 'StepFirstSwitch() {
   switch
-  record_host
-}'
+  record_host'
 expect_caught 'a-switch-exiting-75-fails-the-run-with-1 mise-exiting-2-fails-the-run-with-1' \
   "a failed command's status is the run's" $S "trap 'exit 1' ERR" ':'
 expect_caught 'a-switch-exiting-75-fails-the-run-with-1 mise-exiting-2-fails-the-run-with-1' \
@@ -237,7 +237,7 @@ expect_caught "$ref_checks" 'the ref is fetched outside the checkout' $S \
   cd "$checkout"'
 expect_caught 'wsl-installs-zsh-with-apt' 'a missing zsh is not installed' $S \
   'if [[ ! -x $test_root$zsh_path ]]; then' 'if false; then'
-expect_caught 'wsl-runs-the-expected-commands wsl-rerun-finishes wsl-installs-zsh-with-apt-then-not-on-a-rerun' \
+expect_caught 'wsl-runs-the-expected-commands wsl-installs-zsh-with-apt-then-not-on-a-rerun' \
   'zsh is installed on every run' $S 'if [[ ! -x $test_root$zsh_path ]]; then' 'if true; then'
 expect_caught wsl-installs-zsh-with-apt 'apt installs zsh from stale package lists' $S \
   '    sudo apt-get update

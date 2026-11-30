@@ -41,7 +41,7 @@ jobs:
       # starts (WSL runs `login -f`), so the switch starts the ghtkn agent as
       # it would there. Without it home-manager prints "User systemd daemon
       # not running. Skipping reload." and goes on. as-user runs a command as
-      # that user with only what a WSL login hands its shell.
+      # that user from its home, with only what a WSL login hands its shell.
       - name: Create the user with passwordless sudo and its user manager
         run: |
           sudo useradd --create-home --shell /bin/bash "$DOTS_USER"
@@ -52,7 +52,8 @@ jobs:
           for _ in $(seq 30); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
           printf '%s\n' '#!/bin/sh' "exec sudo -u $DOTS_USER env -i HOME=/home/$DOTS_USER USER=$DOTS_USER LOGNAME=$DOTS_USER \\" \
             "  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/user/$uid \\" \
-            "  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \"\$@\"" | sudo tee /usr/local/bin/as-user >/dev/null
+            "  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus sh -c 'cd && exec \"\$@\"' sh \"\$@\"" |
+            sudo tee /usr/local/bin/as-user >/dev/null
           sudo chmod 0755 /usr/local/bin/as-user
           cat /usr/local/bin/as-user
           ls -la "/home/$DOTS_USER"
