@@ -202,7 +202,18 @@ if git_at "$home" "$personal_repo" check-ignore -q .claude/worktrees/agent/file;
 else
   fail ignore-claude-worktrees "the global ignore does not cover .claude/worktrees/"
 fi
+if git_at "$home" "$personal_repo" check-ignore -q dir/.DS_Store &&
+  git_at "$home" "$personal_repo" check-ignore -q dir/file.swp; then
+  ok ignore-os-editor-files
+else
+  fail ignore-os-editor-files "the global ignore does not cover .DS_Store or editor swap files"
+fi
 is ghq-root '~/repos' "$(git_at "$home" "$home" config --get ghq.root 2>&1)"
+# The defaults every repository gets, from the global config alone.
+for setting in init.defaultBranch=main fetch.prune=true push.autoSetupRemote=true pull.ff=only \
+  rerere.enabled=true merge.conflictStyle=zdiff3 diff.algorithm=histogram; do
+  is "default-${setting%%=*}" "${setting#*=}" "$(git_at "$home" "$home" config --get "${setting%%=*}" 2>&1)"
+done
 
 # A personal host has no work profile: the include of the missing file is
 # ignored, and a repository under the org directory stays personal.
