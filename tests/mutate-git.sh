@@ -127,6 +127,16 @@ expect_caught ignore-claude-worktrees 'the global ignore leaves agent worktrees 
 expect_caught ignore-claude-worktrees 'the global ignore is read from somewhere else' \
   "$config" 'excludesFile = ~/.config/git/ignore' 'excludesFile = ~/.config/git/ignore.missing'
 
+expect_caught ignore-os-editor-files-.DS_Store 'the global ignore leaves .DS_Store in git status' \
+  home/.config/git/ignore $'.DS_Store\n' ''
+expect_caught ignore-os-editor-files-file~ 'the global ignore leaves editor backups in git status' \
+  home/.config/git/ignore $'*~\n' ''
+expect_caught default-rebase.autoStash 'a rebase stops on a dirty tree' \
+  "$config" '  autoStash = true' '  autoStash = false'
+expect_caught default-pull.ff 'a pull may make a merge commit of its own' \
+  "$config" '  ff = only' '  ff = true'
+expect_caught default-merge.conflictStyle 'conflicts show no base' \
+  "$config" '  conflictStyle = zdiff3' '  conflictStyle = merge'
 expect_caught ghq-root 'ghq clones somewhere other than ~/repos' \
   "$config" 'root = ~/repos' 'root = ~/ghq'
 

@@ -261,6 +261,25 @@ The macOS settings the switch owns, so a wiped machine gets them without anyone 
   format = ssh
 [commit]
   gpgsign = true
+[init]
+  defaultBranch = main
+[fetch]
+  prune = true
+[push]
+  autoSetupRemote = true
+[pull]
+  ff = only                                     # a pull never makes a merge commit of its own
+[rebase]
+  autoSquash = true
+  autoStash = true
+[rerere]
+  enabled = true
+[merge]
+  conflictStyle = zdiff3
+[diff]
+  algorithm = histogram
+  colorMoved = default
+# (the credential section for GitHub sits here; see GitHub authentication)
 [include]
   path = ~/.config/git/personal.gitconfig      # name, email, user.signingkey
 [include]
@@ -289,7 +308,7 @@ The macOS settings the switch owns, so a wiped machine gets them without anyone 
 - Commits are signed with an SSH key held in 1Password ([ADR 0005](adr/0005-commit-signing.md)): `gpg.format ssh`, `commit.gpgsign true`, and `user.signingkey` set to the public key itself, which 1Password matches to the private key it keeps, so no key file is read from disk. The signer differs by OS, so `nix/home.nix` links `home/.config/git/darwin.gitconfig` or `wsl.gitconfig` to `~/.config/git/platform.gitconfig` (see 1Password agent). The work profile sets its own `user.signingkey`, the public half of the work signing key that 1Password holds; `profiles/work.example/` holds a marked placeholder in its place, and the real key and org name stay in the untracked profile. Without it a work commit is signed with the personal key, which GitHub shows as Unverified when the work email belongs to another account; `tests/git.sh` fails on a work profile that sets none.
 - With nobody at the desk to approve a signature, `scripts/remote-commit.sh <message file>` commits the staged changes on GitHub with `createCommitOnBranch` instead, and GitHub signs the commit (ADR 0005, amendment). It runs the `pre-commit` and `commit-msg` hooks first and then `gitleaks git --staged` itself (a clone without `lefthook install` has no hooks), and refuses a missing gitleaks, a new executable file, a mode change, a symlink, the default branch, and a branch whose remote head is not HEAD; a new executable file needs a local commit. Tests: `tests/remote-commit.sh` against a bare origin with `gh` stubbed to do what GitHub does, and `tests/mutate-remote-commit.sh`.
 - `gpg.ssh.allowedSignersFile` is not set, so a local `git log --show-signature` cannot verify a signature; GitHub verifies against the keys registered on each account.
-- The global ignore lists `.claude/worktrees/` only.
+- The global ignore lists `.claude/worktrees/`, macOS Finder metadata (`.DS_Store`, `._*`), and editor swap and backup files (`*.swp`, `*~`).
 - Tests (`tests/git.sh`, CI on Linux and macOS): in a temporary `HOME` holding the files under the names `nix/home.nix` links them to, with `GIT_CONFIG_NOSYSTEM=1`, a work repository, its worktrees inside and outside the org directory, a work repository under an org directory spelled in other case, one under a symlinked `~/repos`, a personal repository, a personal worktree inside the org directory, and a host without the work profile each resolve the expected name, email, and signing key, read from the directory and through `git -C` from `HOME`, each with PWD set as a shell sets it and without; the temporary `HOME` is its physical path, as a real one is. Each OS's file gives the signing settings a commit would use; nothing is signed. `tests/packages.sh` checks which file the built configuration links. `tests/mutate-git.sh` breaks one include, condition, or setting at a time.
 - Agent worktrees live in each repository's `.claude/worktrees/<name>`, where Claude Code's worktree isolation puts them (measured: all 10 linked worktrees across the local `paveg` clones sit there); the global ignore lists `.claude/worktrees/`. Where Orca creates its own worktrees is **Unverified**; the `includeIf` holds wherever a linked worktree lives (measured).
 
