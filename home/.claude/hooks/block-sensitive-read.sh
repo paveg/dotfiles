@@ -32,6 +32,16 @@ guard_protect atuin '[.]atuin'
 guard_protect claude-credentials '[.]claude/[.]credentials[.]json'
 guard_protect codex-auth '[.]codex/auth[.]json'
 guard_protect dotenv '[.]env'
+# Tool credentials the Read rules name: the sops age key (under ~/.config, or
+# ~/Library/Application Support on a macOS shell without XDG_CONFIG_HOME),
+# argocd's token (its XDG directory or the legacy ~/.argocd), Docker's
+# registry auths, the GnuPG keyring, saml2aws's session and libpq's passwords.
+guard_protect sops-age 'sops/age'
+guard_protect argocd '([.]config/argocd|[.]argocd)'
+guard_protect docker-config '[.]docker/config[.]json'
+guard_protect gnupg '[.]gnupg'
+guard_protect saml2aws '[.]saml2aws'
+guard_protect pgpass '[.]pgpass'
 
 # No shape rules. A path built at run time (`~/.ss*`, `x=.ss; cat ~/${x}h`,
 # `cd ~ && cat .{ssh,aws}/x`) passes this guard: asking about every dot-name
