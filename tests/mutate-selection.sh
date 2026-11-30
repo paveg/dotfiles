@@ -149,17 +149,19 @@ mutant 'a mutation step tests a runner.os its job never runs on' run_coverage mu
         env:
           DOTFILES_HOST: personal-mac
         run: tests/mutate-macos-defaults.sh"
-mutant 'the nightly range job runs on pull requests' run_coverage nightly-range-nix \
-  .github/workflows/nix.yml "    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest" "    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest"
-mutant 'a workflow with macOS mutation steps loses its nightly schedule' run_coverage mutants-on-schedule-nix \
-  .github/workflows/nix.yml "    - cron: '17 18 * * *'" "    - cron: '17 18 * * 0'"
+mutant 'the nightly range job runs on pull requests' run_coverage nightly-range-ci \
+  .github/workflows/ci.yml "if: needs.plan.outputs.nightly == 'true'" "if: github.event_name == 'pull_request'"
+mutant 'the nightly a workflow with macOS mutation steps leans on is gone' run_coverage 'mutants-on-schedule-nix mutants-on-schedule-ci' \
+  .github/workflows/ci.yml "    - cron: '17 18 * * *'" "    - cron: '17 18 * * 0'"
+mutant 'a workflow besides ci.yml runs nightly again' run_coverage nightly-in-ci-alone \
+  .github/workflows/nix.yml '  workflow_dispatch:' "  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:"
 mutant 'a workflow with mutation steps loses its manual run' run_coverage 'mutants-on-main-nix mutants-on-schedule-nix' \
   .github/workflows/nix.yml '  workflow_dispatch:' '  release:'
-mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-nix \
-  .github/workflows/nix.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
-packages_step="run: bash tests/lib/side-by-side.sh 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'"
+mutant 'a nightly workflow stops printing the commits it covers' run_coverage nightly-range-ci \
+  .github/workflows/ci.yml 'git log --oneline "$previous..HEAD"' 'git log --oneline -1'
+packages_step="run: exec bash tests/lib/side-by-side.sh --time-limit 300 'DOTFILES_HOST=personal-mac tests/packages.sh' 'DOTFILES_HOST=work-mac tests/packages.sh'"
 mutant 'a configuration check that needs macOS runs only nightly' run_coverage checks-on-pr-nix \
   .github/workflows/nix.yml "!cancelled()
         $packages_step" "!cancelled() && $macos_rule
@@ -188,6 +190,41 @@ mutant 'a workflow with mutation steps stops running on a push to main' run_cove
   .github/workflows/shell.yml '    branches: [main]' '    branches: [release]'
 mutant 'no workflow runs a runner that is not on tests/lib/mutate.sh' run_coverage run-mutate-deny-paths.sh \
   .github/workflows/repo-checks.yml 'run: tests/mutate-deny-paths.sh' 'run: true'
+# ci.yml, whose wiring is checked apart from the other workflows'.
+mutant 'ci.yml stops running a runner on an OS one of its mutants declares' run_coverage ci.yml-run-mutate-ssh.sh \
+  .github/workflows/ci.yml 'MUTATE_OS=macos tests/mutate-ssh.sh' 'true'
+mutant 'ci.yml stops running a runner that is not on tests/lib/mutate.sh' run_coverage ci.yml-run-mutate-deny-paths.sh \
+  .github/workflows/ci.yml 'run: tests/mutate-deny-paths.sh' 'run: true'
+mutant 'ci.yml drops a shard of a runner' run_coverage ci.yml-ci-shards-mutate-hooks.sh-linux \
+  .github/workflows/ci.yml '          - { os: ubuntu-latest, runner: mutate-hooks.sh, shard: 4/5 }
+' ''
+ci_macos_step="$macos_rule && !cancelled()
+        run: |
+          MUTATE_OS=macos tests/mutate-git.sh"
+ci_linux_step="$linux_rule && !cancelled()
+        run: |
+          MUTATE_OS=linux tests/mutate-selection.sh"
+mutant 'a macOS mutation step of ci.yml runs on pull requests' run_coverage mutants-macos-nightly-ci \
+  .github/workflows/ci.yml "$ci_macos_step" "${ci_macos_step/"$macos_rule && "/}"
+mutant 'a macOS mutation step of ci.yml runs on a push to main' run_coverage mutants-macos-nightly-ci \
+  .github/workflows/ci.yml "$ci_macos_step" "${ci_macos_step/"$macos_rule"/"$linux_rule"}"
+mutant 'a Linux mutation step of ci.yml runs on pull requests' run_coverage mutants-linux-on-push-ci \
+  .github/workflows/ci.yml "$ci_linux_step" "${ci_linux_step/"$linux_rule && "/}"
+mutant 'ci.yml loses its nightly schedule' run_coverage mutants-on-schedule-ci \
+  .github/workflows/ci.yml "    - cron: '17 18 * * *'" "    - cron: '17 18 * * 0'"
+mutant 'ci.yml stops running on a push to main' run_coverage mutants-on-main-ci \
+  .github/workflows/ci.yml '    branches: [main]' '    branches: [release]'
+mutant "ci.yml's nightly range job runs on another area's plan" run_coverage nightly-range-ci \
+  .github/workflows/ci.yml "if: needs.plan.outputs.nightly == 'true'" "if: needs.plan.outputs.shell == 'true'"
+mutant 'a configuration check of ci.yml that needs macOS runs only nightly' run_coverage checks-on-pr-ci \
+  .github/workflows/ci.yml "\${{ !cancelled() }}
+        $packages_step" "$macos_rule && !cancelled()
+        $packages_step"
+mutant "a macOS check of ci.yml runs only nightly while ci.yml's Linux twin is gone" run_coverage checks-on-pr-ci \
+  .github/workflows/ci.yml "      - name: Check the built reply-language hook against its fixtures
+        if: startsWith(matrix.shard, '0/')
+        run: tests/reply-language.sh \"\$(nix build --no-link --print-out-paths .#check-reply-language)/bin/check-reply-language\"
+" ''
 mutant 'a shard also takes the mutants of the shards before it' run_coverage \
   'shards-mutate-ssh.sh shards-mutate.sh shards-mutate-hooks.sh' \
   "$lib" '(((mutate_declared - 1) % mutate_shard_count != mutate_shard_index))' \

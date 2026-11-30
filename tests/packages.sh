@@ -48,7 +48,7 @@ nix_bin=(nix --extra-experimental-features 'nix-command flakes')
 # test. `gh` is the wrapper around ghtkn.
 commands=(
   claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit lefthook gitleaks
-  kubectl helm k9s stern kubectx kubens ghtkn mise uv rustup elan atuin
+  kubectl helm k9s stern kubectx kubens ghtkn mise uv rustup elan atuin sops argocd
 )
 # The same set by name, from docs/design.md "Packages", so a package that ships
 # no command of its own is still accounted for. `gh` is the wrapper that
@@ -57,12 +57,12 @@ commands=(
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
   zsh-syntax-highlighting powerlevel10k jq neovim just lazygit lefthook gitleaks
-  kubectl kubernetes-helm k9s stern kubectx ghtkn mise uv rustup elan atuin
+  kubectl kubernetes-helm k9s stern kubectx ghtkn mise uv rustup elan atuin sops argocd
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
 if [[ $host == work-mac ]]; then
-  commands+=(peco)
-  packages+=(peco)
+  commands+=(peco eksctl aws-sso-util)
+  packages+=(peco eksctl aws-sso-util)
 fi
 # $ZDOTDIR/.zshrc sources share/<plugin>/<plugin>.zsh from the profiles on PATH.
 plugins=(zsh-autosuggestions zsh-syntax-highlighting)
@@ -101,10 +101,11 @@ fi
 # launchd.user.envVariables on macOS, as <name>=<value>.
 launchd_vars=(ORCA_TELEMETRY_DISABLED=1 HOMEBREW_NO_ANALYTICS=1)
 # What `brew bundle` installs on macOS, as the Brewfile the built switch hands
-# it spells them: the macOS GUI apps of docs/design.md "Packages" and the tap
-# Orca comes from, which Homebrew 6.0.0 and later refuse untrusted. nix-darwin
-# marks a cask trusted by default, and that takes effect on a fully-qualified
-# name alone, so the plain casks carry the option without needing it.
+# it spells them: the macOS GUI apps and formulae of docs/design.md "Packages"
+# and the tap Orca comes from, which Homebrew 6.0.0 and later refuse untrusted.
+# nix-darwin marks a cask or formula trusted by default, and that takes effect
+# on a fully-qualified name alone, so the plain ones carry the option without
+# needing it.
 brewfile_lines=(
   'cask "1password", trusted: true'
   'cask "figma", trusted: true'
@@ -129,7 +130,11 @@ if [[ $host == personal-mac ]]; then
     'cask "todoist-app", trusted: true'
   )
 else
-  brewfile_lines+=('cask "slack", trusted: true')
+  brewfile_lines+=(
+    'brew "openssl@3", trusted: true'
+    'brew "saml2aws", trusted: true'
+    'cask "slack", trusted: true'
+  )
 fi
 # The flags that follow the Brewfile on every `brew bundle` the switch runs:
 # --no-upgrade from homebrew.onActivation.upgrade staying false, and nothing

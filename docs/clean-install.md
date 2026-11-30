@@ -137,7 +137,7 @@ Things that may go wrong (**Unverified**):
 
 4. Make Chrome the default browser (System Settings > Desktop & Dock > Default web browser; macOS asks you to confirm, so no switch can do it), and sign in to Chrome to sync its bookmarks and extensions.
 
-5. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), Codex, cloud and cluster CLIs.
+5. Sign back in to what the inventory lists as re-login: Claude Code (`claude`), cloud and cluster CLIs.
 
 6. Later switches, from any directory in a new terminal: `dsw` (Space or Enter expands it to `dots-switch`). For the host the bootstrap recorded it runs the command below, with any arguments passed on, such as `--show-trace`:
 
@@ -161,7 +161,7 @@ Things that may go wrong (**Unverified**):
 
 ## wsl
 
-`scripts/bootstrap.sh wsl` sets up a clean WSL2 Ubuntu by itself: Determinate Nix, the home-manager switch, and zsh from apt as the login shell. CI runs that bootstrap for real on a Linux runner after every merge and nightly (`.github/workflows/bootstrap-real.yml`, [design: CI](design.md#ci)); it is not WSL2, so the Windows side is first checked on the real machine.
+`scripts/bootstrap.sh wsl` sets up a clean WSL2 Ubuntu by itself: Determinate Nix, the home-manager switch, and zsh from apt as the login shell. CI runs that bootstrap for real on a Linux runner after every merge (`.github/workflows/bootstrap-real.yml`, [design: CI](design.md#ci)); it is not WSL2, so the Windows side is first checked on the real machine.
 
 ### Is it ready?
 

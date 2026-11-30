@@ -1,4 +1,4 @@
-# ~/.claude and ~/.codex wiring (docs/design.md "Agent configuration").
+# ~/.claude wiring (docs/design.md "Agent configuration").
 # managedSettings is the macOS drop-in's path, or null where there is none (wsl).
 # linkHome links a path under home/ from the checkout (nix/home.nix).
 { lib, pkgs, config, host, managedSettings, linkHome, ... }:
@@ -33,8 +33,6 @@ in
       "home/.claude/skills: ${lib.concatStringsSep ", " clashes} is in both common and ${host.profile}"
       (
         lib.listToAttrs (map (entry: lib.nameValuePair ".claude/${entry}" { source = linkHome ".claude/${entry}"; }) entries)
-        # Codex reads its global instructions only from its own home.
-        // lib.optionalAttrs (lib.elem "CLAUDE.md" entries) { ".codex/AGENTS.md".source = linkHome ".claude/CLAUDE.md"; }
         // lib.mapAttrs' (
           name: profile: lib.nameValuePair ".claude/skills/${name}" { source = linkHome ".claude/skills/${profile}/${name}"; }
         ) skills

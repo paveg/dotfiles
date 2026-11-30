@@ -9,7 +9,8 @@
 # An unset MUTATE_BASE, a base git does not know, a base with no merge base, a
 # shallow clone, an input whose name git would quote, a deleted input and an
 # input moved out of the inputs all run it, every workflow guards the decision
-# code against deciding for itself, and an unknown workflow name fails. On a
+# code against deciding for itself, as ci.yml's plan does, whose macOS jobs skip
+# on the darwin area alone, and an unknown workflow name fails. On a
 # pull request the decision gates the configuration checks alone: the mutation
 # steps skip every pull request and run on a push to main, where push-runs
 # shows the decision runs every step (tests/mutation-coverage.sh checks that
@@ -169,6 +170,21 @@ if grep -qF "darwin: \${{ steps.guard.outputs.self == 'true' && 'true' || steps.
   ok darwin-guards-its-decision
 else
   fail darwin-guards-its-decision "$file lacks the darwin output under the guard or its decision step, or a macOS job's runs-on does not come from it"
+fi
+
+# ci.yml's plan runs every area under the same guard, asks the decision for
+# each area by name, and its macOS jobs skip on the darwin area alone
+# (tests/ci-plan.sh runs the plan and checks every job's area).
+file=$repo_dir/.github/workflows/ci.yml
+macos_ifs=$(awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ { cond = "" } /^    if:/ { cond = $0 }
+  /^    runs-on:.*macos/ { print (cond == "" ? "none" : cond) }' "$file" | sort -u)
+if grep -qF -- '-- tests/workflow-changed.sh tests/lib .github/workflows flake.nix flake.lock' "$file" &&
+  grep -qF 'for area in shell hooks agents nix spec bootstrap darwin; do' "$file" &&
+  grep -qF 'tests/workflow-changed.sh "$area")' "$file" &&
+  [[ $macos_ifs == "    if: needs.plan.outputs.darwin == 'true'" ]]; then
+  ok ci-guards-its-decision
+else
+  fail ci-guards-its-decision "$file lacks the guard or the decision for every area, or a macOS job's if: is not the darwin area: ${macos_ifs:-no macOS job}"
 fi
 
 change README.md
