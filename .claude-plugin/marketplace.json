@@ -1,0 +1,16 @@
+{
+  "name": "dotfiles",
+  "owner": {
+    "name": "paveg"
+  },
+  "metadata": {
+    "description": "Plugins for the owner's own machines"
+  },
+  "plugins": [
+    {
+      "name": "homelab-obs",
+      "source": "./plugins/homelab-obs",
+      "description": "Read-only Loki and Prometheus MCP servers for the homelab's obs-01, where Claude Code's own telemetry lands"
+    }
+  ]
+}

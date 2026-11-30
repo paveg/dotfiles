@@ -405,7 +405,7 @@ no_telemetry='[.env // {} | keys[] | select(. == "CLAUDE_CODE_ENABLE_TELEMETRY" 
 # The work side carries none of it, not even the exporter shape.
 no_telemetry_work='[.env // {} | keys[] | select(. == "CLAUDE_CODE_ENABLE_TELEMETRY" or startswith("OTEL_"))] == []'
 ipv4='(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)'
-ipv4_files=$(grep -rlE --include='*.json' "$ipv4" "$repo_dir/home" "$repo_dir/profiles" "$repo_dir/nix" 2>/dev/null)
+ipv4_files=$(grep -rlE --include='*.json' "$ipv4" "$repo_dir/home" "$repo_dir/profiles" "$repo_dir/nix" "$repo_dir/plugins" "$repo_dir/.claude-plugin" 2>/dev/null)
 if [[ -z $ipv4_files ]]; then ok no-ipv4-settings; else fail no-ipv4-settings "an IPv4 address is in ${ipv4_files//$'\n'/, }"; fi
 check personal-profile-merged "a key of settings.personal.json is missing from the personal side" \
   jq -e --slurpfile p "$repo_dir/home/.claude/settings.personal.json" \
@@ -426,6 +426,31 @@ check unifi-personal "the personal side does not enable unifi-network from sirki
 check unifi-not-work "the work side names the UniFi plugin or its marketplace" \
   jq -e '(.enabledPlugins // {} | has("unifi-network@unifi-plugins") | not)
     and (.extraKnownMarketplaces // {} | has("unifi-plugins") | not)' "$work_dir/work/.claude/settings.json"
+# The homelab-obs plugin reads the homelab's Loki and Prometheus, so it is
+# personal too, and comes from this repository's own marketplace.
+obs_plugin='.enabledPlugins["homelab-obs@dotfiles"] == true
+  and .extraKnownMarketplaces["dotfiles"].source == {source: "github", repo: "paveg/dotfiles"}'
+check homelab-obs-personal "the personal side does not enable homelab-obs from paveg/dotfiles" \
+  jq -e "$obs_plugin" "$work_dir/personal/.claude/settings.json"
+check homelab-obs-not-work "the work side names the homelab-obs plugin or the dotfiles marketplace" \
+  jq -e '(.enabledPlugins // {} | has("homelab-obs@dotfiles") | not)
+    and (.extraKnownMarketplaces // {} | has("dotfiles") | not)' "$work_dir/work/.claude/settings.json"
+check homelab-obs-listed "the dotfiles marketplace does not list plugins/homelab-obs" \
+  jq -e '.name == "dotfiles" and any(.plugins[]; .name == "homelab-obs" and .source == "./plugins/homelab-obs")' \
+  "$repo_dir/.claude-plugin/marketplace.json"
+# Each server is pinned to one release, and takes its URL from the untracked
+# local file rather than from the plugin.
+obs_servers='.mcpServers as $m
+  | ($m | keys) == ["loki", "prometheus"]
+  and $m.loki.args == ["run", "github.com/scottlepp/loki-mcp/cmd/server@v0.6.0"]
+  and $m.loki.env == {LOKI_URL: "${user_config.loki_url}"}
+  and $m.prometheus.args[-1] == "prometheus-mcp-server==1.6.2"
+  and $m.prometheus.env.PROMETHEUS_URL == "${user_config.prometheus_url}"
+  and (.userConfig | keys) == ["loki_url", "prometheus_url"]
+  and all(.userConfig[]; has("default") | not)'
+check homelab-obs-pinned "a homelab-obs server floats, or its URL is not the local file's" \
+  jq -e "$obs_servers" "$repo_dir/plugins/homelab-obs/.claude-plugin/plugin.json"
+
 # Plugin options name hosts, accounts and secret stores, so no tracked layer
 # carries them; they belong in the untracked settings.local.json.
 tracked_plugin_configs=$(for layer in "$common" "$repo_dir/home/.claude/settings.personal.json" "$work_example/claude/settings.work.json"; do
