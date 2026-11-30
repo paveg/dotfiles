@@ -6,10 +6,12 @@
 # runs each runner with MUTATE_OS on every OS one of its mutants names, so no
 # mutant runs nowhere; and the shards CI runs a runner in on an OS are all n of
 # them. A runner no workflow names fails, a tests/lib/mutate.sh runner or not.
-# Mutation steps run only on a push to main or a manual run: in each workflow,
-# every step that runs a tests/mutate*.sh script skips pull requests and no
-# other event, no other step that runs a command skips them, and a workflow with
-# a mutation step runs on a push to main.
+# No mutation step runs on a pull request: in each workflow, every step that
+# runs a tests/mutate*.sh script on a Linux runner runs on a push to main and a
+# manual run alone, and one on a macOS runner on the nightly schedule and a
+# manual run alone; each step's OS is known; the workflow has the triggers its
+# steps name, and a nightly one prints, from a job that runs only nightly, the
+# commits since its last successful nightly run; and no other step that runs a command skips pull requests.
 # Usage: tests/mutation-coverage.sh [repo-dir]   (default: this checkout)
 set -uo pipefail
 
@@ -77,22 +79,35 @@ shards_complete() { # <os> <runner>
   [[ -n $shards && $(sort <<<"$shards") == "$(sort <<<"${want%$'\n'}")" ]]
 }
 
-# "<job>\t<kind>\t<if>\t<step>" for each step of <workflow>: kind is mutation
-# for a step that runs a tests/mutate*.sh script (by name, or a matrix runner
-# through $RUNNER), check for any other step with a run: block, and setup for a
-# uses: step.
+# "<job>\t<kind>\t<os>\t<if>\t<step>" for each step of <workflow>: kind is
+# mutation for a step that runs a tests/mutate*.sh script (by name, or a matrix
+# runner through $RUNNER), check for any other step with a run: block, and setup
+# for a uses: step. os is where the step runs: linux, macos, or both, from the
+# job's runs-on and matrix, leaving out the ubuntu-latest a job takes when the
+# changes job skips every step, narrowed by a runner.os test in its if:; a test
+# for an OS the job never runs on gives never-<OS>.
 steps_of() { # <workflow>
   awk '
-    function flush() {
+    function flush(   where, linux, macos) {
       if (step != "") {
         kind = uses ? "setup" : "check"
         if (text ~ /tests\/mutate[A-Za-z0-9-]*\.sh|tests\/"\$RUNNER"/) kind = "mutation"
+        where = runs_on
+        sub(/changed == .false. && .ubuntu-latest. \|\|/, "", where)
+        if (where ~ /matrix\.os/) where = where " " matrix_os
+        linux = (where ~ /ubuntu-latest/); macos = (where ~ /macos-latest/)
+        # A runner.os test names the OS, but only one the job can run on.
+        if (cond ~ /runner\.os == .macOS./) os = macos ? "macos" : "never-macOS"
+        else if (cond ~ /runner\.os == .Linux./) os = linux ? "linux" : "never-Linux"
+        else os = linux && macos ? "both" : linux ? "linux" : macos ? "macos" : "unknown"
         # A tab is whitespace to read, so an empty if: prints as "-".
-        printf "%s\t%s\t%s\t%s\n", job, kind, (cond == "" ? "-" : cond), step
+        printf "%s\t%s\t%s\t%s\t%s\n", job, kind, os, (cond == "" ? "-" : cond), step
       }
       step = ""; cond = ""; text = ""; uses = 0
     }
-    /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { flush(); job = $1; sub(/:$/, "", job); next }
+    /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { flush(); job = $1; sub(/:$/, "", job); runs_on = ""; matrix_os = ""; next }
+    /^    runs-on:/ { runs_on = $0; next }
+    step == "" && /^ +(os: \[|- \{ os: )/ { matrix_os = matrix_os " " $0; next }
     /^      - (name|uses):/ {
       flush(); step = $0; sub(/^      - (name|uses):[[:space:]]*/, "", step)
       uses = ($0 ~ /^      - uses:/); next
@@ -104,37 +119,98 @@ steps_of() { # <workflow>
   ' "$1"
 }
 
-pr_skip="github.event_name != 'pull_request'"
+# The events each OS's mutation steps run on, as their if: must spell them.
+linux_rule="(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
+macos_rule="(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+# An if: that skips pull requests, or any event but the ones it names.
+event_filter="github\.event_name (!= 'pull_request'|== '(push|schedule|workflow_dispatch)')"
+
+# Succeeds when <if> runs its step on the events <rule> names and no others:
+# the rule is a term of a chain of &&, and no other term names an event or
+# adds an ||.
+has_rule() { # <if> <rule>
+  local cond=$1 rule=$2 rest
+  [[ $cond == "$rule" || $cond == *" && $rule" || $cond == "$rule && "* || $cond == *" && $rule && "* ]] || return 1
+  rest=${cond/"$rule"/}
+  [[ $rest != *github.event_name* && $rest != *"||"* ]]
+}
+
+# Succeeds when the on: block of <workflow> has a line matching <pattern> under
+# its <event> key.
+triggers() { # <workflow> <event> [<pattern>]
+  awk -v event="$2" -v pattern="${3:-}" '
+    /^on:/ { on = 1; next } /^[^[:space:]]/ { on = 0 }
+    on && /^  [a-z_]+:/ { inside = ($0 ~ "^  " event ":"); if (inside && pattern == "") found = 1; next }
+    on && inside && pattern != "" && index($0, pattern) { found = 1 }
+    END { exit !found }' "$1"
+}
+
 for workflow in "$repo_dir"/.github/workflows/*.yml; do
   wf=${workflow##*/}
   wf=${wf%.yml}
   listing=$(steps_of "$workflow")
-  runs_on_pr= skips_pr= mutation_steps=0
-  while IFS=$'\t' read -r job kind cond step; do
+  linux_steps=0 macos_steps=0 unplaced='' wrong_linux='' wrong_macos='' skips_pr=''
+  while IFS=$'\t' read -r job kind os cond step; do
     [[ -n $job ]] || continue
     if [[ $kind == mutation ]]; then
-      mutation_steps=$((mutation_steps + 1))
-      [[ $cond == *"$pr_skip"* && $cond != *"github.event_name =="* ]] || runs_on_pr="$runs_on_pr $job/'$step'"
-    elif [[ $kind == check && $cond == *"$pr_skip"* ]]; then
+      case $os in
+      linux)
+        linux_steps=$((linux_steps + 1))
+        has_rule "$cond" "$linux_rule" || wrong_linux="$wrong_linux $job/'$step'"
+        ;;
+      macos)
+        macos_steps=$((macos_steps + 1))
+        has_rule "$cond" "$macos_rule" || wrong_macos="$wrong_macos $job/'$step'"
+        ;;
+      *) unplaced="$unplaced $job/'$step'($os)" ;;
+      esac
+    elif [[ $kind == check && $cond =~ $event_filter ]]; then
       skips_pr="$skips_pr $job/'$step'"
     fi
   done <<<"$listing"
-  if [[ -z $runs_on_pr ]]; then
-    ok "mutants-main-only-$wf"
-  else
-    fail "mutants-main-only-$wf" "a mutation step whose if: lacks \"&& $pr_skip\", or skips another event:$runs_on_pr"
+  if ((linux_steps > 0)); then
+    if [[ -z $wrong_linux ]]; then
+      ok "mutants-linux-on-push-$wf"
+    else
+      fail "mutants-linux-on-push-$wf" "a Linux mutation step whose if: lacks \"&& $linux_rule\", or names another event:$wrong_linux"
+    fi
+    if triggers "$workflow" push 'branches: [main]' && triggers "$workflow" workflow_dispatch; then
+      ok "mutants-on-main-$wf"
+    else
+      fail "mutants-on-main-$wf" "it runs $linux_steps Linux mutation steps but a push to main or a manual run does not trigger it"
+    fi
+  fi
+  if ((macos_steps > 0)); then
+    if [[ -z $wrong_macos ]]; then
+      ok "mutants-macos-nightly-$wf"
+    else
+      fail "mutants-macos-nightly-$wf" "a macOS mutation step whose if: lacks \"&& $macos_rule\", or names another event:$wrong_macos"
+    fi
+    if triggers "$workflow" schedule "- cron: '17 18 * * *'" && triggers "$workflow" workflow_dispatch; then
+      ok "mutants-on-schedule-$wf"
+    else
+      fail "mutants-on-schedule-$wf" "it runs $macos_steps macOS mutation steps but no nightly schedule (cron '17 18 * * *') or manual run triggers it"
+    fi
+    range_if=$(awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job = $1 } job == "nightly-range:" && /^    if:/ {
+      sub(/^    if:[[:space:]]*/, ""); print }' "$workflow")
+    if [[ $range_if != "github.event_name == 'schedule'" ]]; then
+      fail "nightly-range-$wf" "the nightly-range job's if: is '$range_if', not github.event_name == 'schedule'"
+    elif grep -qF -- '--event schedule' "$workflow" && grep -qF -- '--status success' "$workflow" &&
+      grep -qF 'git log --oneline "$previous..HEAD"' "$workflow"; then
+      ok "nightly-range-$wf"
+    else
+      fail "nightly-range-$wf" "it runs nightly but prints no git log from the last successful nightly run"
+    fi
+  fi
+  if [[ -n $unplaced ]]; then
+    fail "mutants-os-$wf" "a mutation step whose OS is not one of linux or macos (test runner.os in its if:), or whose runner.os test names an OS its job never runs on:$unplaced"
+  elif ((linux_steps + macos_steps > 0)); then
+    ok "mutants-os-$wf"
   fi
   if [[ -z $skips_pr ]]; then
     ok "checks-on-pr-$wf"
   else
     fail "checks-on-pr-$wf" "a step that runs no mutation script skips pull requests:$skips_pr"
-  fi
-  ((mutation_steps > 0)) || continue
-  if awk '/^on:/ { on = 1; next } /^[^[:space:]]/ { on = 0 } on && /^  push:/ { push = 1; next }
-      on && push && /^    branches: \[main\]$/ { found = 1 } on && /^  [a-z_]+:/ { push = 0 } END { exit !found }' "$workflow"; then
-    ok "mutants-on-main-$wf"
-  else
-    fail "mutants-on-main-$wf" "it runs $mutation_steps mutation steps but no push to main triggers it"
   fi
 done
 
