@@ -1,3 +1,4 @@
+onboarding = false
 [update]
 # The binary comes from Nix and is pinned by flake.lock, so it must not update itself.
 version_check = false
@@ -5,6 +6,7 @@ version_check = false
 [theme]
 name = "tokyo-night"
 
+auto_switch = false
 [keys]
 # ctrl+b is Claude Code's background-task key, ctrl+a the shell's beginning-of-line.
 prefix = "ctrl+]"

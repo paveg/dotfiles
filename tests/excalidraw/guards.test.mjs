@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 // tests/mutate-excalidraw.sh points this at a broken copy.
 const rendererDir = process.env.EXCALIDRAW_RENDERER_DIR ?? resolve(fileURLToPath(import.meta.url), "../../../nix/excalidraw-renderer");
-const skillPalette = resolve(fileURLToPath(import.meta.url), "../../../home/.claude/skills/personal/excalidraw-diagram/references/color-palette.md");
+const skillPalette = resolve(fileURLToPath(import.meta.url), "../../../home/.claude/skills/common/excalidraw-diagram/references/color-palette.md");
 const { boundTextRoom, lintDiagram, locateAsset, parseDiagram, readPalette, resolveAsset, textFitWarnings } = await import(
   join(rendererDir, "lib.mjs")
 );

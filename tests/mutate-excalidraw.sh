@@ -49,7 +49,7 @@ built_caught() { # <check>... <description> <file> <old> <new>
 }
 
 mutate_inputs nix/excalidraw-renderer tests/excalidraw.sh tests/excalidraw tests/fixtures/excalidraw \
-  home/.claude/skills/personal/excalidraw-diagram/references/color-palette.md tests/mutate-excalidraw.sh tests/lib/
+  home/.claude/skills/common/excalidraw-diagram/references/color-palette.md tests/mutate-excalidraw.sh tests/lib/
 mutate_baseline 'the renderer as committed' "$repo_dir/tests/excalidraw.sh" ${render:+"$render"}
 
 source_caught 'a duplicate id passes' lib.mjs \
