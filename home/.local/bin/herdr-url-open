@@ -1,0 +1,15 @@
+#!/bin/zsh
+set -u
+pane_id="${HERDR_ACTIVE_PANE_ID:-${HERDR_PANE_ID:-}}"
+if [[ -z "$pane_id" ]]; then
+  print -u2 "herdr-url-open: no pane id (run from a herdr keybinding)"
+  exit 1
+fi
+urls=$(herdr pane read "$pane_id" --source recent-unwrapped --lines 5000 \
+  | grep -oE 'https?://[^[:space:]"<>()]+' | sort -u)
+if [[ -z "$urls" ]]; then
+  print "No URLs in pane scrollback."
+  sleep 1
+  exit 0
+fi
+print -r -- "$urls" | fzf --reverse | xargs -r open

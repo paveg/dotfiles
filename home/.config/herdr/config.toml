@@ -1,0 +1,55 @@
+# Only what differs from `herdr --default-config`.
+
+[update]
+# The binary comes from Nix and is pinned by flake.lock, so it must not update itself.
+version_check = false
+
+[theme]
+name = "tokyo-night"
+
+[keys]
+# Unbound in zsh's emacs keymap and in Claude Code: ctrl+b is Claude Code's
+# background-task key and ctrl+a is the shell's beginning-of-line.
+prefix = "ctrl+]"
+# The terminal delivers shift+backslash as the character `|`, so the binding is that character.
+split_vertical = "prefix+|"
+next_agent = "prefix+}"
+previous_agent = "prefix+{"
+# Copy mode: opens the pane's scrollback in $EDITOR.
+edit_scrollback = "prefix+e"
+
+[[keys.command]]
+key = "prefix+u"
+type = "popup"
+command = "herdr-url-open"
+description = "open URL from scrollback"
+width = "80%"
+height = "80%"
+
+# With agent_panel_sort = "priority", alt+1 lands on the agent that has waited
+# longest. Needs Ghostty's `macos-option-as-alt = left`.
+[keys.indexed]
+agents = "alt"
+
+[experimental]
+# Prefix commands register while the Japanese input method is on.
+switch_ascii_input_source_in_prefix = true
+pane_history = true
+# Keeps the input method's candidate window at the cursor of Claude Code's own cursor.
+reveal_hidden_cursor_for_cjk_ime = true
+cjk_ime_agents = ["claude"]
+
+[ui]
+show_agent_labels_on_pane_borders = true
+hide_tab_bar_when_single_tab = true
+agent_panel_sort = "priority"
+# The default dots differ only by colour, so blocked and done look alike.
+status_indicators = "symbols"
+
+# Every pane runs Claude Code, so the default row would show the same label for
+# each; the stripped terminal title names the task.
+[ui.sidebar.agents.rows_by_agent]
+claude = [["state_icon", "workspace", "tab"], ["terminal_title_stripped"]]
+
+[ui.toast]
+delivery = "terminal"

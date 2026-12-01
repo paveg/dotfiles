@@ -549,4 +549,23 @@ mutate_on macos expect_caught 'login-path-per-user-before-usr-bin login-path-cur
   .config/zsh/.zprofile 'path=($_dots_path $path)' 'path=($HOME/.nix-profile/bin $path)'
 mutate_host_lacks=
 
+expect_caught 'url-open-no-pane' 'herdr-url-open runs with no pane to read' \
+  .local/bin/herdr-url-open '  exit 1' '  exit 0'
+expect_caught 'url-open-prefers-active-pane' 'herdr-url-open reads the wrong pane' \
+  .local/bin/herdr-url-open 'pane_id="${HERDR_ACTIVE_PANE_ID:-${HERDR_PANE_ID:-}}"' 'pane_id="${HERDR_PANE_ID:-${HERDR_ACTIVE_PANE_ID:-}}"'
+expect_caught 'url-open-reads-pane-scrollback' 'herdr-url-open reads a short scrollback' \
+  .local/bin/herdr-url-open '--lines 5000' '--lines 50'
+expect_caught 'url-open-reads-pane-scrollback' 'herdr-url-open reads the scrollback with its wrapped lines' \
+  .local/bin/herdr-url-open '--source recent-unwrapped' '--source recent'
+expect_caught 'url-open-offers-each-url-once' 'herdr-url-open offers a URL once per appearance' \
+  .local/bin/herdr-url-open 'sort -u' 'sort'
+expect_caught 'url-open-offers-each-url-once' 'herdr-url-open offers URLs that end in a quote or a parenthesis' \
+  .local/bin/herdr-url-open '[^[:space:]"<>()]+' '[^[:space:]]+'
+expect_caught 'url-open-opens-the-chosen-url' 'herdr-url-open opens nothing' \
+  .local/bin/herdr-url-open ' | xargs -r open' ''
+expect_caught 'url-open-without-urls' 'herdr-url-open says nothing when the scrollback has no URL' \
+  .local/bin/herdr-url-open 'print "No URLs in pane scrollback."' 'print ""'
+expect_caught 'url-open-without-urls' 'herdr-url-open fails when the scrollback has no URL' \
+  .local/bin/herdr-url-open $'  sleep 1\n  exit 0' $'  sleep 1\n  exit 1'
+
 mutate_finish

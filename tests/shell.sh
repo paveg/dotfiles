@@ -601,7 +601,7 @@ is completion-cache-in-xdg-cache ./.cache/zsh/zcompcache/_dots_probe_cache \
 stray=
 for entry in $(cd "$home" && ls -A); do
   case $entry in
-  .zshenv | .config | .cache | .nix-profile | .claude) ;;
+  .zshenv | .config | .cache | .nix-profile | .claude | .local) ;;
   *) stray="$stray $entry" ;;
   esac
 done
@@ -712,6 +712,49 @@ piped_stdout() { # <home>
     PATH="$base_path" "$zsh_bin" -i 2>/dev/null | od -c) || true
 }
 is piped-stdout-as-bare "$(piped_stdout "$bare_home")" "$(piped_stdout "$home")"
+
+# herdr-url-open reads the focused pane's scrollback, offers each distinct URL
+# to fzf once, sorted, and hands the chosen one to `open`. The stubs sit first on
+# the profile's PATH and record what they were given; fzf picks the first line
+# it reads.
+url_home=$(new_home url-open)
+url_stubs=$url_home/.nix-profile/bin
+url_script=$url_home/.local/bin/herdr-url-open
+cat >"$url_stubs/herdr" <<'STUB'
+#!/bin/sh
+echo "$*" >"$URL_STUB_DIR/herdr-args"
+cat "$URL_STUB_DIR/scrollback"
+STUB
+cat >"$url_stubs/fzf" <<'STUB'
+#!/bin/sh
+tee "$URL_STUB_DIR/fzf-input" | head -n 1
+STUB
+cat >"$url_stubs/open" <<'STUB'
+#!/bin/sh
+echo "$*" >>"$URL_STUB_DIR/open-args"
+STUB
+printf '#!/bin/sh\nexit 0\n' >"$url_stubs/sleep"
+chmod +x "$url_stubs/herdr" "$url_stubs/fzf" "$url_stubs/open" "$url_stubs/sleep"
+
+url_open() { # [NAME=value]...
+  rm -f "$url_stubs/herdr-args" "$url_stubs/fzf-input" "$url_stubs/open-args"
+  env -i HOME="$url_home" PATH="$base_path" URL_STUB_DIR="$url_stubs" "$@" "$zsh_bin" "$url_script" 2>&1 || echo "exit=$?"
+}
+url_file() { # <name>
+  { cat "$url_stubs/$1" 2>/dev/null || true; } | tr '\n' ' '
+}
+
+printf 'see https://example.org/b?x=1 and (https://example.com/a)\n"https://example.org/b?x=1" http://example.net\n' \
+  >"$url_stubs/scrollback"
+is url-open-no-pane "herdr-url-open: no pane id (run from a herdr keybinding) exit=1" "$(url_open | tr '\n' ' ' | sed 's/ $//')"
+url_open HERDR_PANE_ID=7 >/dev/null
+is url-open-reads-pane-scrollback 'pane read 7 --source recent-unwrapped --lines 5000 ' "$(url_file herdr-args)"
+is url-open-prefers-active-pane 'pane read 9 --source recent-unwrapped --lines 5000 ' \
+  "$(url_open HERDR_PANE_ID=7 HERDR_ACTIVE_PANE_ID=9 >/dev/null; url_file herdr-args)"
+is url-open-offers-each-url-once 'http://example.net https://example.com/a https://example.org/b?x=1 ' "$(url_file fzf-input)"
+is url-open-opens-the-chosen-url 'http://example.net ' "$(url_file open-args)"
+printf 'nothing to open here\n' >"$url_stubs/scrollback"
+is url-open-without-urls 'No URLs in pane scrollback.' "$(url_open HERDR_PANE_ID=7)"
 
 # Each XDG variable the caller sets is kept, ZDOTDIR follows XDG_CONFIG_HOME,
 # and everything derived from an XDG directory follows it too. $HOME holds only

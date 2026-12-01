@@ -148,10 +148,11 @@ Repositories live at `~/repos/github.com/<owner>/<repo>`, managed with ghq (`ghq
 │   ├── .config/dots/op-documents.personal.tsv  # the hand-made files kept in 1Password documents
 │   ├── .config/1Password/ssh/agent.toml
 │   ├── .config/{nvim,ghostty}/
+│   ├── .config/herdr/config.toml  # herdr's settings, only what differs from its defaults
 │   ├── .config/karabiner/karabiner.json  # the directory is linked as a whole; automatic_backups/ ignored
 │   ├── .config/raycast/scripts/  # Raycast Script Commands
 │   ├── .claude/              # CLAUDE.md, rules/, agents/, references/, hooks/ (sources), settings.{common,personal}.json
-│   └── .local/bin/
+│   └── .local/bin/herdr-url-open  # picks a URL from the pane's scrollback (fzf) and opens it
 ├── .claude-plugin/marketplace.json  # the `dotfiles` plugin marketplace, which the personal profile adds
 ├── plugins/homelab-obs/      # read-only Loki and Prometheus MCP servers for the homelab (personal)
 ├── profiles/work.example/    # shape of the work profile, placeholder values, no company values, used by CI (claude/settings.work.json, git/, ghtkn/ and env/static.env so far)
@@ -229,6 +230,13 @@ Tokens are kept out of the history, and out of what an AI reads from it, in five
 5. An AI reads the history only through `scripts/history-export.sh`, which runs `atuin history list` and passes the output on only if gitleaks finds nothing. atuin's data directory is in the `Read(...)` deny rules, which stops file tools and common Bash reads. It does not stop an agent from running `atuin history list` or `sqlite3` itself: like every hook and deny rule here this is a tripwire, and the boundary is the sandbox's `denyRead` once it is enabled (ADR 0007).
 
 A token that none of layers 1-3 recognises (an internal token typed on the command line) is the residual risk: it stays in atuin's database on the local disk, and the gitleaks scan in layer 5 is the last stop before an AI sees it.
+
+### Terminal multiplexer (herdr)
+
+- herdr is in `home.packages` on every host (nixpkgs, Apache-2.0). Its binary is pinned by `flake.lock`, so `home/.config/herdr/config.toml` sets `[update] version_check = false`. The file holds only what differs from `herdr --default-config`, and is linked out of the store like the other files under `home/.config`, so the changes herdr's Settings screen makes land in the checkout. `~/.config/herdr` stays a real directory, because herdr keeps its sockets and logs there. `tests/packages.sh` runs the built `herdr config check` on the linked file.
+- The prefix is `ctrl+]`. `ctrl+b` is Claude Code's background-task key and `ctrl+a` is the shell's beginning-of-line, so each would be taken from a program that uses it every day. herdr's own configuration notes say a punctuation chord can depend on the terminal; whether Ghostty and Windows Terminal deliver `ctrl+]` to herdr is **Unverified** on a real terminal (`herdr config check` accepts it).
+- `prefix+u` opens `herdr-url-open` in a popup (`home/.local/bin/herdr-url-open`, linked into `~/.local/bin`, which `.zshenv` puts on `PATH`). It reads the focused pane's scrollback with `herdr pane read`, offers each distinct URL to `fzf`, and passes the choice to `open`. `open` exists on macOS only, so on `wsl` the popup lists URLs and cannot open one; no opener has been chosen there. `tests/shell.sh` runs it against stubs.
+- `alt+1` to `alt+9` select the agents in the order `agent_panel_sort = "priority"` gives. On the Macs they need Ghostty to send Left Option as Alt, which `home/.config/ghostty/config` sets (`macos-option-as-alt = left`).
 
 ### GUI apps and PATH
 

@@ -182,6 +182,25 @@ if runs common; then
   expect_caught 'atuin-reads-config' 'the atuin config sets a style atuin does not have' \
     home/.config/atuin/config.toml 'style = "compact"' 'style = "bogus"'
 
+  expect_caught 'herdr-reads-config' 'the herdr config binds a key herdr cannot parse' \
+    home/.config/herdr/config.toml 'prefix = "ctrl+]"' 'prefix = "ctrl+nonsense"'
+
+  expect_caught 'link-.config/herdr/config.toml real-dir-.config/herdr' 'the herdr config is not linked' \
+    nix/home.nix $'      "herdr/config.toml"\n' ''
+
+  expect_caught 'link-.config/herdr/config.toml real-dir-.config/herdr' 'the herdr directory is linked as a whole' \
+    nix/home.nix $'      "herdr/config.toml"\n' $'      "herdr"\n'
+
+  expect_caught 'real-dir-.local/bin link-.local/bin/herdr-url-open' 'the whole ~/.local/bin is linked' \
+    nix/home.nix 'home.file.".local/bin/herdr-url-open".source = link ".local/bin/herdr-url-open";' \
+    'home.file.".local/bin".source = link ".local/bin";'
+
+  expect_caught 'link-.local/bin/herdr-url-open' 'the URL picker is not linked' \
+    nix/home.nix $'  home.file.".local/bin/herdr-url-open".source = link ".local/bin/herdr-url-open";\n' ''
+
+  expect_caught 'link-.local/bin/herdr-url-open' 'the URL picker is copied into the store' \
+    nix/home.nix 'link ".local/bin/herdr-url-open"' '../home/.local/bin/herdr-url-open'
+
   expect_caught 'package-names theme-powerlevel10k p10k-dir-from-repo-root' \
     'powerlevel10k is dropped from the list' \
     nix/packages.nix $'    zsh-powerlevel10k\n' ''
