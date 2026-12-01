@@ -27,6 +27,8 @@ in
   home.file.".config/karabiner" = lib.mkIf isDarwin { source = link ".config/karabiner"; };
   # Ghostty is a cask on the Macs alone, so wsl gets no entry.
   home.file.".config/ghostty/config" = lib.mkIf isDarwin { source = link ".config/ghostty/config"; };
+  # One link per file, so ~/.local/bin stays a real directory.
+  home.file.".local/bin/herdr-url-open".source = link ".local/bin/herdr-url-open";
   # One link per file, so ~/.config/zsh stays a real directory and .zshrc.local stays out of the checkout.
   xdg.configFile =
     lib.genAttrs [
@@ -36,6 +38,7 @@ in
       "zsh/.p10k.zsh"
       "mise/config.toml"
       "atuin/config.toml"
+      "herdr/config.toml"
       "git/config"
       "git/ignore"
       "git/personal.gitconfig"

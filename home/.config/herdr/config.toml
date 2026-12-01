@@ -1,0 +1,48 @@
+[update]
+# The binary comes from Nix and is pinned by flake.lock, so it must not update itself.
+version_check = false
+
+[theme]
+name = "tokyo-night"
+
+[keys]
+# ctrl+b is Claude Code's background-task key, ctrl+a the shell's beginning-of-line.
+prefix = "ctrl+]"
+# Terminals send shift+\ as "|".
+split_vertical = "prefix+|"
+next_agent = "prefix+}"
+previous_agent = "prefix+{"
+edit_scrollback = "prefix+e"
+
+[[keys.command]]
+key = "prefix+u"
+type = "popup"
+command = "herdr-url-open"
+description = "open URL from scrollback"
+width = "80%"
+height = "80%"
+
+# With agent_panel_sort = "priority", alt+1 lands on the agent that has waited
+# longest. Needs Ghostty's `macos-option-as-alt = left`.
+[keys.indexed]
+agents = "alt"
+
+[experimental]
+switch_ascii_input_source_in_prefix = true
+pane_history = true
+reveal_hidden_cursor_for_cjk_ime = true
+cjk_ime_agents = ["claude"]
+
+[ui]
+show_agent_labels_on_pane_borders = true
+hide_tab_bar_when_single_tab = true
+agent_panel_sort = "priority"
+# The default dots differ only by colour, so blocked and done look alike.
+status_indicators = "symbols"
+
+# Every pane is Claude Code; the stripped terminal title is what tells them apart.
+[ui.sidebar.agents.rows_by_agent]
+claude = [["state_icon", "workspace", "tab"], ["terminal_title_stripped"]]
+
+[ui.toast]
+delivery = "terminal"

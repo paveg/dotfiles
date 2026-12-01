@@ -2,7 +2,7 @@
 
 - Status: Accepted (sandbox adoption gated on measurement)
 - Date: 2026-11-25
-- Amended: 2026-11-30, Codex is no longer wired, so the remark below on Codex's hook contract no longer applies; the `Read(~/.codex/auth.json)` deny rule and its guard in `block-sensitive-read.sh` stay, because the credential file is still on disk; 2026-11-30, the unsigned-commit deny rules were dropped (see the triage table)
+- Amended: 2026-11-30, Codex is no longer wired, so the remark below on Codex's hook contract no longer applies; the `Read(~/.codex/auth.json)` deny rule and its guard in `block-sensitive-read.sh` stay, because the credential file is still on disk; 2026-11-30, the unsigned-commit deny rules were dropped (see the triage table); 2026-12-01, herdr is adopted, and the generator writes herdr's one `SessionStart` entry itself (see the triage table)
 
 ## Context
 
@@ -34,7 +34,7 @@ Triage of the previous hooks:
 | PR, browser, and Japanese-writing context | Injector | Kept |
 | Unaddressed-request check (`type: "agent"`) | Checker | Kept as a prompt in the common settings; nothing to build |
 | Orca entries | — | Not owned here. The settings generator writes them itself (ADR 0003) |
-| herdr entry | — | Not owned here. The settings generator carries it over from the current file (ADR 0003), only if herdr is adopted |
+| herdr entry | — | Written by the settings generator as `herdr integration install claude` writes it (matcher, timeout, and the command with the home path), like Orca's entries; nothing is carried over from the current file |
 
 Every remaining script hook is built with Nix's `writeShellApplication`:
 

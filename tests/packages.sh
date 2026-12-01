@@ -47,7 +47,7 @@ nix_bin=(nix --extra-experimental-features 'nix-command flakes')
 # Command names, not package names: what a caller types is the behaviour under
 # test. `gh` is the wrapper around ghtkn.
 commands=(
-  claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit lefthook gitleaks
+  claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit herdr lefthook gitleaks
   kubectl helm k9s stern kubectx kubens ghtkn mise uv rustup elan atuin sops argocd
 )
 # The same set by name, from docs/design.md "Packages", so a package that ships
@@ -56,7 +56,7 @@ commands=(
 # it, and gh-is-wrapper tells the two apart.
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
-  zsh-syntax-highlighting powerlevel10k jq neovim just lazygit lefthook gitleaks
+  zsh-syntax-highlighting powerlevel10k jq neovim just lazygit herdr lefthook gitleaks
   kubectl kubernetes-helm k9s stern kubectx ghtkn mise uv rustup elan atuin sops argocd
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
@@ -89,10 +89,11 @@ unfree_refused=(claude claude-code-x cursor raycast unrar vscode)
 linked_files=(
   .zshenv
   .config/zsh/.zshenv .config/zsh/.zprofile .config/zsh/.zshrc .config/zsh/.p10k.zsh
-  .config/mise/config.toml .config/atuin/config.toml
+  .config/mise/config.toml .config/atuin/config.toml .config/herdr/config.toml
+  .local/bin/herdr-url-open
   .config/git/config .config/git/ignore .config/git/personal.gitconfig
 )
-real_dirs=(.config/zsh .config/mise .config/atuin .config/git .config/ghtkn)
+real_dirs=(.config/zsh .config/mise .config/atuin .config/herdr .local/bin .config/git .config/ghtkn)
 # What gh and ghtkn read from ~/.config/ghtkn: the personal hosts link the app
 # for gh from the checkout and render ghtkn.yaml themselves, and work-mac links
 # both from the work profile, whose canonical copy lives in ~/.config/dots-work.
@@ -899,6 +900,14 @@ if grep -qF "client config: \"$atuin_dir/config/config.toml\"" <<<"$atuin_out"; 
 else
   fail atuin-reads-config "$(tr '\n' ' ' <<<"$atuin_out" | cut -c1-300)"
 fi
+
+# A copy, so nothing herdr writes lands in the checkout.
+herdr_home=$work_dir/herdr-home
+mkdir -p "$herdr_home/.config/herdr"
+cp "$repo_dir/home/.config/herdr/config.toml" "$herdr_home/.config/herdr/"
+herdr_out=$(cd "$work_dir" && env -i HOME="$herdr_home" PATH=/usr/bin:/bin \
+  "$profile/bin/herdr" config check 2>&1)
+is herdr-reads-config 'config: ok' "$herdr_out"
 
 # The Karabiner configuration the Macs link, as Karabiner reads it: valid JSON,
 # and the remaps in the one profile it loads. Checked on every host, because the

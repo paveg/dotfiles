@@ -511,6 +511,30 @@ wrote_line=$(grep -n 'claude-settings: wrote ' "$work_dir/orca-first.out" | head
 check orca-first-diff "the line naming the dropped theme key was not printed before the write" \
   test -n "$diff_line" -a -n "$wrote_line" -a "${diff_line:-0}" -lt "${wrote_line:-0}"
 
+# herdr's SessionStart entry is built from the home, on both sides, and an
+# entry the replaced file held is not carried over.
+herdr_entry() { # <home>
+  jq -n --arg c "bash '$1/.claude/hooks/herdr-agent-state.sh' session" \
+    '[{matcher: "^(startup|resume|clear|compact|fork)$", hooks: [{type: "command", command: $c, timeout: 10}]}]'
+}
+for side in personal work; do
+  check "herdr-entry-$side" "the $side settings.json does not hold herdr's entry once, as herdr installs it" \
+    jq -e --argjson want "$(herdr_entry "$work_dir/$side")" \
+    '[.hooks.SessionStart[] | select(any(.hooks[]; .command | test("herdr-agent-state")))] == $want' \
+    "$work_dir/$side/.claude/settings.json"
+done
+mkdir -p "$work_dir/herdr-first/.claude"
+jq -n --arg c "bash '$work_dir/herdr-first/.claude/hooks/herdr-agent-state.sh' session" \
+  '{hooks: {SessionStart: [{matcher: "^(startup)$", hooks: [{type: "command", command: $c, timeout: 99}]},
+    {hooks: [{type: "command", command: "bash /elsewhere/herdr-agent-state.sh session"}]}]}}' \
+  >"$work_dir/herdr-first/.claude/settings.json"
+generate herdr-first personal "$work_dir/herdr-first"
+check_settings herdr-first "$work_dir/herdr-first/.claude/settings.json"
+check herdr-first-not-carried "a herdr entry from the replaced file reached the output" \
+  jq -e --argjson want "$(herdr_entry "$work_dir/herdr-first")" \
+  '[.hooks.SessionStart[] | select(any(.hooks[]; .command | test("herdr-agent-state")))] == $want' \
+  "$work_dir/herdr-first/.claude/settings.json"
+
 # A settings.json that is a link (as a store-linked file would be) becomes a
 # regular file, and what it pointed to is left alone.
 mkdir -p "$work_dir/linked/.claude"
@@ -521,10 +545,15 @@ check_settings linked "$work_dir/linked/.claude/settings.json"
 check linked-target-untouched "the generator wrote through the link" \
   test "$(cat "$work_dir/link-target.json")" = '{"linked": true}'
 
+# personal's settings.json as a switch for <home> writes it: herdr's entry names the home.
+settings_for() { # <home>
+  sed "s|$work_dir/personal/|$1/|g" "$work_dir/personal/.claude/settings.json"
+}
+
 # A file an earlier switch left at mode 644 is narrowed even when its content
 # is unchanged.
 mkdir -p "$work_dir/mode-upgrade/.claude"
-cp "$work_dir/personal/.claude/settings.json" "$work_dir/mode-upgrade/.claude/settings.json"
+settings_for "$work_dir/mode-upgrade" >"$work_dir/mode-upgrade/.claude/settings.json"
 chmod 644 "$work_dir/mode-upgrade/.claude/settings.json"
 generate mode-upgrade personal "$work_dir/mode-upgrade"
 check mode-unchanged "an unchanged settings.json of mode 644 was not narrowed to 600" \
@@ -547,9 +576,9 @@ leak_case() { # <case> <old-value|-> <new-value|->   "-" leaves that side withou
   local home=$work_dir/leak-$1
   mkdir -p "$home/.claude" "$home/.config/dotfiles/claude"
   if [[ $2 == - ]]; then
-    cp "$work_dir/personal/.claude/settings.json" "$home/.claude/settings.json"
+    settings_for "$home" >"$home/.claude/settings.json"
   else
-    leak_json "$2" | jq -s '.[0] * .[1]' "$work_dir/personal/.claude/settings.json" - >"$home/.claude/settings.json"
+    jq -s '.[0] * .[1]' <(settings_for "$home") <(leak_json "$2") >"$home/.claude/settings.json"
   fi
   [[ $3 == - ]] || leak_json "$3" >"$home/.config/dotfiles/claude/settings.local.json"
   generate "leak-$1" personal "$home"
