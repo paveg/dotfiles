@@ -549,6 +549,41 @@ mutate_on macos expect_caught 'login-path-per-user-before-usr-bin login-path-cur
   .config/zsh/.zprofile 'path=($_dots_path $path)' 'path=($HOME/.nix-profile/bin $path)'
 mutate_host_lacks=
 
+herdr_start=$'if [[ -o interactive && -z ${HERDR_ENV-}${HERDR_PANE_ID-}${TMUX-}${SSH_CONNECTION-}${SSH_TTY-}${CI-} ]] &&\n  [[ ${TERM_PROGRAM-} == ghostty || -n ${WT_SESSION-} ]] && command -v herdr &>/dev/null; then\n  exec herdr\nfi\n'
+expect_caught 'herdr-autostart-ghostty herdr-autostart-windows-terminal' 'herdr is never started' \
+  .config/zsh/.zshrc "$herdr_start" ''
+expect_caught 'herdr-no-autostart-not-interactive' 'herdr starts in a shell that is not interactive' \
+  .config/zsh/.zshrc '[[ -o interactive && -z' '[[ -z'
+expect_caught 'herdr-no-autostart-HERDR_ENV' 'herdr starts inside herdr, by HERDR_ENV' \
+  .config/zsh/.zshrc '${HERDR_ENV-}' ''
+expect_caught 'herdr-no-autostart-HERDR_PANE_ID' 'herdr starts inside herdr, by HERDR_PANE_ID' \
+  .config/zsh/.zshrc '${HERDR_PANE_ID-}' ''
+expect_caught 'herdr-no-autostart-TMUX' 'herdr starts inside tmux' \
+  .config/zsh/.zshrc '${HERDR_PANE_ID-}${TMUX-}' '${HERDR_PANE_ID-}'
+expect_caught 'herdr-no-autostart-SSH_CONNECTION' 'herdr starts over SSH, by SSH_CONNECTION' \
+  .config/zsh/.zshrc '${SSH_CONNECTION-}' ''
+expect_caught 'herdr-no-autostart-SSH_TTY' 'herdr starts over SSH, by SSH_TTY' \
+  .config/zsh/.zshrc '${SSH_TTY-}' ''
+expect_caught 'herdr-no-autostart-CI' 'herdr starts in CI' \
+  .config/zsh/.zshrc '${CI-}' ''
+expect_caught 'herdr-autostart-ghostty' 'herdr is not started in Ghostty' \
+  .config/zsh/.zshrc '${TERM_PROGRAM-} == ghostty || ' ''
+expect_caught 'herdr-autostart-windows-terminal' 'herdr is not started in Windows Terminal' \
+  .config/zsh/.zshrc ' || -n ${WT_SESSION-}' ''
+expect_caught 'herdr-no-autostart-other-terminal' 'herdr starts in any terminal that names itself' \
+  .config/zsh/.zshrc '${TERM_PROGRAM-} == ghostty' '-n ${TERM_PROGRAM-}'
+expect_caught 'herdr-no-autostart-other-terminal herdr-no-autostart-no-terminal-name' 'herdr starts in every terminal' \
+  .config/zsh/.zshrc $' &&\n  [[ ${TERM_PROGRAM-} == ghostty || -n ${WT_SESSION-} ]]' ''
+herdr_probe_home=$mutate_dir/herdr-probe
+mkdir -p "$herdr_probe_home"
+cp -R "$repo_dir/home/." "$herdr_probe_home/"
+if [[ -n $(cd "$mutate_dir" && env -i HOME="$herdr_probe_home" TERM=dumb PATH="$base_path" "$zsh_bin" -ic 'command -v herdr' </dev/null 2>/dev/null) ]]; then
+  mutate_host_lacks='a herdr is reachable without a stub, so the missing-herdr check is skipped'
+fi
+expect_caught 'herdr-no-autostart-missing' 'herdr is started when it is not installed' \
+  .config/zsh/.zshrc ' && command -v herdr &>/dev/null' ''
+mutate_host_lacks=
+
 expect_caught 'url-open-no-pane' 'herdr-url-open runs with no pane to read' \
   .local/bin/herdr-url-open '  exit 1' '  exit 0'
 expect_caught 'url-open-prefers-active-pane' 'herdr-url-open reads the wrong pane' \

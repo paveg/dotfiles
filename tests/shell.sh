@@ -756,6 +756,56 @@ is url-open-opens-the-chosen-url 'http://example.net ' "$(url_file open-args)"
 printf 'nothing to open here\n' >"$url_stubs/scrollback"
 is url-open-without-urls 'No URLs in pane scrollback.' "$(url_open HERDR_PANE_ID=7)"
 
+# herdr takes over an interactive shell only in an allowlisted terminal. The
+# stub records that it ran, and the shell's own last command records that it
+# ran to the end, so a shell that died early cannot pass as one left alone.
+herdr_home=$(new_home herdr-autostart)
+printf '#!/bin/sh\necho started >"$HOME/herdr-started"\n' >"$herdr_home/.nix-profile/bin/herdr"
+chmod +x "$herdr_home/.nix-profile/bin/herdr"
+herdr_probe=$work_dir/herdr-autostart.zsh
+printf 'echo done >"$HOME/herdr-done"\nexit\n' >"$herdr_probe"
+
+herdr_outcome() { # <home> <interactive|sourced> [NAME=value]...
+  local home=$1 mode=$2 started=not-started finished=cut-short
+  shift 2
+  rm -f "$home/herdr-started" "$home/herdr-done" "$home/herdr-err"
+  if [[ $mode == interactive ]]; then
+    (cd "$work_dir" && detached env -i HOME="$home" TERM=dumb PATH="$base_path" "$@" "$zsh_bin" -i \
+      <"$herdr_probe" >/dev/null 2>"$home/herdr-err") || true
+  else
+    (cd "$work_dir" && detached env -i HOME="$home" TERM=dumb PATH="$base_path" "$@" "$zsh_bin" -c \
+      'source $ZDOTDIR/.zshrc; echo done >"$HOME/herdr-done"' </dev/null >/dev/null 2>"$home/herdr-err") || true
+  fi
+  [[ ! -e $home/herdr-started ]] || started=started
+  [[ ! -e $home/herdr-done ]] || finished=finished
+  # A shell that tried to exec a herdr it does not have says so, and carries on.
+  ! grep -qF "command not found: herdr" "$home/herdr-err" || finished=$finished/complained
+  echo "$started/$finished"
+}
+
+is herdr-autostart-ghostty 'started/cut-short' "$(herdr_outcome "$herdr_home" interactive TERM_PROGRAM=ghostty)"
+is herdr-autostart-windows-terminal 'started/cut-short' "$(herdr_outcome "$herdr_home" interactive WT_SESSION=1)"
+is herdr-no-autostart-other-terminal 'not-started/finished' "$(herdr_outcome "$herdr_home" interactive TERM_PROGRAM=vscode)"
+is herdr-no-autostart-no-terminal-name 'not-started/finished' "$(herdr_outcome "$herdr_home" interactive)"
+is herdr-no-autostart-not-interactive 'not-started/finished' \
+  "$(herdr_outcome "$herdr_home" sourced TERM_PROGRAM=ghostty)"
+# Each variable alone on top of an allowlisted terminal, so a condition that
+# drops one of a pair, such as SSH_TTY next to SSH_CONNECTION, is seen.
+for herdr_var in HERDR_ENV=1 HERDR_PANE_ID=1 TMUX=/tmp/tmux-0/default,1,0 \
+  'SSH_CONNECTION=198.51.100.1 5 198.51.100.2 22' SSH_TTY=/dev/pts/0 CI=true; do
+  is "herdr-no-autostart-${herdr_var%%=*}" 'not-started/finished' \
+    "$(herdr_outcome "$herdr_home" interactive TERM_PROGRAM=ghostty "$herdr_var")"
+done
+# A herdr that Homebrew's directory still provides would be started for real,
+# so the check runs only where none is reachable.
+herdr_missing_home=$(new_home herdr-missing)
+if [[ -n $(cd "$work_dir" && env -i HOME="$herdr_missing_home" TERM=dumb PATH="$base_path" "$zsh_bin" -ic 'command -v herdr' </dev/null 2>/dev/null) ]]; then
+  echo "skip: herdr-no-autostart-missing (a herdr is reachable without the stub)"
+else
+  is herdr-no-autostart-missing 'not-started/finished' \
+    "$(herdr_outcome "$herdr_missing_home" interactive TERM_PROGRAM=ghostty)"
+fi
+
 # Each XDG variable the caller sets is kept, ZDOTDIR follows XDG_CONFIG_HOME,
 # and everything derived from an XDG directory follows it too. $HOME holds only
 # ~/.zshenv here, so a file read from $HOME instead of $ZDOTDIR is missing.

@@ -4,6 +4,14 @@
 # Put them back in front; Homebrew stays on PATH for the casks' commands.
 path=($_dots_path $path)
 
+# herdr takes over only the terminals this names: Orca and IDE terminals run
+# their own panes, and a host reached over SSH is where agents attach.
+# exec replaces the shell, so it has to come before the instant prompt below.
+if [[ -o interactive && -z ${HERDR_ENV-}${HERDR_PANE_ID-}${TMUX-}${SSH_CONNECTION-}${SSH_TTY-}${CI-} ]] &&
+  [[ ${TERM_PROGRAM-} == ghostty || -n ${WT_SESSION-} ]] && command -v herdr &>/dev/null; then
+  exec herdr
+fi
+
 # A host reached over SSH may have no terminfo for the TERM it was handed:
 # Ghostty's, or the one tmux sets inside a pane.
 if [[ $TERM == xterm-ghostty ]] && ! infocmp xterm-ghostty &>/dev/null; then
