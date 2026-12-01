@@ -92,6 +92,9 @@ if runs common; then
   expect_caught 'bin-claude zsh-claude package-names' 'Claude Code is dropped from the list' \
     nix/packages.nix $'    claude-code\n' ''
 
+  expect_caught 'bin-herdr zsh-herdr package-names' 'herdr is dropped from the list' \
+    nix/packages.nix $'    herdr\n' ''
+
   expect_caught 'package-names plugin-zsh-syntax-highlighting' \
     'the syntax-highlighting plugin is dropped from the list' \
     nix/packages.nix $'    zsh-syntax-highlighting\n' ''

@@ -47,7 +47,7 @@ nix_bin=(nix --extra-experimental-features 'nix-command flakes')
 # Command names, not package names: what a caller types is the behaviour under
 # test. `gh` is the wrapper around ghtkn.
 commands=(
-  claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit lefthook gitleaks
+  claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit herdr lefthook gitleaks
   kubectl helm k9s stern kubectx kubens ghtkn mise uv rustup elan atuin sops argocd
 )
 # The same set by name, from docs/design.md "Packages", so a package that ships
@@ -56,7 +56,7 @@ commands=(
 # it, and gh-is-wrapper tells the two apart.
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
-  zsh-syntax-highlighting powerlevel10k jq neovim just lazygit lefthook gitleaks
+  zsh-syntax-highlighting powerlevel10k jq neovim just lazygit herdr lefthook gitleaks
   kubectl kubernetes-helm k9s stern kubectx ghtkn mise uv rustup elan atuin sops argocd
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.

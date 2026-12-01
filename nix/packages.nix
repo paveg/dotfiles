@@ -20,6 +20,7 @@
     neovim
     just
     lazygit
+    herdr
     lefthook
     gitleaks
     kubectl
