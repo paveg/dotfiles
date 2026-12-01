@@ -22,6 +22,15 @@ let
       inherit pnpm;
       fetcherVersion = 5;
       hash = "sha256-v3PRINokMo7LkBWeVQxdHCkzEkT8a8WpUSr/vBVGQPw=";
+      # fetchPnpmDeps trusts only nixpkgs' cacert, so behind TLS interception
+      # node fails with SELF_SIGNED_CERT_IN_CHAIN and the fetch stalls with no
+      # error (both measured). Determinate Nixd exports the Keychain, interception CA
+      # included, to this file; the output hash still pins the content.
+      prePnpmInstall = ''
+        if [ -r /etc/nix/macos-keychain.crt ]; then
+          export NODE_EXTRA_CA_CERTS=/etc/nix/macos-keychain.crt
+        fi
+      '';
     };
 
     nativeBuildInputs = [
