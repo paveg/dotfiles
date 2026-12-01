@@ -4,8 +4,8 @@ Defaults for a 0.4 mm nozzle and 0.2 mm layers. The numbers that depend on the p
 
 ## Accuracy
 
-- Holes print small, pins print about right: every hole goes through `p3d_hole()` or a function built on it. Horizontal holes also sag at the top (`p3d_hhole()`, and a BOSL2 `teardrop()` from about 5 mm up, which also prints without support).
-- OpenSCAD draws a circle as a polygon with its corners on the circle, so a coarse hole is smaller than drawn. `$fa = p3d_fa; $fs = p3d_fs;` in every model (`print3d.scad` sets 1 degree and 0.2 mm), and `p3d_cylinder_out()` when a polygon must stay coarse.
+- Holes print small, pins print about right: every hole, slot and pocket comes from the library, by what goes into it (SKILL.md, step 3): `p3d_hole()` when nothing does, `p3d_socket()` for a printed pin, `p3d_hole_for()` for a bought or measured part. Horizontal holes also sag at the top (`p3d_hhole()`, and a BOSL2 `teardrop()` from about 5 mm up, which also prints without support).
+- OpenSCAD draws a circle as a polygon with its corners on the circle, so a coarse hole is smaller than drawn. `$fa = p3d_fa; $fs = p3d_fs;` in every model (`print3d.scad` sets 1 degree and 0.2 mm), so circles have hundreds of sides; the library's holes also put the polygon's flats on the diameter (`p3d_cylinder_out()`).
 - Heights land on layers: features that must be exact in Z (a ledge, a slot's floor) sit on multiples of 0.2 mm from the bed.
 - The first layers squash outwards (elephant's foot). Chamfer every edge on the bed that mates with something by `p3d_foot` (0.4 mm), e.g. BOSL2 `cuboid(..., chamfer = p3d_foot, edges = BOT)`.
 - Long parts: scale lengths over 100 mm with `p3d_len()` once `p3d_xy_scale` is calibrated.

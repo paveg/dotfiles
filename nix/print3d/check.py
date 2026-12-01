@@ -2,8 +2,9 @@
 
 An STL or 3MF: its size, its volume, whether the mesh is closed and
 consistently oriented, and whether it fits the bed. An SVG section that
-OpenSCAD exported (print3d-render --section): each closed outline with its
-centre and size, so holes can be checked against the dimensions asked for.
+OpenSCAD exported (print3d-render --section, --section-x, --section-y): each
+closed outline with its centre and size, so holes can be checked, size and
+position, against the dimensions asked for.
 Exits 1 when a check fails, 2 on a file it cannot read.
 """
 
@@ -189,6 +190,16 @@ def read_svg_loops(path):
     return loops
 
 
+def inside(point, loop):
+    """Even-odd ray cast: whether point lies inside the closed loop."""
+    x, y = point
+    result = False
+    for (ax, ay), (bx, by) in zip(loop, loop[1:] + loop[:1]):
+        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            result = not result
+    return result
+
+
 def check_section(path, args, report):
     print(f"file: {path}")
     loops = read_svg_loops(path)
@@ -203,7 +214,9 @@ def check_section(path, args, report):
         boxes.append((min(xs), min(ys), max(xs), max(ys), area))
     found = []
     for i, (x0, y0, x1, y1, area) in enumerate(boxes):
-        depth = sum(1 for j, b in enumerate(boxes) if j != i and b[0] <= x0 and b[1] <= y0 and b[2] >= x1 and b[3] >= y1 and b[4] > area)
+        # A hole lies inside an odd number of larger outlines. Outlines from
+        # a cut do not cross, so one corner of the loop decides.
+        depth = sum(1 for j, b in enumerate(boxes) if j != i and b[4] > area and inside(loops[i][0], loops[j]))
         kind = "hole" if depth % 2 else "outline"
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         w, h = x1 - x0, y1 - y0
@@ -221,6 +234,8 @@ def check_section(path, args, report):
         w, h = got[3], got[4]
         size = got[5] if abs(w - h) <= 0.1 * max(w, h) else min(w, h)
         report.check("hole", abs(size - d) <= args.tol, "at %g %g want d %.3f +-%g, got %.3f" % (x, y, d, args.tol, size))
+        off = math.hypot(got[1] - x, got[2] - y)
+        report.check("hole-position", off <= args.pos_tol, "want centre %g %g +-%g, got %.3f %.3f" % (x, y, args.pos_tol, got[1], got[2]))
 
 
 def triple(text):
@@ -236,6 +251,7 @@ def main():
     parser.add_argument("--expect", type=triple, metavar="X,Y,Z", help="the size the model must have, in mm")
     parser.add_argument("--hole", type=triple, action="append", metavar="X,Y,D", help="section: a hole of diameter (a slot: narrower width) D centred at X,Y (repeatable)")
     parser.add_argument("--tol", type=float, default=0.05, help="allowed difference for --expect and --hole (default 0.05 mm)")
+    parser.add_argument("--pos-tol", type=float, default=0.05, help="allowed distance of a --hole's centre from X,Y (default 0.05 mm)")
     parser.add_argument("--bed", type=triple, default=[180.0, 180.0, 180.0], metavar="X,Y,Z", help="build volume (default the A1 mini's 180,180,180)")
     args = parser.parse_args()
 

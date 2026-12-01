@@ -11,8 +11,10 @@ Turn a photo or description of a functional part into a parametric OpenSCAD mode
 Tools on PATH (built by the dotfiles, `nix/print3d.nix`):
 
 - `openscad`: OpenSCAD development snapshot (Manifold backend), with `BOSL2`, `gridfinity-rebuilt-openscad` and `print3d` (this skill's `openscad/print3d.scad`) on its library path.
-- `print3d-render MODEL.scad`: STL, 3MF, four PNG views and optional cut sections, then `print3d-check` on each. `--help` lists the options.
-- `print3d-check FILE`: size, volume, closed mesh, fits the bed; `--expect X,Y,Z`; on a section SVG, every hole's centre and diameter, and `--hole X,Y,D` to assert one.
+- `print3d-render MODEL.scad`: STL, 3MF, five PNG views (iso, front, top, right, bottom) and optional cut sections across z, x or y, then `print3d-check` on each. An OpenSCAD warning fails it. `--help` lists the options.
+- `print3d-check FILE`: size, volume, closed mesh, fits the bed; `--expect X,Y,Z`; on a section SVG, every hole's centre and diameter, and `--hole A,B,D` to assert one's diameter and position.
+
+`print3d.scad` on the library path is the copy the last dotfiles switch installed; the one in this skill's directory is the source. Read the source for the functions; if the two differ, a switch is due.
 
 If they are missing, say so and stop: the dotfiles' switch installs them on the personal hosts.
 
@@ -38,7 +40,7 @@ Write a dimension table before modelling: name, value, source (measured / given 
 
 ### 2. Load the calibration
 
-Read `~/.local/share/print3d/calibration.json` (format in `references/calibration.md`) and pick the entry for the material. If there is none for this material, use the defaults in `openscad/print3d.scad`, tell the person the first part may need a fit adjustment, and offer the calibration coupons (`references/calibration.md`): one 15-minute print that makes every later part fit first time.
+Read `~/.local/share/print3d/calibration.json` (format in `references/calibration.md`) and pick the entry for the filament the person will print with; confirm the filament and the Bambu Studio process match the entry's, since a different brand or process can shift fits by a tenth. If there is none for this filament, use the defaults in `openscad/print3d.scad`, tell the person the first part may need a fit adjustment, and offer the calibration coupons (`references/calibration.md`): one print of under an hour that makes later parts fit first time.
 
 ### 3. Model
 
@@ -71,7 +73,12 @@ $fs = p3d_fs;
 Rules:
 
 - Every dimension that matters is a named variable at the top, in mm, with where it came from. Derived values are computed from them, never typed in again.
-- Holes go through the library: `p3d_hole_v(d, h)`, `p3d_screw_hole("M3", h, kind = "clearance" | "pilot" | "insert", head = "none" | "counterbore" | "nut")`, `p3d_hole(d)`, `p3d_hhole(d)` for a horizontal hole (with a BOSL2 `teardrop()` from 5 mm up), `p3d_hole_for(d, fit)` for a bought part (magnet, bearing, shaft). Two printed parts that mate: `p3d_socket(d, fit)` or a gap of `p3d_fit(fit)`. Never type a hole as its nominal size.
+- Every hole, slot and pocket comes from the library, by what goes into it. Never type one as its nominal size, and never wrap one function in another: each already holds the whole compensation.
+  - Nothing goes in, the hole itself must be d (a cable hole, a vent): `p3d_hole_v(d, h)`, `p3d_hole(d)`; lying horizontal, `p3d_hhole(d)`, with a BOSL2 `teardrop()` from 5 mm up.
+  - A screw: `p3d_screw_hole("M3", h, kind = "clearance" | "pilot" | "insert", head = "none" | "counterbore" | "nut")`.
+  - A printed pin, key or tab of this design: draw the pin at d, plain (no `p3d_pin()`), and the hole at `p3d_socket(d, fit)` (`p3d_socket_v(d, h, fit)`); a slot for a printed tab w x t, `p3d_socket(w, fit)` x `p3d_socket(t, fit)`.
+  - Something bought or measured: a shaft, magnet or bearing, the panel a clip goes over, the box or phone a holder holds by its outside: `p3d_hole_for(d, fit)` (`p3d_hole_for_v(d, h, fit)`) for each of its sizes. A clip over a 2.0 mm panel has a slot `p3d_hole_for(2.0, "snug")` wide.
+  - fit is press, snug, slide or loose; its gap is the total across the part, half on each side, never added per side.
 - Use BOSL2 for shape: `cuboid(..., rounding=, chamfer=, edges=)`, `attach()`, `teardrop()`, `threaded_rod()`, `screw_hole()`. Use Gridfinity Rebuilt for Gridfinity bins and baseplates (`references/design-rules.md`).
 - Chamfer the bed edges of anything that mates (`p3d_foot`), and keep walls in multiples of 0.4 mm.
 - Call `p3d_assert_fits([x, y, z])` with the part's size.
@@ -84,8 +91,9 @@ print3d-render --expect X,Y,Z --section Z1 --section Z2 <part>.scad
 ```
 
 - `--expect`: the outside size the dimension table says.
-- `--section`: one height through each critical hole or slot. Then `print3d-check out/<part>-section-z<Z>.svg --hole X,Y,D ...` for each critical hole: D is the drawn diameter (nominal plus compensation), so a pass proves the model draws what the table says.
-- Read the PNGs (iso, front, top, right, and each section). Look for missing or floating features, a wall too thin, a hole in the wrong place, support that would be needed, and the face that will sit on the bed.
+- `--section Z`: one height through each critical vertical hole or slot; `--section-x X` or `--section-y Y` through a horizontal one (that section's coordinates are y, z or x, z). Then `print3d-check out/<part>-section-<axis><value>.svg --hole A,B,D ...` for each critical hole: D is the drawn size (what the library function returns), A,B its centre. A pass proves the model draws that size at that place, within 0.05 mm.
+- Read the PNGs (iso, front, top, right, bottom, and each section). Look for missing or floating features, a wall too thin, a hole in the wrong place, support that would be needed, and, in the bottom view, the face that will sit on the bed (counterbores and nut traps that open there need the part turned over or supports).
+- A warning from OpenSCAD fails the render: it usually means a misspelt variable, which draws a wrong size with every other check green. Fix it; never work around it.
 - Fix and render again until every check passes and the views look right. Do not hand over a model with a failing check.
 
 ### 5. Hand over
@@ -105,9 +113,9 @@ Ask how it fitted. Change the model's variables, not the compensation, for a one
 | Use | Material | Why |
 |---|---|---|
 | Desk storage, indoor parts | PLA | Prints easiest and most accurately. Softens from about 55-60 °C. |
-| Car cabin, out of direct sun (door pocket, console, under the seat) | PETG | Holds to about 75-80 °C, tougher. Prints slightly less accurately: calibrate for it separately. |
-| Dashboard top, near the windscreen, rear shelf | Not printable well on the A1 mini | Surfaces there exceed 80 °C in a Japanese summer. ASA or PC would do, but need an enclosure; Bambu Lab does not recommend ABS/ASA on the open-frame A1 series. Say so, and suggest moving the part out of the sun or a bought part. |
-| Flexible (grommets, bumpers) | TPU | Prints on the A1 mini at low speed; fits need larger gaps. |
+| Car cabin, out of direct sun (door pocket, console, under the seat) | PETG | Softens around 70 °C (heat deflection; check the filament's data sheet), tougher than PLA. Prints slightly less accurately: calibrate for it separately. |
+| Dashboard top, near the windscreen, rear shelf | Not printable well on the A1 mini | Surfaces there pass 70 °C, and can pass 90 °C, in a Japanese summer. ASA or PC would do, but need an enclosure; Bambu Lab does not recommend ABS/ASA on the open-frame A1 series. Say so, and suggest moving the part out of the sun or a bought part. |
+| Flexible (grommets, bumpers) | TPU | Prints on the A1 mini at low speed. Fits differ from PLA's; calibrate TPU separately, and until then use `loose`. |
 
 Not printed at all, whatever is asked: anything on the brakes, steering, seat belts or seats, anything that sits in an airbag's path, and anything that a crash would turn into a projectile near the occupants. Say why, and stop.
 

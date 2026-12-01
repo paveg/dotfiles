@@ -5,8 +5,9 @@
 //   part = "all"    all three, side by side (fits the A1 mini bed)
 //   part = "holes"  plate 74 x 34 x 3: holes 3 4 5 6 8 10 in the row nearer
 //                   the corner notch, pins 3 4 5 6 8 10 (8 tall) in the other
-//   part = "fit"    plate 70 x 40 x 5: round holes 8.0 + gap, slots
-//                   10.0 x 4.0 + gap, gaps 0.0 0.1 0.2 0.3 0.4 from the notch end
+//   part = "fit"    plate 97 x 40 x 5: round holes 8.0 + gap, slots
+//                   10.0 x 4.0 + gap, gaps 0.0 to 0.6 by 0.1 from the notch
+//                   end; their bed edges chamfered 0.4, as real parts' are
 //   part = "key"    the 8.0 pin and the 10.0 x 4.0 key that test the fit plate
 //
 // The notch (a 45 degree cut on one corner) marks the end with the smallest
@@ -18,7 +19,8 @@ $fa = 1;
 $fs = 0.2;
 
 sizes = [3, 4, 5, 6, 8, 10];
-gaps = [0, 0.1, 0.2, 0.3, 0.4];
+gaps = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
+foot = 0.4;
 pitch = 12;
 
 module notch(h) {
@@ -45,11 +47,16 @@ module holes_plate() {
 
 module fit_plate() {
   difference() {
-    cube([70, 40, 5]);
+    cube([97, 40, 5]);
     notch(5);
     for (i = [0 : len(gaps) - 1]) {
       translate([9 + i * 13, 11, -1]) round_out(8 + gaps[i], 7);
+      // The bed edge's chamfer, as p3d_foot gives real parts.
+      translate([9 + i * 13, 11, -0.01]) cylinder(d1 = 8 + gaps[i] + 2 * foot, d2 = 8 + gaps[i], h = foot + 0.01);
       translate([9 + i * 13, 29, 2]) cube([10 + gaps[i], 4 + gaps[i], 7], center = true);
+      translate([9 + i * 13, 29, -0.01])
+        linear_extrude(foot + 0.01, scale = [(10 + gaps[i]) / (10 + gaps[i] + 2 * foot), (4 + gaps[i]) / (4 + gaps[i] + 2 * foot)])
+          square([10 + gaps[i] + 2 * foot, 4 + gaps[i] + 2 * foot], center = true);
     }
   }
 }

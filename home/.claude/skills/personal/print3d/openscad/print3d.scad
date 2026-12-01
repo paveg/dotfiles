@@ -27,13 +27,15 @@ p3d_pin_comp = 0;
 // at 1 unless it is off by more than 0.2 %.
 p3d_xy_scale = 1;
 
-// The total gap (across a diameter, or across both sides of a slot) between
-// two printed parts that mate, both drawn without compensation. Calibrated on
-// the fit coupon.
+// The total gap (across a diameter, or across both sides of a slot: half of
+// it on each side) between two printed parts that mate, both drawn without
+// compensation: the pin at its size, the hole at size + gap. Never wrap these
+// in p3d_hole() or p3d_pin(); the fit coupon's readings already hold both
+// errors. Calibrated on the fit coupon.
 p3d_fit_press = 0.1;   // goes in with force, stays put
 p3d_fit_snug = 0.2;    // goes in by hand, holds by friction
 p3d_fit_slide = 0.3;   // slides and turns freely
-p3d_fit_loose = 0.45;  // drops in, rattles
+p3d_fit_loose = 0.5;   // drops in, rattles
 
 // Chamfer on edges that touch the bed, against elephant's foot.
 p3d_foot = 0.4;
@@ -55,12 +57,14 @@ function p3d_hole(d) = d + p3d_hole_comp;
 function p3d_hhole(d) = d + p3d_hole_comp + p3d_hhole_extra;
 // Drawn diameter of a pin or boss that must print at d.
 function p3d_pin(d) = d + p3d_pin_comp;
-// Drawn diameter of a hole for a printed pin drawn at d, with a fit.
+// Drawn size of a hole or slot for a printed pin or key drawn at d, with a
+// fit. The pin is drawn at d itself, with no p3d_pin().
 function p3d_socket(d, fit = "slide") = d + p3d_fit(fit);
-// Drawn diameter of a hole for a bought metal part of diameter d (a shaft, a
-// magnet, a bearing): printed at d plus the fit's gap less the press gap, so
-// a press fit prints at d itself.
-function p3d_hole_for(d, fit = "press") = p3d_hole(d + p3d_fit(fit) - p3d_fit_press);
+// Drawn size of a hole, slot or pocket for something bought or measured, of
+// size d: a shaft, a magnet, a bearing, a 2.0 mm panel a clip goes over, a
+// phone held by its outside. It is a pin with no printing error, so it needs
+// the printed pin's error added back to the coupon's gap.
+function p3d_hole_for(d, fit = "press") = d + p3d_fit(fit) + p3d_pin_comp;
 // A long XY length, scaled.
 function p3d_len(l) = l * p3d_xy_scale;
 
@@ -110,6 +114,17 @@ module p3d_cylinder_out(d, h, center = false) {
 // A vertical hole that prints at d, from z = -0.01 to h + 0.01; subtract it.
 module p3d_hole_v(d, h) {
   translate([0, 0, -0.01]) p3d_cylinder_out(p3d_hole(d), h + 0.02);
+}
+
+// A vertical hole for a printed pin drawn at d, with a fit; subtract it.
+module p3d_socket_v(d, h, fit = "slide") {
+  translate([0, 0, -0.01]) p3d_cylinder_out(p3d_socket(d, fit), h + 0.02);
+}
+
+// A vertical hole for a bought or measured round part of diameter d, with a
+// fit; subtract it.
+module p3d_hole_for_v(d, h, fit = "press") {
+  translate([0, 0, -0.01]) p3d_cylinder_out(p3d_hole_for(d, fit), h + 0.02);
 }
 
 // A vertical screw hole of the given kind, through h, from z = 0 up; with

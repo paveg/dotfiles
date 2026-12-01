@@ -1,20 +1,27 @@
 # print3d-render: render an OpenSCAD model the way the print3d skill checks it.
-# Writes <name>.stl and <name>.3mf, four orthographic views as PNG (iso,
-# front, top, right), and for each --section Z an SVG and a PNG of the cut at
-# that height; then runs print3d-check on the STL, the 3MF and each section.
+# Writes <name>.stl and <name>.3mf, five orthographic views as PNG (iso,
+# front, top, right, and bottom: the face on the bed), and for each section an
+# SVG and a PNG of the cut; then runs print3d-check on the STL, the 3MF and
+# each section. A warning from OpenSCAD (an undefined variable, a failed
+# assert) fails the render, since it means a dimension is not what was meant.
 # Exits 1 when a check fails, 2 on bad arguments or a model that does not
-# render. Runs under writeShellApplication (set -euo pipefail).
+# render cleanly. Runs under writeShellApplication (set -euo pipefail).
 
 usage() {
   cat <<'EOF'
-Usage: print3d-render [-o DIR] [--expect X,Y,Z] [--tol MM] [--section Z]...
+Usage: print3d-render [-o DIR] [--expect X,Y,Z] [--tol MM]
+                      [--section Z]... [--section-x X]... [--section-y Y]...
                       [--no-png] MODEL.scad [-- OPENSCAD-ARGS...]
   -o DIR          where to write (default: ./out next to the model)
   --expect X,Y,Z  the size the part must have, checked on the STL and 3MF
   --tol MM        allowed difference for --expect (default 0.05)
-  --section Z     also cut the part at height Z (repeatable)
+  --section Z     cut the part at height Z; the section's coordinates are x, y
+  --section-x X   cut it at x = X; the section's coordinates are y, z
+  --section-y Y   cut it at y = Y; the section's coordinates are x, z
   --no-png        skip the PNG views (a host without OpenGL)
   OPENSCAD-ARGS   passed to the model's evaluation, e.g. -D 'part="lid"'
+Each section is <name>-section-<axis><value>.svg; check its holes with
+print3d-check FILE.svg --hole A,B,D, A and B in the section's coordinates.
 EOF
 }
 
@@ -30,7 +37,9 @@ while (($# > 0)); do
   -o) out=${2:?-o needs a directory}; shift 2 ;;
   --expect) expect=${2:?--expect needs X,Y,Z}; shift 2 ;;
   --tol) tol=${2:?--tol needs a number}; shift 2 ;;
-  --section) sections+=("${2:?--section needs a height}"); shift 2 ;;
+  --section) sections+=("z:${2:?--section needs a height}"); shift 2 ;;
+  --section-x) sections+=("x:${2:?--section-x needs a value}"); shift 2 ;;
+  --section-y) sections+=("y:${2:?--section-y needs a value}"); shift 2 ;;
   --no-png) png=0; shift ;;
   -h | --help) usage; exit 0 ;;
   --) shift; extra=("$@"); break ;;
@@ -46,8 +55,17 @@ if [[ -z $model || ! -f $model ]]; then
   usage >&2
   exit 2
 fi
-for z in "${sections[@]}"; do
-  if ! [[ $z =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then echo "print3d-render: --section wants a number, got $z" >&2; exit 2; fi
+number='-?[0-9]+(\.[0-9]+)?'
+if ! [[ $tol =~ ^$number$ ]]; then echo "print3d-render: --tol wants a number, got $tol" >&2; exit 2; fi
+if [[ -n $expect && ! $expect =~ ^$number,$number,$number$ ]]; then
+  echo "print3d-render: --expect wants X,Y,Z, got $expect" >&2
+  exit 2
+fi
+for section in "${sections[@]}"; do
+  if ! [[ ${section#*:} =~ ^$number$ ]]; then
+    echo "print3d-render: a section wants a number, got ${section#*:}" >&2
+    exit 2
+  fi
 done
 
 model_dir=$(cd "$(dirname "$model")" && pwd -P)
@@ -66,34 +84,51 @@ if ! openscad --export-format binstl -o "$out/$name.stl" "${extra[@]}" "$model" 
   exit 2
 fi
 grep -E '^(WARNING|ERROR|ECHO|TRACE)' "$work/model.log" || true
+if grep -Eq '^(WARNING|ERROR)' "$work/model.log"; then
+  echo "print3d-render: $model rendered with warnings; fix them, a warning means a dimension is not what was meant" >&2
+  exit 2
+fi
 
-printf 'import("%s");\n' "$out/$name.stl" >"$work/import.scad"
+# The generated files name the STL by a link in the work directory, so no
+# path reaches OpenSCAD's source text.
+ln -s "$out/$name.stl" "$work/model.stl"
+echo 'import("model.stl");' >"$work/import.scad"
 openscad -o "$out/$name.3mf" "$work/import.scad" 2>"$work/3mf.log" || { cat "$work/3mf.log" >&2; exit 2; }
 
 if ((png)); then
   # Rotations of the camera, as OpenSCAD's --camera takes them.
-  for view in iso:55,0,25 front:90,0,0 top:0,0,0 right:90,0,90; do
+  for view in iso:55,0,25 front:90,0,0 top:0,0,0 right:90,0,90 bottom:180,0,0; do
     openscad --render --projection=o --viewall --autocenter --imgsize=1024,768 \
       --camera="0,0,0,${view#*:},0" -o "$out/$name-${view%%:*}.png" "$work/import.scad" 2>"$work/png.log" ||
       { cat "$work/png.log" >&2; echo "print3d-render: no PNG; on a host without OpenGL, pass --no-png" >&2; exit 2; }
   done
 fi
 
-for z in "${sections[@]}"; do
-  section=$out/$name-section-z$z
-  printf 'projection(cut = true) translate([0, 0, -(%s)]) import("%s");\n' "$z" "$out/$name.stl" >"$work/section.scad"
-  openscad -o "$section.svg" "$work/section.scad" 2>"$work/section.log" || { cat "$work/section.log" >&2; exit 2; }
+svgs=()
+for section in "${sections[@]}"; do
+  axis=${section%%:*} at=${section#*:}
+  # Turn the part so the cut plane is z = 0 and the section keeps the
+  # coordinates the usage names: x -> (y, z), y -> (x, z).
+  case $axis in
+  z) place="translate([0, 0, -($at)])" ;;
+  x) place="translate([0, 0, -($at)]) multmatrix([[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]])" ;;
+  y) place="translate([0, 0, $at]) multmatrix([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0]])" ;;
+  esac
+  file=$out/$name-section-$axis$at
+  printf 'projection(cut = true) %s import("model.stl");\n' "$place" >"$work/section.scad"
+  openscad -o "$file.svg" "$work/section.scad" 2>"$work/section.log" || { cat "$work/section.log" >&2; exit 2; }
   if ((png)); then
     openscad --render --projection=o --viewall --autocenter --imgsize=1024,768 \
-      --camera=0,0,0,0,0,0,0 -o "$section.png" "$work/section.scad" 2>"$work/section.log" || { cat "$work/section.log" >&2; exit 2; }
+      --camera=0,0,0,0,0,0,0 -o "$file.png" "$work/section.scad" 2>"$work/section.log" || { cat "$work/section.log" >&2; exit 2; }
   fi
+  svgs+=("$file.svg")
 done
 
 status=0
 print3d-check ${expect:+--expect "$expect"} --tol "$tol" "$out/$name.stl" || status=1
 print3d-check ${expect:+--expect "$expect"} --tol "$tol" "$out/$name.3mf" || status=1
-for z in "${sections[@]}"; do
-  print3d-check "$out/$name-section-z$z.svg" || status=1
+for svg in "${svgs[@]}"; do
+  print3d-check "$svg" || status=1
 done
 echo "wrote: $out"
 exit "$status"
