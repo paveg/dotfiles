@@ -64,9 +64,9 @@ if [[ $host == work-mac ]]; then
   commands+=(peco eksctl aws-sso-util)
   packages+=(peco eksctl aws-sso-util)
 fi
-# What nix/agents-home.nix adds for a Mac whose profile has the excalidraw-diagram
-# skill (docs/design.md "Diagram renderer").
-if [[ $host == personal-mac ]]; then
+# What nix/agents-home.nix adds for a Mac, where the common excalidraw-diagram
+# skill is linked (docs/design.md "Diagram renderer").
+if [[ $host == *-mac ]]; then
   commands+=(excalidraw-render)
   packages+=(excalidraw-render)
 fi

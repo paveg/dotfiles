@@ -8,7 +8,7 @@
 let
   inherit (pkgs) lib;
   # The skill's palette is the default the wrapper hands the renderer.
-  palette = ../home/.claude/skills/personal/excalidraw-diagram/references/color-palette.md;
+  palette = ../home/.claude/skills/common/excalidraw-diagram/references/color-palette.md;
   pnpm = pkgs.pnpm_10;
 
   renderer = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
