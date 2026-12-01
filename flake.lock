@@ -1,5 +1,26 @@
 {
   "nodes": {
+    "abx": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796146797,
+        "narHash": "sha256-cy6hnue7vKZRanE/zMRkHV2h7Il6udnj+sl21B4lHyw=",
+        "owner": "paveg",
+        "repo": "abx",
+        "rev": "3e9a048364a08e862c085da837289138c269c584",
+        "type": "github"
+      },
+      "original": {
+        "owner": "paveg",
+        "ref": "v0.2.1",
+        "repo": "abx",
+        "type": "github"
+      }
+    },
     "brew-src": {
       "flake": false,
       "locked": {
@@ -94,6 +115,7 @@
     },
     "root": {
       "inputs": {
+        "abx": "abx",
         "home-manager": "home-manager",
         "nix-darwin": "nix-darwin",
         "nix-homebrew": "nix-homebrew",

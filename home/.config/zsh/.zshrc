@@ -135,54 +135,14 @@ dots-switch() {
   esac
 }
 
-# Abbreviations instead of aliases: Space or Enter expands one typed as the
-# whole command line, at the primary prompt, so the full command is what runs
-# and what atuin records. Only names that are not a command already.
-typeset -A dots_abbreviations=(
-  b bat
-  dsw dots-switch
-  g git
-  ga 'git add'
-  gaa 'git add --all'
-  gb 'git branch'
-  gc 'git commit'
-  gcm 'git commit -m'
-  gco 'git checkout'
-  gcb 'git checkout -b'
-  gd 'git diff'
-  gds 'git diff --staged'
-  gf 'git fetch'
-  gl 'git log --oneline -20'
-  gp 'git push'
-  gpl 'git pull'
-  gst 'git status'
-  gsw 'git switch'
-  gswc 'git switch -c'
-  k kubectl
-  la 'eza -la --git'
-  lg lazygit
-  ll 'eza -l --git'
-  lt 'eza --tree --level=2'
-  v nvim
-)
-dots-abbreviation-expand() {
-  if [[ $CONTEXT == start && -z $PREBUFFER && -z $RBUFFER &&
-    -n $LBUFFER && -n ${dots_abbreviations[$LBUFFER]-} ]]; then
-    LBUFFER=${dots_abbreviations[$LBUFFER]}
-  fi
-}
-dots-abbreviation-space() {
-  dots-abbreviation-expand
-  zle self-insert
-}
-dots-abbreviation-accept() {
-  dots-abbreviation-expand
-  zle accept-line
-}
-zle -N dots-abbreviation-space
-zle -N dots-abbreviation-accept
-bindkey ' ' dots-abbreviation-space
-bindkey '^m' dots-abbreviation-accept
+# Abbreviations instead of aliases, from abx and ~/.config/abx/config.toml:
+# Space or Enter expands a name typed in command position at the primary
+# prompt, so the full command is what runs and what atuin records. After every
+# key binding above, which abx falls back to, and before zsh-syntax-highlighting.
+# Enter stays accept-line, which abx wraps and zsh-autosuggestions clears for.
+if [[ -r $XDG_DATA_HOME/abx/abx.plugin.zsh ]]; then
+  source $XDG_DATA_HOME/abx/abx.plugin.zsh
+fi
 
 # The first profile on PATH that has each plugin.
 for dots_plugin in zsh-autosuggestions zsh-syntax-highlighting; do
@@ -192,9 +152,6 @@ for dots_plugin in zsh-autosuggestions zsh-syntax-highlighting; do
   fi
 done
 unset dots_plugin dots_plugin_files
-# zsh-autosuggestions would otherwise draw its suggestion again on the line the
-# Enter widget has just accepted.
-ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(dots-abbreviation-accept)
 
 if [[ -r $ZDOTDIR/.zshrc.local ]]; then
   source $ZDOTDIR/.zshrc.local

@@ -20,6 +20,14 @@ in
   home.stateVersion = "26.11";
 
   home.file.".zshenv".source = link ".zshenv";
+  # .zshrc is linked, not generated, so it sources the plugin the module links
+  # under XDG_DATA_HOME itself. A link into the checkout, so `abx add` edits
+  # the tracked file.
+  programs.abx = {
+    enable = true;
+    enableZshIntegration = false;
+    configFile = link ".config/abx/config.toml";
+  };
   # A store copy, not a link into the checkout, so editing the repository never edits the live ~/.ssh/config.
   # On wsl, git hands ssh to Windows (wsl.gitconfig).
   home.file.".ssh/config" = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin { source = ./ssh_config; };

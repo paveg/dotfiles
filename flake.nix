@@ -13,10 +13,16 @@
     };
     # Its only input is the brew source, so it follows nothing.
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
+    # A release tag, not a branch: tests/fetch-abx.sh reads it from flake.lock
+    # to fetch the same release for the checks that run without Nix.
+    abx = {
+      url = "github:paveg/abx/v0.2.1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
-    { nixpkgs, nix-darwin, home-manager, nix-homebrew, ... }:
+    { nixpkgs, nix-darwin, home-manager, nix-homebrew, abx, ... }:
     let
       # Unfree by name, never wholesale. It lives here rather than in
       # nix/packages.nix because the macOS modules bring unfree packages of
@@ -35,6 +41,7 @@
             { nixpkgs.config = nixpkgsConfig; }
             ./nix/darwin.nix
             home-manager.darwinModules.home-manager
+            { home-manager.sharedModules = [ abx.homeModules.default ]; }
             # nix-darwin's homebrew module runs `brew bundle` but installs no
             # Homebrew, and its check aborts activation when none is there.
             nix-homebrew.darwinModules.nix-homebrew
@@ -81,6 +88,7 @@
         };
         modules = [
           ./nix/home.nix
+          abx.homeModules.default
           # The Macs' home-manager.backupFileExtension for the standalone
           # switch: a real directory where a link goes, such as a ~/.claude/rules
           # that /setup-pstack wrote by hand, is renamed instead of stopping

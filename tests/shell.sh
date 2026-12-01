@@ -7,7 +7,10 @@
 # The work profile's static.env comes from <work-profile-dir> (default
 # profiles/work.example/), placed where work-mac keeps the real one.
 # Usage: tests/shell.sh [home-dir] [work-profile-dir]
-# Env: ZSH_BIN overrides the zsh to test.
+# Env: ZSH_BIN overrides the zsh to test. ABX_PLUGIN names the abx.plugin.zsh,
+# next to its abx, that each temporary HOME links where home-manager links it;
+# without it, the one this HOME has after a switch. tests/fetch-abx.sh prints
+# one for the release flake.lock pins.
 set -euo pipefail
 
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,6 +21,17 @@ base_path=/usr/bin:/bin:/usr/sbin:/sbin
 # $ZDOTDIR/.zshenv builds the per-user Nix directory from $USERNAME, which zsh
 # sets from the real user even under `env -i`.
 real_user=$(id -un)
+abx_plugin=${ABX_PLUGIN:-${XDG_DATA_HOME:-$HOME/.local/share}/abx/abx.plugin.zsh}
+if [[ ! -r $abx_plugin ]]; then
+  echo "no abx plugin at $abx_plugin: set ABX_PLUGIN to the path tests/fetch-abx.sh prints" >&2
+  exit 1
+fi
+# The abx next to the plugin, after links, which is where the plugin looks.
+abx_bin=$(python3 -c 'import os, sys; print(os.path.join(os.path.dirname(os.path.realpath(sys.argv[1])), "abx"))' "$abx_plugin")
+if [[ ! -x $abx_bin ]]; then
+  echo "no abx next to $abx_plugin" >&2
+  exit 1
+fi
 
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
@@ -47,11 +61,15 @@ field() { # <name> <text>
 # A fresh HOME holding this repository's files plus a fake Nix user profile, so
 # that a machine without Nix still has to resolve `git` from a Nix profile
 # rather than from /usr/bin, and a completion from the profile's
-# site-functions, under a name no system ships.
+# site-functions, under a name no system ships. abx's plugin is linked where
+# home-manager's abx module links it, and its abx is the profile's, so that
+# add_profile_stubs keeps it.
 new_home() { # <name>
   local home=$work_dir/$1
-  mkdir -p "$home/.nix-profile/bin" "$home/.nix-profile/share/zsh/site-functions"
+  mkdir -p "$home/.nix-profile/bin" "$home/.nix-profile/share/zsh/site-functions" "$home/.local/share/abx"
   cp -R "$home_src/." "$home/"
+  ln -s "$abx_plugin" "$home/.local/share/abx/abx.plugin.zsh"
+  ln -s "$abx_bin" "$home/.nix-profile/bin/abx"
   printf '#!/bin/sh\necho fake-nix-profile-git\n' >"$home/.nix-profile/bin/git"
   chmod +x "$home/.nix-profile/bin/git"
   printf '#compdef dots-stub-command\n' >"$home/.nix-profile/share/zsh/site-functions/_dots_stub"
@@ -122,7 +140,7 @@ esac
 STUB
   mkdir -p "$1/.nix-profile/share/zsh-powerlevel10k" "$1/.cache"
   echo "PROMPT='p10k-stub '" >"$1/.nix-profile/share/zsh-powerlevel10k/powerlevel10k.zsh-theme"
-  echo 'dots_instant_prompt_early=$(( ! $+functions[dots-abbreviation-expand] ))' \
+  echo 'dots_instant_prompt_early=$(( ! $+functions[_abx_expand] ))' \
     >"$1/.cache/p10k-instant-prompt-$real_user.zsh"
   # The commands dots-switch runs print what they were given.
   printf '#!/bin/sh\necho "sudo $*"\n' >"$bin/sudo"
@@ -206,9 +224,10 @@ write_probe() { # <script> <out-file>
   print -r -- "CTRL_R=\$ctrl_r"
   print -r -- "CTRL_T=\$ctrl_t"
   print -r -- "ALT_C=\$alt_c"
+  # abx's expansion function, with the zle parameters set as a widget sees them.
   expanded() {
     CONTEXT=\$1 PREBUFFER=\$2 LBUFFER=\$3 RBUFFER=\$4
-    dots-abbreviation-expand
+    _abx_expand
     print -r -- "\$LBUFFER"
   }
   print -r -- "ABBREVIATION_GST=\$(expanded start '' gst '')"
@@ -218,13 +237,13 @@ write_probe() { # <script> <out-file>
   print -r -- "ABBREVIATION_TEXT_RIGHT=\$(expanded start '' g 'it status')"
   print -r -- "ABBREVIATION_CONTINUATION=\$(expanded cont 'echo "first'\$'\\n' gst '')"
   print -r -- "ABBREVIATION_VARED=\$(expanded vared '' g '')"
-  print -r -- "ABBREVIATION_PREBUFFER=\$(expanded start 'echo "first'\$'\\n' gst '')"
   space=\$(bindkey ' '); space=\${space##* }
   enter=\$(bindkey '^m'); enter=\${enter##* }
+  print -r -- "SPACE=\$space"
   print -r -- "SPACE_TYPE=\${widgets[\$space]-none}"
   print -r -- "ENTER_TYPE=\${widgets[\$enter]-none}"
-  print -r -- "ENTER_CLEARS_SUGGESTION=\${ZSH_AUTOSUGGEST_CLEAR_WIDGETS[(Ie)\$enter]}"
-  for name in \${(k)dots_abbreviations}; do
+  print -r -- "ENTER=\$enter"
+  for name in \${(k)_abx_cmd} \${(k)_abx_glo}; do
     if (( \$+commands[\$name] || \$+builtins[\$name] || \${reswords[(Ie)\$name]} )); then
       print -r -- "SHADOWED \$name"
     fi
@@ -539,8 +558,9 @@ is interactive-profile-completion-registered _dots_stub \
   "$(field COMPLETION_STUB "$probe_text")"
 is interactive-skip-global-compinit 1 "$(field SKIP_GLOBAL_COMPINIT "$probe_text")"
 
-# Abbreviations expand when Space or Enter runs a user widget, and, like an
-# alias would, only for names that are not already a command.
+# Abbreviations, from abx and home/.config/abx/config.toml, expand when Space
+# or Enter runs a user widget, and, like an alias would, only for names that
+# are not already a command.
 is interactive-abbreviation-expands 'git status' "$(field ABBREVIATION_GST "$probe_text")"
 is interactive-abbreviation-ll 'eza -l --git' "$(field ABBREVIATION_ll "$probe_text")"
 is interactive-abbreviation-la 'eza -la --git' "$(field ABBREVIATION_la "$probe_text")"
@@ -551,18 +571,23 @@ is interactive-abbreviation-dsw dots-switch "$(field ABBREVIATION_dsw "$probe_te
 is interactive-dots-switch-no-host \
   "dots-switch: $home/.config/dotfiles/host names no host (empty), which the bootstrap records rc=2" \
   "$(field SWITCH "$probe_text")"
-# Only a whole command line expands: not a word with text to its right (Ctrl+a
-# to fix a typo), not a line inside an open quote or a heredoc, not vared. The
-# probe sets the zle parameters as a widget sees them (measured under a pty):
-# CONTEXT is start at the primary prompt, cont at a continuation line, where
-# PREBUFFER holds the lines before it, and vared in vared.
+# Only at the primary prompt with the word ending at the cursor: not a word
+# with text to its right (Ctrl+a to fix a typo), not a line inside an open
+# quote or a heredoc, not vared. The probe sets the zle parameters as a widget
+# sees them (measured under a pty): CONTEXT is start at the primary prompt,
+# cont at a continuation line, where PREBUFFER holds the lines before it, and
+# vared in vared. abx 0.2.1 added these guards (paveg/abx#18), and abx's own
+# tests break each one, so these checks have no mutant in tests/mutate.sh:
+# they catch a pin to an abx without them.
 is interactive-abbreviation-not-with-text-right g "$(field ABBREVIATION_TEXT_RIGHT "$probe_text")"
 is interactive-abbreviation-not-on-continuation gst "$(field ABBREVIATION_CONTINUATION "$probe_text")"
 is interactive-abbreviation-not-in-vared g "$(field ABBREVIATION_VARED "$probe_text")"
-is interactive-abbreviation-not-after-pending-lines gst "$(field ABBREVIATION_PREBUFFER "$probe_text")"
-case $(field SPACE_TYPE "$probe_text") in
-user:*) ok interactive-space-expands-abbreviations ;;
-*) fail interactive-space-expands-abbreviations "Space runs $(field SPACE_TYPE "$probe_text")" ;;
+# Space runs abx's widget by name: zsh-autosuggestions, where a profile has
+# it, wraps self-insert too, so a user widget alone proves nothing.
+case $(field SPACE "$probe_text"):$(field SPACE_TYPE "$probe_text") in
+abx-expand:user:*) ok interactive-space-expands-abbreviations ;;
+*) fail interactive-space-expands-abbreviations \
+  "Space runs $(field SPACE "$probe_text") ($(field SPACE_TYPE "$probe_text")), not abx-expand" ;;
 esac
 case $(field ENTER_TYPE "$probe_text") in
 user:*) ok interactive-enter-expands-abbreviations ;;
@@ -570,11 +595,9 @@ user:*) ok interactive-enter-expands-abbreviations ;;
 esac
 # zsh-autosuggestions restores its suggestion after a widget it does not know
 # accepts the line, which leaves the suggestion drawn on the accepted line.
-if [[ $(field ENTER_CLEARS_SUGGESTION "$probe_text") == [1-9]* ]]; then
-  ok interactive-enter-clears-suggestion
-else
-  fail interactive-enter-clears-suggestion "Enter's widget is not in ZSH_AUTOSUGGEST_CLEAR_WIDGETS"
-fi
+# Its ZSH_AUTOSUGGEST_CLEAR_WIDGETS holds accept-line by default, and abx
+# wraps accept-line by name, so Enter has to stay bound to accept-line.
+is interactive-enter-clears-suggestion accept-line "$(field ENTER "$probe_text")"
 
 # "Aliases: none by default": compare with a HOME that has no zsh files at all,
 # so zsh's own aliases and anything /etc adds are not counted.
@@ -608,9 +631,10 @@ done
 is home-allowlist "" "$stray"
 
 # $HOME above only lists its top level; a stray history or completion dump also
-# lands in $ZDOTDIR, so compare the whole tree too.
+# lands in $ZDOTDIR, so compare the whole tree too. abx writes its cache
+# under .cache/abx.
 added=$(LC_ALL=C comm -13 <(echo "$before_tree") <(tree_of "$home") |
-  grep -vE '^\./\.cache(/zsh(/.*)?)?$' || true)
+  grep -vE '^\./\.cache(/(zsh|abx)(/.*)?)?$' || true)
 is home-tree-adds-only-cache "" "$added"
 
 # The optional files: a work profile under the fixed ~/.config path, a local zsh
