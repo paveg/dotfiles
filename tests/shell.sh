@@ -713,10 +713,7 @@ piped_stdout() { # <home>
 }
 is piped-stdout-as-bare "$(piped_stdout "$bare_home")" "$(piped_stdout "$home")"
 
-# herdr-url-open reads the focused pane's scrollback, offers each distinct URL
-# to fzf once, sorted, and hands the chosen one to `open`. The stubs sit first on
-# the profile's PATH and record what they were given; fzf picks the first line
-# it reads.
+# The stubs record what they were given; fzf picks the first line it reads.
 url_home=$(new_home url-open)
 url_stubs=$url_home/.nix-profile/bin
 url_script=$url_home/.local/bin/herdr-url-open
@@ -756,9 +753,8 @@ is url-open-opens-the-chosen-url 'http://example.net ' "$(url_file open-args)"
 printf 'nothing to open here\n' >"$url_stubs/scrollback"
 is url-open-without-urls 'No URLs in pane scrollback.' "$(url_open HERDR_PANE_ID=7)"
 
-# herdr takes over an interactive shell only in an allowlisted terminal. The
-# stub records that it ran, and the shell's own last command records that it
-# ran to the end, so a shell that died early cannot pass as one left alone.
+# The shell's own last command records that it ran to the end, so a shell that
+# died early cannot pass as one left alone.
 herdr_home=$(new_home herdr-autostart)
 printf '#!/bin/sh\necho started >"$HOME/herdr-started"\n' >"$herdr_home/.nix-profile/bin/herdr"
 chmod +x "$herdr_home/.nix-profile/bin/herdr"

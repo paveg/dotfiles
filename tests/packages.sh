@@ -901,9 +901,7 @@ else
   fail atuin-reads-config "$(tr '\n' ' ' <<<"$atuin_out" | cut -c1-300)"
 fi
 
-# The built herdr accepts the linked config.toml: `herdr config check` exits 1
-# and names the key or binding it ignores. A copy, so nothing herdr writes lands
-# in the checkout.
+# A copy, so nothing herdr writes lands in the checkout.
 herdr_home=$work_dir/herdr-home
 mkdir -p "$herdr_home/.config/herdr"
 cp "$repo_dir/home/.config/herdr/config.toml" "$herdr_home/.config/herdr/"

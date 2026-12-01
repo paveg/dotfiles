@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 set -u
 pane_id="${HERDR_ACTIVE_PANE_ID:-${HERDR_PANE_ID:-}}"
 if [[ -z "$pane_id" ]]; then

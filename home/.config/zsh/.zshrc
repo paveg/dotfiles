@@ -4,9 +4,7 @@
 # Put them back in front; Homebrew stays on PATH for the casks' commands.
 path=($_dots_path $path)
 
-# herdr takes over only the terminals this names: Orca and IDE terminals run
-# their own panes, and a host reached over SSH is where agents attach.
-# exec replaces the shell, so it has to come before the instant prompt below.
+# exec replaces the shell, so it must precede the instant prompt below.
 if [[ -o interactive && -z ${HERDR_ENV-}${HERDR_PANE_ID-}${TMUX-}${SSH_CONNECTION-}${SSH_TTY-}${CI-} ]] &&
   [[ ${TERM_PROGRAM-} == ghostty || -n ${WT_SESSION-} ]] && command -v herdr &>/dev/null; then
   exec herdr
