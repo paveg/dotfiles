@@ -8,7 +8,8 @@
 # what gh runs without a token (help, the version, completion, config, alias),
 # the wrapper runs the real gh directly, which zsh's _gh then completes with;
 # otherwise it asks ghtkn for the app that
-# ~/.config/ghtkn/gh-app names, hands it the real gh rather than itself with
+# ~/.config/ghtkn/gh-app names (its first line, or a later `<owner> <app>` line
+# for the owner of --repo, GH_REPO or the origin remote), hands it the real gh rather than itself with
 # every argument intact, keeps the exit status, says how to unlock the agent on
 # 111, and refuses to run without an app. The render step writes the file
 # (0600) only when it is missing, a link, or its template changed and op is
@@ -107,7 +108,7 @@ run_gh() { # <home> [<VAR=value>...] -- <gh-arg>...
   done
   shift
   rm -f "$stub_log"
-  (cd "$work_dir" && env -i HOME="$home" PATH="$stub_dir:/usr/bin:/bin" ${vars[@]+"${vars[@]}"} \
+  (cd "${run_dir:-$work_dir}" && env -i HOME="$home" PATH="$stub_dir:/usr/bin:/bin" ${vars[@]+"${vars[@]}"} \
     "$wrapper" "$@" >"$work_dir/run.out" 2>"$work_dir/run.err")
   echo $? >"$work_dir/run.rc"
 }
@@ -212,6 +213,28 @@ is app-from-xdg-config-home GH_TOKEN:example-org/other "$(sed -n 3p "$stub_log" 
 # A gh-app written without a trailing newline still names its app.
 run_gh "$(new_home no-newline "$app")" STUB_GHTKN_EXIT=0 -- status
 is app-without-newline "GH_TOKEN:$app" "$(sed -n 3p "$stub_log" 2>/dev/null)"
+
+# A later line of gh-app names the app for one owner. The owner comes from
+# --repo in any form gh takes, then GH_REPO, then the origin remote, and is
+# matched ignoring case; any other owner, or none, gets the first line.
+owner_home=$(new_home by-owner "$app"$'\n'$'other-owner example-other/write\n')
+want_other=GH_TOKEN:example-other/write
+owner_app() { # [<VAR=value>...] -- <gh-arg>...   prints the app ghtkn was asked for
+  run_gh "$owner_home" STUB_GHTKN_EXIT=0 "$@"
+  sed -n 3p "$stub_log" 2>/dev/null
+}
+is owner-from-short-repo-flag "$want_other" "$(owner_app -- pr list -R other-owner/x)"
+is owner-from-long-repo-flag "$want_other" "$(owner_app -- pr list --repo=https://github.com/Other-Owner/x)"
+is owner-from-gh-repo "$want_other" "$(owner_app GH_REPO=github.com/other-owner/x -- pr list)"
+is owner-unknown-gets-default "GH_TOKEN:$app" "$(owner_app -- pr list -R someone-else/x)"
+is owner-after-double-dash-ignored "GH_TOKEN:$app" "$(owner_app -- api x -- -R other-owner/x)"
+is no-owner-gets-default "GH_TOKEN:$app" "$(owner_app -- status)"
+run_dir=$work_dir/clone
+git init -q "$run_dir"
+git -C "$run_dir" remote add origin git@github.com:other-owner/x.git
+is owner-from-origin "$want_other" "$(owner_app -- pr list)"
+is repo-flag-before-origin "GH_TOKEN:$app" "$(owner_app -- pr list -R someone-else/x)"
+unset run_dir
 
 # No app named: ghtkn would choose one itself, so the wrapper stops first.
 for case in missing:no-app-file empty:empty-app-file; do

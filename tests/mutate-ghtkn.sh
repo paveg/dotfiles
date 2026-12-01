@@ -64,7 +64,37 @@ expect_caught extension-asks-ghtkn 'extensions run with no token' \
   "$wrapper" '| alias)' '| alias | extension)'
 
 expect_caught app-without-newline 'a gh-app with no trailing newline names no app' \
-  "$wrapper" 'read -r app <"$app_file" || :' 'read -r app <"$app_file" || app='
+  "$wrapper" '    read -r app || :' '    read -r app || app='
+
+expect_caught owner-from-short-repo-flag 'the wrapper ignores -R' \
+  "$wrapper" '  -R | --repo)' '  --repo)'
+
+expect_caught owner-from-long-repo-flag 'the wrapper ignores --repo=' \
+  "$wrapper" '  --repo=*)' '  --repo=ignored)'
+
+expect_caught owner-from-gh-repo 'the wrapper ignores GH_REPO' \
+  "$wrapper" $'[[ -n $repo ]] || repo=${GH_REPO-}\n' ''
+
+expect_caught owner-from-origin 'the wrapper ignores the origin remote' \
+  "$wrapper" $'[[ -n $repo ]] || repo=$(git remote get-url origin 2>/dev/null) || repo=\n' ''
+
+expect_caught repo-flag-before-origin 'the origin remote wins over --repo' \
+  "$wrapper" '[[ -n $repo ]] || repo=$(git remote' 'repo=$(git remote'
+
+expect_caught owner-from-origin 'an scp-style remote yields no owner' \
+  "$wrapper" 'owner=${owner##*[/:]}' 'owner=${owner##*/}'
+
+expect_caught 'owner-from-short-repo-flag owner-from-origin' 'the repository name is read as the owner' \
+  "$wrapper" 'owner=${repo%/*}' 'owner=$repo'
+
+expect_caught owner-from-long-repo-flag 'owners are matched by case' \
+  "$wrapper" '${for_owner,,} == "${owner,,}"' '$for_owner == "$owner"'
+
+expect_caught 'owner-unknown-gets-default repo-flag-before-origin' 'any owner line wins, whatever the owner' \
+  "$wrapper" '${for_owner,,} == "${owner,,}"' '-n $for_owner'
+
+expect_caught owner-after-double-dash-ignored 'a --repo after the -- that ends gh'"'"'s flags still picks the app' \
+  "$wrapper" $'  --) break ;;\n' ''
 
 expect_caught ghtkn-args 'the wrapper hands ghtkn itself instead of the real gh' \
   "$wrapper" '-- "$gh" "$@" || status' '-- "$0" "$@" || status'
