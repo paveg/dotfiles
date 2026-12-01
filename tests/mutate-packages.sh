@@ -183,7 +183,7 @@ if runs common; then
     home/.config/atuin/config.toml 'style = "compact"' 'style = "bogus"'
 
   expect_caught 'herdr-reads-config' 'the herdr config binds a key herdr cannot parse' \
-    home/.config/herdr/config.toml 'prefix = "ctrl+]"' 'prefix = "ctrl+nonsense"'
+    home/.config/herdr/config.toml 'prefix = "ctrl+s"' 'prefix = "ctrl+nonsense"'
 
   expect_caught 'link-.config/herdr/config.toml real-dir-.config/herdr' 'the herdr config is not linked' \
     nix/home.nix $'      "herdr/config.toml"\n' ''
