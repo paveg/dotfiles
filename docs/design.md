@@ -759,6 +759,7 @@ Each Nix network path reads certificates from a different place (checked against
 - **Precedence**: the manual says `NIX_SSL_CERT_FILE` overrides `ssl-cert-file`, but in 2.33.0 the configured value wins (measured on upstream Nix 2.33.0; Determinate Nix is **Unverified**).
 - Only `work-mac` is behind the corporate proxy, so this section applies to it alone.
 - **Bundle**: use the system roots concatenated with the corporate CA, never the corporate CA alone.
+- `fetchPnpmDeps` also trusts only nixpkgs' cacert and passes no CA variable through. Behind interception its node fails with `SELF_SIGNED_CERT_IN_CHAIN` and the fetch stalls with no error (measured on macOS). The excalidraw renderer's `prePnpmInstall` sets `NODE_EXTRA_CA_CERTS` to `/etc/nix/macos-keychain.crt` when that file is readable, so the fetch trusts what the Keychain trusts; the output hash still pins the content.
 
 **macOS (`work-mac`)**
 
