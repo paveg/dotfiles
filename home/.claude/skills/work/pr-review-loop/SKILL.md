@@ -1,27 +1,31 @@
 ---
 name: pr-review-loop
-description: Recurring first-pass review of pull requests where the user is directly requested as a reviewer in one GitHub org. Each run finds new or re-requested reviews, measures infra changes with the read-only tools listed in a local tool map, falsifies the verdict with an independent checker, then comments, approves, or asks the user, according to the loop's autonomy stage. Use when started by a schedule (CronCreate, /loop, launchd) with `org=<org>`, or on 「レビューループを回して」「アサインされた PR を一次レビューして」.
+description: Recurring first-pass review of pull requests where the user is directly requested as a reviewer in one GitHub org. Each run finds new or re-requested reviews, measures infra changes with the read-only tools listed in a local tool map, falsifies the verdict with an independent checker, then comments, approves, or asks the user, according to the loop's autonomy stage. Use for `/pr-review-loop start`, `stop`, `digest`, or a plain pass from the schedule, or on 「レビューループを回して」「アサインされた PR を一次レビューして」.
 ---
 
 # PR review loop
 
 First-pass review of pull requests where the user is directly requested as a reviewer. One invocation runs one pass and exits. The caller (CronCreate, `/loop`, launchd) owns the schedule.
 
-## Arguments
+## Usage
 
-| Argument | Meaning | Default |
-|---|---|---|
-| `org` | The GitHub org to review in. Required | none |
-| `state` | The state directory that holds `LOOP.md`, `STATE.md`, and `tools.md` | `~/.local/state/pr-review-loop` |
-| `stage` | `report-only`, `verify`, or `unattended` | the value in `STATE.md` |
-| `until` | After this time, stop: delete the schedule and exit | none |
-| `mode` | `review` (a normal pass) or `digest` (list today's comments and approvals) | `review` |
+| Command | What it does |
+|---|---|
+| `/pr-review-loop start` | Reads `config.yaml` and registers two CronCreate jobs: `review_cron` runs `/pr-review-loop`, `digest_cron` runs `/pr-review-loop digest`. Tell the user the next run times and the 30-day CronCreate limit |
+| `/pr-review-loop stop` | Deletes those two jobs (CronList, then CronDelete) |
+| `/pr-review-loop` | One review pass |
+| `/pr-review-loop digest` | Sends the list of today's comments, approvals, and pull requests waiting for the user |
 
-Never write org, repository, internal tool, or chat ID names in this skill. Read them from the arguments or the files under `state`.
+Everything else comes from the state directory, `~/.local/state/pr-review-loop` (or the `PR_REVIEW_LOOP_STATE` environment variable). It holds:
+
+- `config.yaml`: `org`, `stage` (`report-only`, `verify`, or `unattended`), `until`, `review_cron`, `digest_cron`
+- `LOOP.md`, `STATE.md`, and `tools.md`
+
+Never write org, repository, internal tool, or chat ID names in this skill. Read them from the state directory.
 
 ## One pass
 
-1. Read `state/LOOP.md`, `state/STATE.md`, and `state/tools.md`. If `until` has passed, delete the schedule and exit.
+1. Read `config.yaml`, `LOOP.md`, `STATE.md`, and `tools.md` in the state directory. If `until` has passed, run `stop` and exit.
 2. Find the pull requests. Team review requests are out of scope.
    ```bash
    gh api -X GET search/issues -f q="is:pr is:open archived:false org:${org} user-review-requested:@me" --jq '.items[].html_url'
@@ -91,7 +95,7 @@ Send one message per pull request to the notification target in `tools.md`: a su
 
 ## Digest
 
-With `mode=digest`, send the notification target a list of today's posted comments, approvals, and pull requests waiting for the user. The user reads it and stops the loop if anything cannot be explained.
+With `digest`, send the notification target a list of today's posted comments, approvals, and pull requests waiting for the user. The user reads it and stops the loop if anything cannot be explained.
 
 ## Stopping
 
