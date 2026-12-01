@@ -663,7 +663,7 @@ is interactive-dots-switch-darwin \
   "sudo darwin-rebuild switch --flake $checkout#personal-mac --show-trace rc=0" \
   "$(field SWITCH "$fix_text")"
 is interactive-dots-switch-wsl \
-  "nix run home-manager -- switch --flake $checkout#probe-user@wsl rc=0" \
+  "nix run --inputs-from $checkout home-manager -- switch --flake $checkout#probe-user@wsl rc=0" \
   "$(field SWITCH_WSL "$fix_text")"
 
 # With powerlevel10k installed but no terminal, the prompt stays the plain one

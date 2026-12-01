@@ -122,7 +122,7 @@ dots-switch() {
     sudo darwin-rebuild switch --flake "$checkout#$host" "$@" ;;
   wsl)
     user=$(nix eval --raw --file $checkout/hosts/wsl.nix user) || return
-    nix run home-manager -- switch --flake "$checkout#$user@wsl" "$@" ;;
+    nix run --inputs-from "$checkout" home-manager -- switch --flake "$checkout#$user@wsl" "$@" ;;
   *)
     print -ru2 -- "dots-switch: $host_file names no host (${host:-empty}), which the bootstrap records"
     return 2 ;;

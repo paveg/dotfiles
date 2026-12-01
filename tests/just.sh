@@ -126,7 +126,7 @@ new_case wsl
 record_host wsl
 run switch
 is wsl-switches-with-home-manager \
-  '0 nix eval --raw --file hosts/wsl.nix user;nix run home-manager -- switch --flake .#stubuser@wsl;' \
+  '0 nix eval --raw --file hosts/wsl.nix user;nix run --inputs-from . home-manager -- switch --flake .#stubuser@wsl;' \
   "$status $(logged)"
 
 new_case no-host-file

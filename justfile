@@ -10,7 +10,7 @@ switch:
         # No profile holds the home-manager CLI, so run it from the flake, as
         # scripts/bootstrap.sh does.
         user=$(nix eval --raw --file hosts/wsl.nix user)
-        nix run home-manager -- switch --flake ".#$user@wsl"
+        nix run --inputs-from . home-manager -- switch --flake ".#$user@wsl"
         ;;
     '')
         echo "just: $host_file records no host; run scripts/bootstrap.sh <host> first" >&2
