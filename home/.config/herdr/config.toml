@@ -9,7 +9,8 @@ name = "tokyo-night"
 auto_switch = false
 [keys]
 # ctrl+b is Claude Code's background-task key, ctrl+a the shell's beginning-of-line.
-prefix = "ctrl+]"
+# ctrl+s is only terminal flow control (XOFF), and pressing it twice still sends it.
+prefix = "ctrl+s"
 # Terminals send shift+\ as "|".
 split_vertical = "prefix+|"
 next_agent = "prefix+}"
