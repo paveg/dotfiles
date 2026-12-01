@@ -5,7 +5,7 @@
    the file and later writes the whole file back; nothing serialises them, so any write may
    land between another writer's read and write. On macOS the generator first
    writes the guard hooks to a managed-settings drop-in, which no other writer
-   touches. herdr is left out until it is adopted. *)
+   touches. herdr's installer, run once per host, is left out. *)
 EXTENDS Naturals
 
 Entries == {"guard", "orca", "plugin"}

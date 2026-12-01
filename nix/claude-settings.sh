@@ -2,7 +2,7 @@
 # (docs/design.md "Generated settings.json"). nix/agents.nix prepends the store
 # paths this reads: common_json, personal_json, hooks_json (the hooks built
 # here), guard_hooks_json (the guards alone) and orca_json (the copy of Orca's
-# entries). The file a target already holds is read only to list what changes:
+# entries); herdr's one entry is built here from the home directory. The file a target already holds is read only to list what changes:
 # what it carries, Orca's entries included, never reaches the output.
 # Usage: claude-settings settings <personal|work> <home-dir> [<drop-in>]
 #        claude-settings managed <personal|work> <home-dir> <drop-in>
@@ -145,5 +145,10 @@ if [[ -n $dropin ]] && ! jq -e --slurpfile g "$guard_hooks_json" \
   exit 1
 fi
 
-settings=$(merge_layers "${layers[@]}" "$hooks_json" "$orca_json")
+# herdr's entry exactly as `herdr integration install claude` writes it, so herdr
+# counts it as its own.
+herdr_json=$(jq -n --arg command "bash '$home/.claude/hooks/herdr-agent-state.sh' session" '
+  {hooks: {SessionStart: [{matcher: "^(startup|resume|clear|compact|fork)$",
+    hooks: [{type: "command", command: $command, timeout: 10}]}]}}')
+settings=$(merge_layers "${layers[@]}" <(printf '%s\n' "$herdr_json") "$hooks_json" "$orca_json")
 write_file "$home/.claude/settings.json" 600 "$settings"

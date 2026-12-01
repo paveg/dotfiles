@@ -80,6 +80,17 @@ expect_caught 'orca-personal orca-orca-first' "Orca's entries are not written" n
 expect_caught orca-personal "Orca's entries are carried over from the file being replaced" "$generator" \
   '"$hooks_json" "$orca_json")' \
   '"$hooks_json" <(jq --arg unused "$orca_json" '"'"'{hooks: ((.hooks // {}) | map_values(map(select(any(.hooks[]?; (.command // "") | test("agent-hooks/claude-hook"))))))}'"'"' "$home/.claude/settings.json" 2>/dev/null || echo "{}"))'
+expect_caught 'herdr-entry-personal herdr-entry-work' "herdr's entry is not written" "$generator" \
+  '<(printf '"'"'%s\n'"'"' "$herdr_json") ' '<(printf '"'"'%s\n'"'"' "$herdr_json" | jq '"'"'del(.hooks)'"'"') '
+expect_caught 'herdr-entry-personal herdr-entry-work' "herdr's entry names a script outside the home" "$generator" \
+  "bash '\$home/.claude/hooks/herdr-agent-state.sh' session" "bash '/.claude/hooks/herdr-agent-state.sh' session"
+expect_caught 'herdr-entry-personal herdr-entry-work' "herdr's entry fires on a narrower matcher than herdr's" "$generator" \
+  'startup|resume|clear|compact|fork' 'startup|resume'
+expect_caught 'herdr-entry-personal herdr-entry-work' "herdr's entry takes another timeout" "$generator" \
+  'timeout: 10}' 'timeout: 30}'
+expect_caught herdr-first-not-carried "herdr's entry is carried over from the file being replaced" "$generator" \
+  '<(printf '"'"'%s\n'"'"' "$herdr_json") ' \
+  '<(printf '"'"'%s\n'"'"' "$herdr_json" >/dev/null; jq '"'"'{hooks: {SessionStart: [(.hooks.SessionStart // [])[] | select(any(.hooks[]?; (.command // "") | test("herdr-agent-state")))]}}'"'"' "$home/.claude/settings.json" 2>/dev/null || echo "{}") '
 expect_caught orca-first-overwrites 'keys of the file being replaced are kept' "$generator" \
   'layers=("$common_json")' \
   'layers=("$common_json")
