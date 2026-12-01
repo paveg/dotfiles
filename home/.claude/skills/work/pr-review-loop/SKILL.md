@@ -5,94 +5,96 @@ description: Recurring first-pass review of pull requests where the user is dire
 
 # PR review loop
 
-ユーザー個人に直接レビュー依頼が来た PR を、一次レビューする。1 回の起動で 1 回分を回して終わる。定期的に起動するのは呼び出し側（CronCreate・`/loop`・launchd）の役目である。
+First-pass review of pull requests where the user is directly requested as a reviewer. One invocation runs one pass and exits. The caller (CronCreate, `/loop`, launchd) owns the schedule.
 
-## 引数
+## Arguments
 
-| 引数 | 意味 | 既定 |
+| Argument | Meaning | Default |
 |---|---|---|
-| `org` | 対象の GitHub org。必須 | なし |
-| `state` | 状態のディレクトリ。`LOOP.md`・`STATE.md`・`tools.md` を置く | `~/.local/state/pr-review-loop` |
-| `stage` | `report-only` / `verify` / `unattended` | `STATE.md` の値 |
-| `until` | この日時を過ぎたら、自分を止める（スケジュールを消す） | なし |
-| `mode` | `review`（通常）/ `digest`（その日にした投稿と approve の一覧を出す） | `review` |
+| `org` | The GitHub org to review in. Required | none |
+| `state` | The state directory that holds `LOOP.md`, `STATE.md`, and `tools.md` | `~/.local/state/pr-review-loop` |
+| `stage` | `report-only`, `verify`, or `unattended` | the value in `STATE.md` |
+| `until` | After this time, stop: delete the schedule and exit | none |
+| `mode` | `review` (a normal pass) or `digest` (list today's comments and approvals) | `review` |
 
-org 名・リポジトリ名・社内のツールの名前は、この skill に書かない。どれも引数か `state` のファイルから読む。
+Never write org, repository, internal tool, or chat ID names in this skill. Read them from the arguments or the files under `state`.
 
-## 1 回分の流れ
+## One pass
 
-1. `state/LOOP.md`・`state/STATE.md`・`state/tools.md` を読む。`until` を過ぎていれば、スケジュールを消して終わる
-2. **対象を探す。** チームへの依頼は含めない
+1. Read `state/LOOP.md`, `state/STATE.md`, and `state/tools.md`. If `until` has passed, delete the schedule and exit.
+2. Find the pull requests. Team review requests are out of scope.
    ```bash
    gh api -X GET search/issues -f q="is:pr is:open archived:false org:${org} user-review-requested:@me" --jq '.items[].html_url'
    ```
-3. **やり直すかを決める。** PR の timeline で、自分宛ての最後の `review_requested` が、自分の最後のレビューより後のときだけレビューする。同じ依頼に対して 2 回レビューしない
-4. **head を固定する。** 今の head の SHA を記録し、以降はその SHA の差分だけを読む
-5. **レビューする**（新しい subagent に任せる。下の「役割」）
-6. **反証させる**（別の subagent。下の「役割」）
-7. **関門を通す**（下の「関門」）。通ったものだけ、段階に応じて投稿・approve・判断待ちにする
-8. 投稿・approve の直前に head をもう一度取る。記録した SHA と違えば、何もせずに次の回へ回す
-9. `STATE.md` に 1 行ずつ書き、判断待ちを `tools.md` の通知先に送る
+3. Decide whether to review. Review a pull request only when, in its timeline, the latest `review_requested` event for the user is newer than the user's latest review. Never review the same request twice.
+4. Pin the head. Record the current head SHA and read only that SHA's diff from here on.
+5. Review it, in a fresh subagent (see Roles).
+6. Have it falsified, by a different subagent (see Roles).
+7. Run the gates (see Gates). Only a pull request that passes gets posted, approved, or sent to the user, according to the stage.
+8. Right before posting or approving, fetch the head again. If it differs from the recorded SHA, do nothing and leave it to the next pass.
+9. Add one row per pull request to `STATE.md`, and send anything waiting for the user to the notification target in `tools.md`.
 
-## 役割
+## Roles
 
-- **レビュー役:** 差分・PR の説明・CI・描画の差分（argocd の diff、terraform の plan など）を読み、実測する。判定（approve 候補 / コメント / 判断待ち / 見送り）と、コメントの案を返す
-- **反証役:** レビュー役とは別の subagent。できれば別のモデルにする。レビュー役の結論ではなく、差分そのものと意図を渡し、「壊せるところ」を探させる。差分が大きい・削除を含む・説明に無いリソースが動く場合は、pstack の `interrogate` を使う
-- 判定を書いた役が、自分の判定を採点しない
+- **Reviewer:** reads the diff, the pull request description, CI, and the rendered diff (an Argo CD diff, a Terraform plan, and so on), and measures. Returns a verdict (approve candidate, comment, ask the user, or skip) and draft comments.
+- **Checker:** a different subagent, on a different model where possible. Give it the diff and the intent, not the reviewer's conclusion, and have it look for ways to break the change. When the diff is large, deletes something, or moves a resource the description does not mention, use the pstack `interrogate` skill.
+- The role that wrote a verdict never grades it.
 
-## 実測を優先する
+## Measure first
 
-- インフラの変更は、`tools.md` にある読み取りの道具で実物を見てから判定する。描画の差分と実物の状態を突き合わせる
-- 推測で指摘しない。実測で確かめられなかったことは「確かめられなかったこと」に分けて書くか、出さない
-- 試して分かった権限の制約や、代わりの手段は、`STATE.md` の「分かったこと」に足す
+- For infrastructure changes, look at the live state with the read-only tools in `tools.md` before deciding, and compare it with the rendered diff.
+- Do not raise a finding from inference. Put anything the run could not measure under a separate "could not verify" heading, or leave it out.
+- Add any permission limit or workaround the run learns to "Learned" in `STATE.md`.
 
-## 関門（すべて満たしたときだけ approve 候補にする）
+## Gates
 
-1. required の CI がすべて通っている。pending か失敗が 1 つでもあれば approve しない
-2. 差分の種類と大きさ。純粋な追加・タグや image の tag の変更は approve しやすい。説明に無いリソースが消える・作られる、大きな変更、削除は慎重にする（approve せず、反証とコメント）
-3. 反証役が、壊せるところを見つけなかった
-4. production の破壊的な変更（削除・置き換え・immutable なフィールドの変更）は、自動で approve しない。問題が無いと判断したら、サマリと判断の材料を添えて、ユーザーに approve するかを聞く
-5. レビューした head と、approve する時点の head が同じ
+A pull request is an approve candidate only when all of these hold.
 
-### 環境の重み
+1. Every required CI check has passed. One pending or failed check means no approval.
+2. The kind and size of the diff. A pure addition or a tag or image tag change is easy to approve. A resource the description does not mention being deleted or created, a large change, or a deletion calls for caution: do not approve, run the checker, and comment.
+3. The checker found nothing that breaks the change.
+4. A destructive production change (a deletion, a replacement, or a change to an immutable field) is never approved automatically. If it looks fine, send the user a summary and the material needed to decide, and ask whether to approve.
+5. The head that was reviewed is the head at the time of approval.
 
-変更したパス・描画の差分の対象の名前に、次の言葉を含むかで環境を決める。複数に当たるときは、重いほうを採る。
+### Environment weight
 
-| 環境 | 判定の言葉の例 | 重み |
+Decide the environment from words in the changed paths and in the names of the rendered diff's targets. When several match, take the heavier one.
+
+| Environment | Example words | Weight |
 |---|---|---|
-| production | `production`・`prod`・`prd` | 重い |
-| staging | `staging`・`stg` | 中 |
-| integration・開発 | `integration`・`intg`・`itg`・`sandbox`・`dev` | 軽い |
+| production | `production`, `prod`, `prd` | heavy |
+| staging | `staging`, `stg` | medium |
+| integration or development | `integration`, `intg`, `itg`, `sandbox`, `dev` | light |
 
-## 段階
+## Stages
 
-| 段階 | コメント | approve |
+| Stage | Comments | Approvals |
 |---|---|---|
-| `report-only` | 投稿しない。案を `STATE.md` と出力に残す | しない |
-| `verify` | 実測で確かめた指摘だけを投稿する | integration・staging の、関門 1〜5 を満たすものだけ。production はすべて判断待ち |
-| `unattended` | 同上 | 関門 1〜5 を満たせば、production の破壊的でない変更も approve する。破壊的な変更は判断待ちのまま |
+| `report-only` | Post nothing. Leave drafts in `STATE.md` and the output | none |
+| `verify` | Post measured findings only | Only integration and staging changes that pass gates 1 to 5. Every production change goes to the user |
+| `unattended` | As in `verify` | Also non-destructive production changes that pass gates 1 to 5. Destructive changes still go to the user |
 
-段階を上げるのは、下の段階の関門が実際の誤りを止めた実績があるときだけにする。上げた理由は `STATE.md` の Decisions に書く。
+Raise the stage only after the gates of the current stage have stopped a real mistake. Write the reason under Decisions in `STATE.md`.
 
-## コメントの書き方
+## Writing comments
 
-- 言語は PR の説明に合わせる。判別できなければ日本語にする
-- 冒頭に `must:` / `nits:` を付ける。must は「直さないと壊れる、または意図を満たさない」ものだけにする
-- 指摘には、起こる問題・根拠（実行したコマンドと出力、ファイルと行）・直し方を書く。トレードオフと副作用があれば必ず書く
-- 理解しやすくするために、できる限り mermaid の図を添える。ラベルは `"..."` で囲む
-- 投稿の前に、pstack の `unslop` で文を整える
-- インラインのコメントは、1 本の review にまとめて出す。approve と request changes は、段階と関門に従う
+- Use the language of the pull request description. When it is unclear, use Japanese.
+- Start each comment with `must:` or `nits:`. Use `must:` only for something that breaks the change or fails its intent.
+- Each finding states the problem it causes, the evidence (the command and its output, or the file and line), and the fix. Always include trade-offs and side effects when there are any.
+- Add a mermaid diagram wherever it makes the finding easier to follow. Quote every label with `"..."`.
+- Before posting, run the text through the pstack `unslop` skill.
+- Post inline comments as one review. Approve or request changes only as the stage and the gates allow.
 
-## 判断待ちの知らせ方
+## Notifying the user
 
-`tools.md` に書いた通知先に、PR ごとに 1 通送る。内容はサマリ・環境・差分の種類・関門の結果・反証の結果・判断に要る材料（リンク）。
+Send one message per pull request to the notification target in `tools.md`: a summary, the environment, the kind of diff, the gate results, the checker's result, and links to what the user needs to decide.
 
-## digest
+## Digest
 
-`mode=digest` では、その日に投稿したコメント・付けた approve・判断待ちを一覧にして通知先に送る。ユーザーはこれを読んで、説明できないものがあればループを止める。
+With `mode=digest`, send the notification target a list of today's posted comments, approvals, and pull requests waiting for the user. The user reads it and stops the loop if anything cannot be explained.
 
-## 止める条件
+## Stopping
 
-- `until` を過ぎた
-- 同じ PR で、2 回続けて道具の失敗や判定の失敗が起きた（判断待ちとして知らせて、その PR は外す）
-- ユーザーが digest を読んで止めた
+- `until` has passed.
+- The same pull request failed twice in a row, from a tool failure or a verdict failure. Send it to the user and drop it from the loop.
+- The user stopped the loop after reading the digest.
