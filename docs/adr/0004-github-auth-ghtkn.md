@@ -14,7 +14,7 @@ Agents call `gh` and git all day. A long-lived token stored by `gh auth login` o
 - `gh` is an executable wrapper (`nix/gh.sh`, built with `writeShellApplication`) that calls the real binary by store path. The real `gh` is not in `home.packages`.
   - With `GH_TOKEN` or `GITHUB_TOKEN` holding more than whitespace, it runs the real `gh` directly.
   - It does the same for a first argument that `gh` runs with no auth check and no API call, such as help, `--version` and shell completion (the list is in `nix/gh.sh`), so a locked agent leaves them working. Completions that call the API, such as `pr create --reviewer`, then get no token.
-  - Otherwise it runs `ghtkn exec -e GH_TOKEN:<app> -- <real gh>`, reading `<app>` from `~/.config/ghtkn/gh-app`.
+  - Otherwise it runs `ghtkn exec -e GH_TOKEN:<app> -- <real gh>`, reading `<app>` from `~/.config/ghtkn/gh-app`: its first line, or a later `<owner> <app>` line for the owner of the repository gh acts on, so one host can reach repositories that only another GitHub App is installed on.
   - On exit code 111 it tells the user to run `ghtkn agent unlock --enable-refresh`.
 - Profiles:
   - Work: `ghtkn.yaml` with none / read / git / write apps, kept in the work profile. The none app is listed first, but `static.env` sets `GHTKN_APP` to the read app for aqua, so a direct `ghtkn exec` that names no app gets the read app. `git-credential` picks its app from `git_owners` in `ghtkn.yaml` before `GHTKN_APP`, so the work `ghtkn.yaml` names the write app for the work owner, with `credential.useHttpPath true` in the global git config; otherwise pushes would get a read-only token. aqua reads its private registry through ghtkn.

@@ -22,11 +22,44 @@ case ${1--} in
   ;;
 esac
 
+# The owner gh acts on: --repo, then GH_REPO, then the origin remote. Each
+# form ends in OWNER/REPO (a URL, HOST/OWNER/REPO, or git@host:OWNER/REPO).
+# gh's own `--` ends its flags, so a --repo after it is an argument.
+repo=
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case ${args[i]} in
+  --) break ;;
+  -R | --repo)
+    repo=${args[i + 1]-}
+    break
+    ;;
+  --repo=*)
+    repo=${args[i]#--repo=}
+    break
+    ;;
+  esac
+done
+[[ -n $repo ]] || repo=${GH_REPO-}
+[[ -n $repo ]] || repo=$(git remote get-url origin 2>/dev/null) || repo=
+owner=${repo%/*}
+owner=${owner##*[/:]}
+
+# gh-app's first line is the app; each later line, `<owner> <app>`, names the
+# app for one owner instead, matched ignoring case, as GitHub does.
 # Without a name, ghtkn would pick an app itself: on work-mac the read app.
 app_file=${XDG_CONFIG_HOME:-$HOME/.config}/ghtkn/gh-app
 app=
 if [[ -r $app_file ]]; then
-  read -r app <"$app_file" || :
+  {
+    read -r app || :
+    while read -r for_owner for_app _ || [[ -n $for_owner ]]; do
+      if [[ -n $owner && ${for_owner,,} == "${owner,,}" && -n $for_app ]]; then
+        app=$for_app
+        break
+      fi
+    done
+  } <"$app_file"
 fi
 if [[ -z $app ]]; then
   echo "gh: $app_file names no ghtkn app" >&2
