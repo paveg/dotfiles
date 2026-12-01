@@ -185,7 +185,7 @@ curl -fsSL https://raw.githubusercontent.com/paveg/dotfiles/main/scripts/bootstr
 The steps are the ones in the table above, with these differences:
 
 - Step 2 installs Determinate Nix and asks for your `sudo` password.
-- Step 5 runs `nix run home-manager -- switch --flake .#ryota@wsl`, then installs zsh with `sudo apt-get install` when `/usr/bin/zsh` is missing, adds it to `/etc/shells` (with `add-shell`) when that lacks it, and runs `sudo chsh -s /usr/bin/zsh ryota`. A rerun skips each part that is already done. zsh is your shell from the next WSL window on.
+- Step 5 runs `nix run --inputs-from . home-manager -- switch --flake .#ryota@wsl`, then installs zsh with `sudo apt-get install` when `/usr/bin/zsh` is missing, adds it to `/etc/shells` (with `add-shell`) when that lacks it, and runs `sudo chsh -s /usr/bin/zsh ryota`. A rerun skips each part that is already done. zsh is your shell from the next WSL window on.
 - Step 6 waits until `ssh-add.exe -l` lists a key from the 1Password agent.
 - Step 8 renders `ghtkn.yaml` and puts back the 1Password documents with `op.exe`.
 - Step 10 prints the Windows-side installs: `winget install --id Microsoft.WindowsTerminal -e`, `winget install --id StablyAI.Orca -e`, and `winget install raycast`, then the `.rayconfig` import.

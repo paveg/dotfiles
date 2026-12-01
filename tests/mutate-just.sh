@@ -51,10 +51,12 @@ expect_caught work-mac-switches-with-sudo 'the Mac switch names one host' \
   'sudo darwin-rebuild switch --flake ".#$host"' 'sudo darwin-rebuild switch --flake ".#personal-mac"'
 expect_caught wsl-switches-with-home-manager 'wsl takes the Mac switch' \
   '        user=$(nix eval --raw --file hosts/wsl.nix user)
-        nix run home-manager -- switch --flake ".#$user@wsl"' \
+        nix run --inputs-from . home-manager -- switch --flake ".#$user@wsl"' \
   '        sudo darwin-rebuild switch --flake ".#$host"'
 expect_caught wsl-switches-with-home-manager 'the wsl user is written in' \
-  'nix run home-manager -- switch --flake ".#$user@wsl"' 'nix run home-manager -- switch --flake ".#ryota@wsl"'
+  'nix run --inputs-from . home-manager -- switch --flake ".#$user@wsl"' 'nix run --inputs-from . home-manager -- switch --flake ".#ryota@wsl"'
+expect_caught wsl-switches-with-home-manager 'the wsl switch resolves home-manager through the registry' \
+  'nix run --inputs-from . home-manager' 'nix run home-manager'
 expect_caught 'xdg-config-home-holds-the-host a-host-outside-xdg-config-home-is-ignored' \
   'the host file ignores XDG_CONFIG_HOME' \
   'host_file=${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/host' 'host_file=$HOME/.config/dotfiles/host'
