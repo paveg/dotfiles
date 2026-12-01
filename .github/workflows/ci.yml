@@ -295,6 +295,16 @@ jobs:
         env:
           MUTATE_OS: linux
         run: nix shell --inputs-from . nixpkgs#nodejs --command tests/mutate-excalidraw.sh
+      # The print3d skill's OpenSCAD renders on Mesa's software renderer here,
+      # as on any Linux host; the macOS build is built, not run, by macos-nix.
+      - name: Build the print3d tools and render and measure the fixtures
+        if: startsWith(matrix.shard, '0/')
+        run: tests/print3d.sh "$(nix build --no-link --print-out-paths .#print3d)/bin"
+      - name: Check that the print3d checks fail on a broken copy
+        if: startsWith(matrix.shard, '0/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          MUTATE_OS: linux
+        run: tests/mutate-print3d.sh "$(nix build --no-link --print-out-paths .#print3d)/bin"
       - name: Check that each settings check fails on a deliberately broken generator
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:

@@ -70,6 +70,12 @@ if [[ $host == *-mac ]]; then
   commands+=(excalidraw-render)
   packages+=(excalidraw-render)
 fi
+# What nix/agents-home.nix adds where the personal print3d skill is linked
+# (docs/design.md "3D print modelling").
+if [[ $host != work-mac ]]; then
+  commands+=(openscad print3d-render print3d-check)
+  packages+=(print3d-tools)
+fi
 # $ZDOTDIR/.zshrc sources share/<plugin>/<plugin>.zsh from the profiles on PATH.
 plugins=(zsh-autosuggestions zsh-syntax-highlighting)
 # home-manager puts these in home.packages itself, so the set under test is
