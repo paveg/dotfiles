@@ -432,9 +432,19 @@ obs_plugin='.enabledPlugins["homelab-obs@dotfiles"] == true
   and .extraKnownMarketplaces["dotfiles"].source == {source: "github", repo: "paveg/dotfiles"}'
 check homelab-obs-personal "the personal side does not enable homelab-obs from paveg/dotfiles" \
   jq -e "$obs_plugin" "$work_dir/personal/.claude/settings.json"
-check homelab-obs-not-work "the work side names the homelab-obs plugin or the dotfiles marketplace" \
-  jq -e '(.enabledPlugins // {} | has("homelab-obs@dotfiles") | not)
-    and (.extraKnownMarketplaces // {} | has("dotfiles") | not)' "$work_dir/work/.claude/settings.json"
+check homelab-obs-not-work "the work side enables the homelab-obs plugin" \
+  jq -e '.enabledPlugins // {} | has("homelab-obs@dotfiles") | not' "$work_dir/work/.claude/settings.json"
+# The japanese-writing plugin holds no homelab or company detail, so every
+# profile enables it from the same marketplace.
+jw_plugin='.enabledPlugins["japanese-writing@dotfiles"] == true
+  and .extraKnownMarketplaces["dotfiles"].source == {source: "github", repo: "paveg/dotfiles"}'
+for side in personal work; do
+  check "japanese-writing-$side" "the $side side does not enable japanese-writing from paveg/dotfiles" \
+    jq -e "$jw_plugin" "$work_dir/$side/.claude/settings.json"
+done
+check japanese-writing-listed "the dotfiles marketplace does not list plugins/japanese-writing" \
+  jq -e 'any(.plugins[]; .name == "japanese-writing" and .source == "./plugins/japanese-writing")' \
+  "$repo_dir/.claude-plugin/marketplace.json"
 check homelab-obs-listed "the dotfiles marketplace does not list plugins/homelab-obs" \
   jq -e '.name == "dotfiles" and any(.plugins[]; .name == "homelab-obs" and .source == "./plugins/homelab-obs")' \
   "$repo_dir/.claude-plugin/marketplace.json"

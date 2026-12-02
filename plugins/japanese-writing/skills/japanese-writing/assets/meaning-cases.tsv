@@ -1,0 +1,33 @@
+# Self-test cases for scripts/meaning_diff.py. Run: python3 scripts/meaning_diff.py --selftest
+# <kind><TAB><before><TAB><after>. kind is numbers, negations, strength or identifiers (it must change), or - (nothing may change).
+numbers	約30件のエラーが出た。	約20件のエラーが出た。
+numbers	費用は10万円です。	費用は10億円です。
+numbers	気温は-5度です。	気温は5度です。
+numbers	手順は三つある。	手順は四つある。
+numbers	再試行は三回までです。	再試行は五回までです。
+negations	`foo` は使わない。	`foo` は使う。
+negations	機能を無効にする。	機能を有効にする。
+negations	設定は不要です。	設定は必要です。
+strength	管理者の場合だけ削除できる。	管理者の場合に削除できる。
+strength	原因はキャッシュかもしれない。	原因はキャッシュだ。
+strength	原因はキャッシュだと思います。	原因はキャッシュです。
+strength	原因はキャッシュだと思われます。	原因はキャッシュです。
+strength	原因はキャッシュのようです。	原因はキャッシュです。
+strength	一部のユーザーで失敗する。	ユーザーで失敗する。
+strength	ほとんどの利用者に影響します。	利用者に影響します。
+strength	多くの環境で動く。	環境で動く。
+strength	更新に失敗することがある。	更新に失敗する。
+strength	3日以内に返信する。	3日で返信する。
+strength	最大10件まで取得する。	10件取得する。
+strength	月曜までに提出する。	月曜以降に提出する。
+strength	ログを含めてよい。	ログを含める。
+strength	約30%減った。	30%減った。
+strength	これは、設計に余裕が生まれたことを示唆している。	設計に余裕ができたと考えている。
+identifiers	.env と /etc/hosts を読みます。	env と etc/hosts を読みます。
+identifiers	`MAX_ITEMS` を変える。	`MAX_COUNT` を変える。
+-	非常に速い。	とても速い。
+-	契約を結ぶ。	合意を結ぶ。
+-	予約を確認する。	申込を確認する。
+-	キャッシュを導入することによって、速くなった。	キャッシュを入れて、速くなった。
+-	キャッシュを手動で消す必要があります。	キャッシュを手動で消してください。
+-	本記事では、設定を紹介します。	設定を紹介する。

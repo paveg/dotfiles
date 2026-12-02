@@ -13,12 +13,6 @@
         "source": "github",
         "repo": "sirkirby/unifi-mcp"
       }
-    },
-    "dotfiles": {
-      "source": {
-        "source": "github",
-        "repo": "paveg/dotfiles"
-      }
     }
   },
   "enabledPlugins": {

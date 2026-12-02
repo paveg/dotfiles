@@ -16,7 +16,7 @@
     # A release tag, not a branch: tests/fetch-abx.sh reads it from flake.lock
     # to fetch the same release for the checks that run without Nix.
     abx = {
-      url = "github:paveg/abx/v0.2.1";
+      url = "github:paveg/abx/v0.3.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
