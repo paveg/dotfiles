@@ -70,9 +70,16 @@
         "source": "github",
         "repo": "cursor/plugins"
       }
+    },
+    "dotfiles": {
+      "source": {
+        "source": "github",
+        "repo": "paveg/dotfiles"
+      }
     }
   },
   "enabledPlugins": {
-    "pstack@cursor-plugins": true
+    "pstack@cursor-plugins": true,
+    "japanese-writing@dotfiles": true
   }
 }
