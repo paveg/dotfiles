@@ -1,0 +1,10 @@
+{
+  "name": "japanese-writing",
+  "version": "0.1.0",
+  "description": "Write and proofread Japanese that reads as written in Japanese: no literal-translation phrasing, no AI tells, meaning kept. Ships a stdlib linter, a meaning diff, and a pinned textlint config.",
+  "author": {
+    "name": "paveg"
+  },
+  "license": "MIT",
+  "keywords": ["japanese", "writing", "proofreading", "textlint", "translationese"]
+}
