@@ -1,0 +1,124 @@
+# Self-test cases for scripts/jlint.py. Run: python3 scripts/jlint.py --selftest
+# <expect><TAB><text>. `id` must fire, `!id` must not fire, `!` nothing may fire. `\n` is a newline.
+# Every rule needs at least one must-fire and one must-not-fire case; the self-test fails otherwise.
+ten-de	性能という観点から、この案を選んだ。
+!ten-de	性能の点では、この案がよい。
+niyotte	キャッシュを導入することによって、応答が速くなる。
+!niyotte	キャッシュを入れると、応答が速くなる。
+hoka-naranai	この遅延は設定の誤りに他ならない。
+hoka-naranai	原因がネットワークであることは間違いない。
+!hoka-naranai	この遅延は設定の誤りが原因だ。
+motsu	この設定は大きな意味を持つ。
+!motsu	この設定には大きな意味がある。
+!motsu	傘を持って出かける。
+inanimate-subject	この結果は、設計に問題があることを示唆している。
+!inanimate-subject	この結果から、設計に問題があると分かる。
+kanou	このツールで一括変換が可能です。
+kanou	新しい API が差分の取得を可能にする。
+!kanou	このツールで一括変換できます。
+jitsugen	開発体験の向上を実現します。
+jitsugen	処理時間の短縮を実現した。
+!jitsugen	ビルドが 3 分から 1 分に縮んだ。
+ni-totte	チームにとって不可欠なツールだ。
+!ni-totte	チームにはこのツールが要る。
+anata	あなたのリポジトリに設定を追加します。
+!anata	リポジトリに設定を追加します。
+pronoun	彼はレビューを終えた。彼女が承認した。
+!pronoun	佐藤さんがレビューを終えた。
+!pronoun	彼は手順書を読んだ。
+!pronoun	彼岸の頃に出荷した。
+dash	この関数は——少なくとも今のところは——同期的に動く。
+dash	結果──つまり差分──を返す。
+!dash	この関数は、今のところ同期的に動く。
+colon-predicate	次のコマンドを実行します:
+colon-predicate	以下を確認してください：
+!colon-predicate	使い方: 次のとおりです。
+!colon-predicate	次のコマンドを実行します。
+preamble	本記事では、Nix の導入手順を紹介します。
+preamble	それでは、順番に見ていきましょう。
+!preamble	Nix は次の手順で入れる。
+closer	いかがでしたでしょうか。
+closer	参考になれば幸いです。
+!closer	次は CI に組み込む。
+push	これが最善の方法と言えるでしょう。
+!push	これが最善の方法だろう。
+emphasis	テストを書くことが非常に重要です。
+!emphasis	テストがないと、回帰に気づけない。
+hype	革新的なアーキテクチャで開発を加速します。
+hype	シームレスな連携を提供する。
+!hype	日英包括的連携協定の条文を読む。
+!hype	応答時間が 200ms から 40ms に縮んだ。
+vague-word	要件の解像度を上げる。
+vague-word	方針を設計に落とし込む。
+!vague-word	要件を、画面ごとの入力と出力まで書き出す。
+personify	保存した瞬間、キャッシュが静かに壊れる。
+!personify	保存すると、古いキャッシュが使えなくなる。
+slang	エラー時にログを吐く。
+slang	夜中にワーカーが死んだ。
+!slang	エラー時にログを出力する。
+!slang	キャッシュが効くので速い。
+count-frame	ポイントは3つあります。
+!count-frame	注意点を次に挙げる。
+wago-noun	設定の確かめをお願いします。
+!wago-noun	設定を確かめてください。
+!wago-noun	メンテナンスのお知らせを送った。
+bold-label	- **重要**: 設定を先に作る
+!bold-label	- 設定を先に作る。後から作ると読み込まれない。
+emoji-bullet	- ✅ テストが通った
+!emoji-bullet	- テストが通った
+kanji-run	本番環境構築作業手順書を参照する。
+!kanji-run	本番環境を作る手順は、手順書を参照する。
+double-negative	使えないわけではない。
+double-negative	回避する方法がなくはない。
+!double-negative	使えるが、手間がかかる。
+long-sentence	この設定ファイルは、起動時に読み込まれる既定値と、環境変数で上書きされる値と、コマンドライン引数でさらに上書きされる値の三つを、優先順位の低い順に重ね合わせてから、最終的に一つの設定として各モジュールに渡されるので、どこで値が決まったかを追うのが難しい。
+!long-sentence	設定は三か所から読み込まれる。後から読んだ値が勝つ。
+contrast-density	速さではなく正しさを優先した。\n見た目ではなく中身を見る。\n量ではなく質で測る。
+!contrast-density	速さではなく正しさを優先した。\nテストを足した。\nCI を直した。
+negation-ending	これは障害ではない。\n設定の問題ではない。\n仕様ではありません。\n手順の誤りでもないわけではない。
+!negation-ending	これは障害ではない。\n設定を直した。\n再起動した。
+bold-density	**A** と **B** と **C** と **D** を見る。
+!bold-density	この手順は**本番では実行しない**。検証環境で試してから、手順書に書き足す。設定値は既定のままでよい。
+!	```\nこの関数は——同期的に動く。\n```
+!	> 本記事では、引用元の書き方を紹介します。
+!	テストが通る。キャッシュが効く。お知らせを確認する。
+!	<!-- textlint-disable -->\n本記事では、Nix を紹介します。\n<!-- textlint-enable -->
+preamble	<!-- textlint-disable -->\n例\n<!-- textlint-enable -->\n本記事では、Nix を紹介します。
+digit-space	次の 6 点を比べる。
+digit-space	目安は 50〜60 字だ。
+!digit-space	次の6点を比べる。
+!digit-space	1. 手順を読む。
+!digit-space	応答は200msから40msに縮んだ。
+by-passive	Lambda により、ユーザーに代わってこれが管理されます。
+by-passive	ポリシーは AWS によって作成されます。
+!by-passive	設定の誤りにより、起動に失敗した。
+!by-passive	Lambda が実行環境を管理する。
+koto-ga-adj	仕組みを理解することが不可欠です。
+!koto-ga-adj	仕組みを先に理解しておくと、設定で迷わない。
+recommend	独自のポリシーを定義することをお勧めします。
+!recommend	独自のポリシーを定義してください。
+hitsuyou	明示的に有効にする必要があります。
+!hitsuyou	明示的に有効にします。
+matawa-start	既存の環境を使えます。または、独自の環境を作れます。
+!matawa-start	既存の環境を使うか、独自の環境を作る。
+on-behalf	ユーザーに代わって権限を追加します。
+!on-behalf	コンソールが権限を自動で追加する。
+is-called	これは最小特権の原則と呼ばれます。
+!is-called	必要な権限だけを付けることを、最小特権の原則という。
+superlative	最も簡単な方法は、マネージドポリシーを使うことです。
+!superlative	手早いのは、マネージドポリシーを使う方法だ。
+there-are	クラウドには、いくつかの原則があります。
+!there-are	クラウドで信頼性を上げる原則は次のとおりだ。
+semicolon	設定を読む；次に起動する。
+!semicolon	foo; bar は区切り文字の例だ。
+bungo	目的を達成すべく、手順を見直した。
+bungo	次の対策を講じるべき。
+!bungo	目的を達成するために、手順を見直した。
+jyuugen	各チームごとに担当を決める。
+jyuugen	約20名くらいが参加した。
+!jyuugen	チームごとに担当を決める。
+yori-start	午前10時より受付を開始します。
+!yori-start	前回より速くなった。
+clause-chain	設定は単純だが、項目が多く、手順は長いが、慣れれば速い。
+clause-chain	移行は完了しており、テストも通っており、残りは告知だけだ。
+!clause-chain	設定は単純だが、項目が多い。

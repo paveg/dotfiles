@@ -4,13 +4,18 @@
     "name": "paveg"
   },
   "metadata": {
-    "description": "Plugins for the owner's own machines"
+    "description": "Plugins for the owner's machines, some usable by anyone"
   },
   "plugins": [
     {
       "name": "homelab-obs",
       "source": "./plugins/homelab-obs",
       "description": "Read-only Loki and Prometheus MCP servers for the homelab's obs-01, where Claude Code's own telemetry lands"
+    },
+    {
+      "name": "japanese-writing",
+      "source": "./plugins/japanese-writing",
+      "description": "Write and proofread Japanese without literal-translation phrasing or AI tells, keeping meaning and certainty"
     }
   ]
 }
