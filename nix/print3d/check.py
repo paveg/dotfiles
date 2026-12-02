@@ -200,42 +200,140 @@ def inside(point, loop):
     return result
 
 
+def segment_distance(p, a, b):
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / length2))
+    return math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy)
+
+
+def edge_distance(p, loop):
+    return min(segment_distance(p, a, b) for a, b in zip(loop, loop[1:] + loop[:1]))
+
+
+def convex_hull(points):
+    pts = sorted(set(points))
+    if len(pts) < 3:
+        return pts
+
+    def half(seq):
+        out = []
+        for p in seq:
+            while len(out) >= 2 and (out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0]) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+
+    return half(pts) + half(reversed(pts))
+
+
+def narrowest(loop):
+    """The narrowest width of the loop's convex outline, in any direction:
+    a round hole's diameter, a slot's or a square's side, a nut trap's
+    across-flats, an oval's minor axis, whatever way it is turned."""
+    hull = convex_hull(loop)
+    best = math.inf
+    for a, b in zip(hull, hull[1:] + hull[:1]):
+        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        if length == 0:
+            continue
+        far = max(abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / length for p in hull)
+        best = min(best, far)
+    return best
+
+
+def inner_centre(loop):
+    """The centre of the largest circle that fits in the loop: a round
+    hole's centre, a teardrop's axis, a slot's middle (the middle of the
+    line of centres, where it is not one point). Two grid passes."""
+    xs = [p[0] for p in loop]
+    ys = [p[1] for p in loop]
+    box = (min(xs), min(ys), max(xs), max(ys))
+    cluster = None
+    for _ in range(2):
+        n = 24
+        step = max(box[2] - box[0], box[3] - box[1]) / n or 1e-3
+        scored = []
+        for i in range(n + 1):
+            for j in range(n + 1):
+                p = (box[0] + i * (box[2] - box[0]) / n, box[1] + j * (box[3] - box[1]) / n)
+                if inside(p, loop):
+                    scored.append((edge_distance(p, loop), p))
+        if not scored:
+            break
+        best = max(r for r, _ in scored)
+        cluster = [p for r, p in scored if r >= best - (step if cluster is None else step / 2)]
+        cx = [p[0] for p in cluster]
+        cy = [p[1] for p in cluster]
+        box = (min(cx) - step, min(cy) - step, max(cx) + step, max(cy) + step)
+    if not cluster:
+        return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+    cx = [p[0] for p in cluster]
+    cy = [p[1] for p in cluster]
+    return ((min(cx) + max(cx)) / 2, (min(cy) + max(cy)) / 2)
+
+
 def check_section(path, args, report):
     print(f"file: {path}")
     loops = read_svg_loops(path)
     if not loops:
         report.fail("section", "no closed outline")
         return
-    boxes = []
-    for pts in loops:
-        xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
-        area = 0.5 * abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts))))
-        boxes.append((min(xs), min(ys), max(xs), max(ys), area))
-    found = []
-    for i, (x0, y0, x1, y1, area) in enumerate(boxes):
+    areas = [0.5 * abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) for pts in loops]
+    holes = []
+    for i, pts in enumerate(loops):
         # A hole lies inside an odd number of larger outlines. Outlines from
         # a cut do not cross, so one corner of the loop decides.
-        depth = sum(1 for j, b in enumerate(boxes) if j != i and b[4] > area and inside(loops[i][0], loops[j]))
+        depth = sum(1 for j in range(len(loops)) if j != i and areas[j] > areas[i] and inside(pts[0], loops[j]))
         kind = "hole" if depth % 2 else "outline"
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        w, h = x1 - x0, y1 - y0
-        d = 2 * math.sqrt(area / math.pi)
-        found.append((kind, cx, cy, w, h, d))
-        print("%s: centre %.3f %.3f  size %.3f x %.3f  round-equivalent d %.3f" % (kind, cx, cy, w, h, d))
-    for want in args.hole or []:
-        x, y, d = want
-        near = [f for f in found if f[0] == "hole" and math.hypot(f[1] - x, f[2] - y) <= max(0.5, d / 4)]
-        if not near:
-            report.fail("hole", f"no hole near {x:g} {y:g}")
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        if kind == "hole":
+            holes.append(pts)
+        print("%s: box centre %.3f %.3f  box %.3f x %.3f  narrowest %.3f" % (
+            kind, (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys), narrowest(pts)))
+
+    for x, y, d in args.hole or []:
+        around = [h for h in holes if inside((x, y), h)]
+        if not around:
+            report.fail("hole", f"no hole around {x:g} {y:g}")
             continue
-        got = min(near, key=lambda f: math.hypot(f[1] - x, f[2] - y))
-        # A round hole by its area, a slot by its narrower side.
-        w, h = got[3], got[4]
-        size = got[5] if abs(w - h) <= 0.1 * max(w, h) else min(w, h)
-        report.check("hole", abs(size - d) <= args.tol, "at %g %g want d %.3f +-%g, got %.3f" % (x, y, d, args.tol, size))
-        off = math.hypot(got[1] - x, got[2] - y)
-        report.check("hole-position", off <= args.pos_tol, "want centre %g %g +-%g, got %.3f %.3f" % (x, y, args.pos_tol, got[1], got[2]))
+        # The innermost, should holes nest.
+        loop = min(around, key=lambda h: 0.5 * abs(sum(h[i][0] * h[i - 1][1] - h[i - 1][0] * h[i][1] for i in range(len(h)))))
+        size = narrowest(loop)
+        report.check("hole", abs(size - d) <= args.tol, "at %g %g want narrowest %.3f +-%g, got %.3f" % (x, y, d, args.tol, size))
+        cx, cy = inner_centre(loop)
+        off = math.hypot(cx - x, cy - y)
+        report.check("hole-position", off <= args.pos_tol, "want centre %g %g +-%g, got %.3f %.3f" % (x, y, args.pos_tol, cx, cy))
+
+    for a, b, direction, w in args.gap or []:
+        # Empty space is inside an even number of loops.
+        if sum(1 for loop in loops if inside((a, b), loop)) % 2:
+            report.fail("gap", f"{a:g} {b:g} is in material, not in the gap")
+            continue
+        hits = []
+        for loop in loops:
+            for (ax, ay), (bx, by) in zip(loop, loop[1:] + loop[:1]):
+                if direction == "h" and (ay > b) != (by > b):
+                    hits.append(ax + (b - ay) * (bx - ax) / (by - ay))
+                elif direction == "v" and (ax > a) != (bx > a):
+                    hits.append(ay + (a - ax) * (by - ay) / (bx - ax))
+        at = a if direction == "h" else b
+        below = [t for t in hits if t < at]
+        above = [t for t in hits if t > at]
+        if not below or not above:
+            report.fail("gap", f"at {a:g} {b:g} the gap is open to the {'side' if direction == 'h' else 'top or bottom'}")
+            continue
+        size = min(above) - max(below)
+        report.check("gap", abs(size - w) <= args.tol, "at %g %g across %s want %.3f +-%g, got %.3f" % (a, b, direction, w, args.tol, size))
+
+
+def gap(text):
+    parts = text.split(",")
+    if len(parts) != 4 or parts[2] not in ("h", "v"):
+        raise argparse.ArgumentTypeError("want A,B,h|v,W")
+    return float(parts[0]), float(parts[1]), parts[2], float(parts[3])
 
 
 def triple(text):
@@ -249,7 +347,8 @@ def main():
     parser = argparse.ArgumentParser(prog="print3d-check", description=__doc__.split("\n")[0])
     parser.add_argument("file", help="an .stl, .3mf, or an OpenSCAD section .svg")
     parser.add_argument("--expect", type=triple, metavar="X,Y,Z", help="the size the model must have, in mm")
-    parser.add_argument("--hole", type=triple, action="append", metavar="X,Y,D", help="section: a hole of diameter (a slot: narrower width) D centred at X,Y (repeatable)")
+    parser.add_argument("--hole", type=triple, action="append", metavar="X,Y,D", help="section: the hole around X,Y has narrowest width D (a round hole's diameter, a slot's width) and its centre (of the largest circle that fits) at X,Y (repeatable)")
+    parser.add_argument("--gap", type=gap, action="append", metavar="A,B,h|v,W", help="section: the free width W across the gap at A,B, measured horizontally (h) or vertically (v); for open slots and clips (repeatable)")
     parser.add_argument("--tol", type=float, default=0.05, help="allowed difference for --expect and --hole (default 0.05 mm)")
     parser.add_argument("--pos-tol", type=float, default=0.05, help="allowed distance of a --hole's centre from X,Y (default 0.05 mm)")
     parser.add_argument("--bed", type=triple, default=[180.0, 180.0, 180.0], metavar="X,Y,Z", help="build volume (default the A1 mini's 180,180,180)")
@@ -260,6 +359,9 @@ def main():
     try:
         if lower.endswith(".svg"):
             check_section(args.file, args, report)
+        elif args.hole or args.gap:
+            print(f"print3d-check: {args.file}: --hole and --gap apply to a section .svg (print3d-render --section)", file=sys.stderr)
+            return 2
         elif lower.endswith(".3mf"):
             check_mesh(args.file, read_3mf(args.file), args, report)
         elif lower.endswith(".stl"):

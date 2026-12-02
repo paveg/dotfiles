@@ -79,12 +79,22 @@ check_caught check-3mf 'a 3MF build transform is ignored' \
   'tris.append(tuple(transform(p, matrix) for p in tri))' 'tris.append(tri)'
 check_caught calibration-holes 'a section is read with y as written' \
   'pts = [(nums[i], -nums[i + 1])' 'pts = [(nums[i], nums[i + 1])'
-check_caught calibration-holes 'a round hole is measured across its corners' \
-  'size = got[5] if abs(w - h) <= 0.1 * max(w, h) else min(w, h)' 'size = max(w, h)'
 check_caught check-hole-position 'a hole in the wrong place passes' \
   'report.check("hole-position", off <= args.pos_tol,' 'report.check("hole-position", True,'
 check_caught check-island 'an island in a concave outline is a hole' \
-  'b[4] > area and inside(loops[i][0], loops[j]))' 'b[4] > area and b[0] <= x0 and b[1] <= y0 and b[2] >= x1 and b[3] >= y1)'
+  'areas[j] > areas[i] and inside(pts[0], loops[j]))' 'areas[j] > areas[i] and min(p[0] for p in loops[j]) <= min(p[0] for p in pts) and max(p[0] for p in loops[j]) >= max(p[0] for p in pts) and min(p[1] for p in loops[j]) <= min(p[1] for p in pts) and max(p[1] for p in loops[j]) >= max(p[1] for p in pts))'
+check_caught 'hole-small-square hole-shapes' 'a near-square hole is measured by its area' \
+  '        size = narrowest(loop)' '        size = 2 * math.sqrt(0.5 * abs(sum(loop[i][0] * loop[i - 1][1] - loop[i - 1][0] * loop[i][1] for i in range(len(loop)))) / math.pi)'
+check_caught hole-shapes 'a hole is measured along x and y only' \
+  '        size = narrowest(loop)' '        size = min(max(p[0] for p in loop) - min(p[0] for p in loop), max(p[1] for p in loop) - min(p[1] for p in loop))'
+check_caught hole-teardrop 'a hole is placed by its bounding box' \
+  '        cx, cy = inner_centre(loop)' '        cx, cy = (min(p[0] for p in loop) + max(p[0] for p in loop)) / 2, (min(p[1] for p in loop) + max(p[1] for p in loop)) / 2'
+check_caught gap-wrong 'a gap of the wrong width passes' \
+  'report.check("gap", abs(size - w) <= args.tol,' 'report.check("gap", True,'
+check_caught gap-in-material 'a gap measured inside material passes' \
+  '        if sum(1 for loop in loops if inside((a, b), loop)) % 2:' '        if False:'
+check_caught hole-mesh 'a hole asked of a mesh is ignored' \
+  '        elif args.hole or args.gap:' '        elif False:'
 check_caught check-unreadable 'an STL with no triangles reads as empty' \
   'if not found or len(found) % 3:' 'if len(found) % 3:'
 
@@ -130,6 +140,14 @@ render_caught render-bad-expect 'a malformed --expect is taken' \
   'if [[ -n $expect && ! $expect =~ ^$number,$number,$number$ ]]; then' 'if false; then'
 render_caught render-odd-path 'the STL path is written into the generated source' \
   "echo 'import(\"model.stl\");' >\"\$work/import.scad\"" "printf 'import(\"%s\");\\n' \"\$out/\$name.stl\" >\"\$work/import.scad\""
+render_caught 'render-calibration-typo render-calibration-typo-d' 'a misspelt calibration value is used silently' \
+  'if [[ -n $names ]]; then' 'if false; then'
+render_caught render-calibration-typo-d 'a calibration value given with -D is not checked' \
+  'if [[ $arg =~ ^(p3d_[A-Za-z0-9_]+)[[:space:]]*= ]]; then names+=' 'if false; then names+='
+render_caught failed-render-no-files 'a render with warnings leaves its STL' \
+  'openscad --export-format binstl -o "$work/model.stl"' 'openscad --export-format binstl -o "$out/$name.stl"'
+render_caught name-base '--name is ignored' \
+  'name=${name:-$(basename "$model" .scad)}' 'name=$(basename "$model" .scad)'
 render_caught wrote-calibration-bottom.png 'no view of the bed face' \
   ' right:90,0,90 bottom:180,0,0; do' ' right:90,0,90; do'
 

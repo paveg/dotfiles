@@ -10,7 +10,7 @@ cp ~/.claude/skills/print3d/openscad/calibration.scad .
 print3d-render --expect 114,80,14 calibration.scad      # part = "all", one plate
 ```
 
-Hand over `out/calibration.3mf`. Ask the person to print it with the filament and the Bambu Studio process they use for real parts (0.2 mm layers, 4 walls), flat on the bed as it comes, no supports, with X-Y hole and contour compensation at 0. About 22 cm3 of plastic; Bambu Studio shows the time, likely 40-60 minutes.
+Hand over `out/calibration.3mf`. Ask the person to print it with the filament and the Bambu Studio process they use for real parts (0.2 mm layers, 4 walls), flat on the bed as it comes, no supports, with X-Y hole and contour compensation at 0. About 26 cm3 of plastic; Bambu Studio shows the time, likely 40-60 minutes.
 
 What prints (the corner notch marks the end with the smallest size or gap):
 

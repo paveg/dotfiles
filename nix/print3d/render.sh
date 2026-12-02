@@ -3,7 +3,9 @@
 # front, top, right, and bottom: the face on the bed), and for each section an
 # SVG and a PNG of the cut; then runs print3d-check on the STL, the 3MF and
 # each section. A warning from OpenSCAD (an undefined variable, a failed
-# assert) fails the render, since it means a dimension is not what was meant.
+# assert) fails the render, and so does an assignment to a p3d_ name that
+# print3d.scad does not define (a misspelt calibration value), since either
+# means a dimension is not what was meant; a failed render leaves no file.
 # Exits 1 when a check fails, 2 on bad arguments or a model that does not
 # render cleanly. Runs under writeShellApplication (set -euo pipefail).
 
@@ -11,8 +13,10 @@ usage() {
   cat <<'EOF'
 Usage: print3d-render [-o DIR] [--expect X,Y,Z] [--tol MM]
                       [--section Z]... [--section-x X]... [--section-y Y]...
-                      [--no-png] MODEL.scad [-- OPENSCAD-ARGS...]
+                      [--name NAME] [--no-png] MODEL.scad [-- OPENSCAD-ARGS...]
   -o DIR          where to write (default: ./out next to the model)
+  --name NAME     base name of the files (default: the model's); give each
+                  part of a multi-part file its own, e.g. --name box-lid
   --expect X,Y,Z  the size the part must have, checked on the STL and 3MF
   --tol MM        allowed difference for --expect (default 0.05)
   --section Z     cut the part at height Z; the section's coordinates are x, y
@@ -21,7 +25,8 @@ Usage: print3d-render [-o DIR] [--expect X,Y,Z] [--tol MM]
   --no-png        skip the PNG views (a host without OpenGL)
   OPENSCAD-ARGS   passed to the model's evaluation, e.g. -D 'part="lid"'
 Each section is <name>-section-<axis><value>.svg; check its holes with
-print3d-check FILE.svg --hole A,B,D, A and B in the section's coordinates.
+print3d-check FILE.svg --hole A,B,D (a hole's narrowest width and centre) or
+--gap A,B,h|v,W (an open slot's width), A and B in the section's coordinates.
 EOF
 }
 
@@ -31,6 +36,7 @@ tol=0.05
 png=1
 sections=()
 model=
+name=
 extra=()
 while (($# > 0)); do
   case $1 in
@@ -40,6 +46,7 @@ while (($# > 0)); do
   --section) sections+=("z:${2:?--section needs a height}"); shift 2 ;;
   --section-x) sections+=("x:${2:?--section-x needs a value}"); shift 2 ;;
   --section-y) sections+=("y:${2:?--section-y needs a value}"); shift 2 ;;
+  --name) name=${2:?--name needs a name}; shift 2 ;;
   --no-png) png=0; shift ;;
   -h | --help) usage; exit 0 ;;
   --) shift; extra=("$@"); break ;;
@@ -69,16 +76,37 @@ for section in "${sections[@]}"; do
 done
 
 model_dir=$(cd "$(dirname "$model")" && pwd -P)
-name=$(basename "$model" .scad)
+name=${name:-$(basename "$model" .scad)}
+if [[ $name == */* ]]; then echo "print3d-render: --name takes a name, not a path" >&2; exit 2; fi
 out=${out:-$model_dir/out}
 mkdir -p "$out"
 out=$(cd "$out" && pwd -P)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# One evaluation of the model; the views, the 3MF and the sections import
-# its STL, so they show exactly what was exported.
-if ! openscad --export-format binstl -o "$out/$name.stl" "${extra[@]}" "$model" 2>"$work/model.log"; then
+# Every p3d_ name the model or a -D assigns must be one print3d.scad
+# defines: echoing each from a file that includes only the library makes
+# OpenSCAD warn about one it does not know.
+names=$(grep -oE '^[[:space:]]*p3d_[A-Za-z0-9_]+[[:space:]]*=' "$model" | tr -d ' \t=' || true)
+for arg in "${extra[@]}"; do
+  if [[ $arg =~ ^(p3d_[A-Za-z0-9_]+)[[:space:]]*= ]]; then names+=$'\n'${BASH_REMATCH[1]}; fi
+done
+names=$(sort -u <<<"$names" | grep . || true)
+if [[ -n $names ]]; then
+  { echo 'include <print3d/print3d.scad>'; echo "echo([$(paste -sd, <<<"$names")]);"; } >"$work/names.scad"
+  openscad -o "$work/names.echo" "$work/names.scad" 2>"$work/names.log" || true
+  # The echo export writes OpenSCAD's warnings into the .echo file.
+  if unknown=$(cat "$work/names.log" "$work/names.echo" 2>/dev/null | grep -oE 'unknown variable "p3d_[A-Za-z0-9_]+"'); then
+    echo "print3d-render: $model assigns a p3d_ name print3d.scad does not define, so its value is not used:" >&2
+    echo "  ${unknown//$'\n'/$'\n'  }" >&2
+    exit 2
+  fi
+fi
+
+# One evaluation of the model, into the work directory until it is clean;
+# the views, the 3MF and the sections import its STL, so they show exactly
+# what was exported.
+if ! openscad --export-format binstl -o "$work/model.stl" "${extra[@]}" "$model" 2>"$work/model.log"; then
   cat "$work/model.log" >&2
   echo "print3d-render: $model did not render" >&2
   exit 2
@@ -89,9 +117,9 @@ if grep -Eq '^(WARNING|ERROR)' "$work/model.log"; then
   exit 2
 fi
 
-# The generated files name the STL by a link in the work directory, so no
+# The generated files name the STL by its place in the work directory, so no
 # path reaches OpenSCAD's source text.
-ln -s "$out/$name.stl" "$work/model.stl"
+cp "$work/model.stl" "$out/$name.stl"
 echo 'import("model.stl");' >"$work/import.scad"
 openscad -o "$out/$name.3mf" "$work/import.scad" 2>"$work/3mf.log" || { cat "$work/3mf.log" >&2; exit 2; }
 

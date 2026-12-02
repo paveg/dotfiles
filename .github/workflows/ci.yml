@@ -300,8 +300,10 @@ jobs:
       - name: Build the print3d tools and render and measure the fixtures
         if: startsWith(matrix.shard, '0/')
         run: tests/print3d.sh "$(nix build --no-link --print-out-paths .#print3d)/bin"
+      # On the second shard, which runs only its share of the settings
+      # mutants, so the first does not run out of time.
       - name: Check that the print3d checks fail on a broken copy
-        if: startsWith(matrix.shard, '0/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: startsWith(matrix.shard, '1/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           MUTATE_OS: linux
         run: tests/mutate-print3d.sh "$(nix build --no-link --print-out-paths .#print3d)/bin"

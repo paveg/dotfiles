@@ -10,7 +10,13 @@
 #   and each fit at its gap, with calibrated values assigned after the include
 #   taking effect, and stops a part larger than the bed or a screw it does
 #   not know; a hole in the wrong place fails the section check;
-# - a model that renders with an OpenSCAD warning fails the render;
+# - a model that renders with an OpenSCAD warning, or assigns a p3d_ name the
+#   library does not define, fails the render and leaves no file;
+# - a section measures a hole by its narrowest width whatever its shape or
+#   turn (an undersized oval or square fails, a square socket, a turned slot
+#   and a turned nut trap pass), places it by the largest circle that fits (a
+#   teardrop's axis), and measures an open slot with --gap;
+# - two parts of one file keep their own files with --name;
 # - BOSL2 and Gridfinity Rebuilt are on the library path.
 # Usage: tests/print3d.sh <bin-dir>   (nix build .#print3d, then its bin/)
 # Env: PRINT3D_CHECK, the checker command (default: <bin-dir>/print3d-check);
@@ -142,7 +148,7 @@ expect_run library-fits 0 '^summary: 4 checks, 0 failed' "${check[@]}" --tol 0.0
 expect_run library-hhole 0 '^summary: 2 checks, 0 failed' "${check[@]}" --tol 0.02 \
   --hole 22,6,5.3 "$work_dir/fits/fits-section-x20.svg"
 expect_run render-island 0 '^ok: size' "${render[@]}" --no-png -o "$work_dir/island" --expect 30,20,5 --section 2 "$work_dir/island.scad"
-expect_run check-island 1 '^FAIL: hole: no hole near 15 16' "${check[@]}" --hole 15,16,4 "$work_dir/island/island-section-z2.svg"
+expect_run check-island 1 '^FAIL: hole: no hole around 15 16' "${check[@]}" --hole 15,16,4 "$work_dir/island/island-section-z2.svg"
 expect_run render-bad-expect 2 '--expect wants X,Y,Z' "${render[@]}" --expect 10,10 "$work_dir/island.scad"
 printf 'include <print3d/print3d.scad>\ncube([10, 10, p3d_hight]);\n' >"$work_dir/typo.scad"
 expect_run render-warning 2 'rendered with warnings' "${render[@]}" --no-png -o "$work_dir/typo" "$work_dir/typo.scad"
@@ -160,6 +166,36 @@ expect_run gridfinity 0 '^size: 83\.500 x 41\.500 x ' "${render[@]}" --no-png -o
 mkdir -p "$work_dir/a \"b\" c\\d"
 cp "$fixtures/bosl2.scad" "$work_dir/a \"b\" c\\d/"
 expect_run render-odd-path 0 '^summary: 4 checks, 0 failed' "${render[@]}" --no-png --expect 30,20,10 "$work_dir/a \"b\" c\\d/bosl2.scad"
+# Shapes: each hole by its narrowest width.
+expect_run render-shapes 0 '^ok: size' "${render[@]}" --no-png -o "$work_dir/shapes" --expect 80,20,6 --section 3 "$work_dir/shapes.scad"
+shapes=$work_dir/shapes/shapes-section-z3.svg
+expect_run hole-oval 1 '^FAIL: hole: at 10 10 want narrowest 4\.500' "${check[@]}" --hole 10,10,4.5 "$shapes"
+expect_run hole-small-square 1 '^FAIL: hole: at 22 10 want narrowest 4\.300' "${check[@]}" --hole 22,10,4.3 "$shapes"
+expect_run hole-shapes 0 '^summary: 10 checks, 0 failed' "${check[@]}" --tol 0.02 \
+  --hole 10,10,4.1 --hole 22,10,3.81 --hole 34,10,4.3 --hole 48,10,3.3 --hole 64,10,5.7 "$shapes"
+expect_run hole-mesh 2 'apply to a section' "${check[@]}" --hole 10,10,4.1 "$work_dir/shapes/shapes.stl"
+
+# Side: a teardrop placed by its axis, and an open slot by --gap.
+expect_run render-side 0 '^ok: size' "${render[@]}" --no-png -o "$work_dir/side" --expect 30,20,12 --section-y 10 "$work_dir/side.scad"
+side=$work_dir/side/side-section-y10.svg
+expect_run hole-teardrop 0 '^summary: 2 checks, 0 failed' "${check[@]}" --tol 0.02 --hole 10,6,5.3 "$side"
+expect_run gap-open-slot 0 '^summary: 1 checks, 0 failed' "${check[@]}" --tol 0.02 --gap 21.1,8,h,2.2 "$side"
+expect_run gap-wrong 1 '^FAIL: gap: at 21.1 8 across h want 2\.000' "${check[@]}" --gap 21.1,8,h,2.0 "$side"
+expect_run gap-in-material 1 '^FAIL: gap: 5 2 is in material' "${check[@]}" --gap 5,2,h,2.2 "$side"
+
+# A misspelt calibration value, in the model or in a -D, and a failed
+# render's files.
+printf 'include <print3d/print3d.scad>\np3d_hole_cmop = 0.4;\ndifference() { cube(10); translate([5, 5, 0]) p3d_hole_v(5, 10); }\n' >"$work_dir/cal-typo.scad"
+expect_run render-calibration-typo 2 'p3d_hole_cmop' "${render[@]}" --no-png -o "$work_dir/cal-typo" "$work_dir/cal-typo.scad"
+expect_run render-calibration-typo-d 2 'p3d_fit_slid' "${render[@]}" --no-png -o "$work_dir/cal-typo-d" "$work_dir/bosl2.scad" -- -D p3d_fit_slid=0.2
+if [[ -z $(ls -A "$work_dir/typo" 2>/dev/null) ]]; then ok failed-render-no-files; else fail failed-render-no-files "left $(ls "$work_dir/typo" | tr '\n' ' ')"; fi
+
+# Two parts of one file, each under its own name.
+"${render[@]}" --no-png -o "$work_dir/two" --name two-base "$work_dir/parts-two.scad" >/dev/null 2>&1
+"${render[@]}" --no-png -o "$work_dir/two" --name two-lid "$work_dir/parts-two.scad" -- -D 'part="lid"' >/dev/null 2>&1
+expect_run name-base 0 '^size: 40\.000 x 30\.000 x 20\.000' "${check[@]}" "$work_dir/two/two-base.stl"
+expect_run name-lid 0 '^size: 40\.000 x 30\.000 x 3\.000' "${check[@]}" "$work_dir/two/two-lid.stl"
+
 expect_run render-no-model 2 'no model file' "${render[@]}" "$work_dir/missing.scad"
 
 echo "summary: $checks checks, $failures failed"

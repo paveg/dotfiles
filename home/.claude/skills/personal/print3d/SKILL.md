@@ -12,7 +12,7 @@ Tools on PATH (built by the dotfiles, `nix/print3d.nix`):
 
 - `openscad`: OpenSCAD development snapshot (Manifold backend), with `BOSL2`, `gridfinity-rebuilt-openscad` and `print3d` (this skill's `openscad/print3d.scad`) on its library path.
 - `print3d-render MODEL.scad`: STL, 3MF, five PNG views (iso, front, top, right, bottom) and optional cut sections across z, x or y, then `print3d-check` on each. An OpenSCAD warning fails it. `--help` lists the options.
-- `print3d-check FILE`: size, volume, closed mesh, fits the bed; `--expect X,Y,Z`; on a section SVG, every hole's centre and diameter, and `--hole A,B,D` to assert one's diameter and position.
+- `print3d-check FILE`: size, volume, closed mesh, fits the bed; `--expect X,Y,Z`; on a section SVG, every hole's narrowest width, `--hole A,B,D` to assert a hole's narrowest width (a round hole's diameter, a slot's or square's side, a nut trap's across-flats, whatever its turn) and its centre (of the largest circle that fits, so a teardrop's axis), and `--gap A,B,h|v,W` for the width of an open slot.
 
 `print3d.scad` on the library path is the copy the last dotfiles switch installed; the one in this skill's directory is the source. Read the source for the functions; if the two differ, a switch is due.
 
@@ -79,10 +79,11 @@ Rules:
   - A printed pin, key or tab of this design: draw the pin at d, plain (no `p3d_pin()`), and the hole at `p3d_socket(d, fit)` (`p3d_socket_v(d, h, fit)`); a slot for a printed tab w x t, `p3d_socket(w, fit)` x `p3d_socket(t, fit)`.
   - Something bought or measured: a shaft, magnet or bearing, the panel a clip goes over, the box or phone a holder holds by its outside: `p3d_hole_for(d, fit)` (`p3d_hole_for_v(d, h, fit)`) for each of its sizes. A clip over a 2.0 mm panel has a slot `p3d_hole_for(2.0, "snug")` wide.
   - fit is press, snug, slide or loose; its gap is the total across the part, half on each side, never added per side.
-- Use BOSL2 for shape: `cuboid(..., rounding=, chamfer=, edges=)`, `attach()`, `teardrop()`, `threaded_rod()`, `screw_hole()`. Use Gridfinity Rebuilt for Gridfinity bins and baseplates (`references/design-rules.md`).
+- Use BOSL2 for shape: `cuboid(..., rounding=, chamfer=, edges=)`, `attach()`, `teardrop()`; for `threaded_rod()` and `screw_hole()` also `include <BOSL2/threading.scad>` and `include <BOSL2/screws.scad>`. Use Gridfinity Rebuilt for Gridfinity bins and baseplates (`references/design-rules.md`).
 - Chamfer the bed edges of anything that mates (`p3d_foot`), and keep walls in multiples of 0.4 mm.
 - Call `p3d_assert_fits([x, y, z])` with the part's size.
-- One file can hold several parts, chosen with `part = "a" | "b" | "all"`, laid out so "all" fits the bed.
+- One file can hold several parts, chosen with `part = "a" | "b" | "all"`, laid out so "all" fits the bed. Render each with its own name, or the second overwrites the first: `print3d-render --name box-lid box.scad -- -D 'part="lid"'`.
+- Calibrated values are assignments to the library's own `p3d_` names. The render fails on a `p3d_` name the library does not define, so a misspelt one cannot be dropped silently; do not invent new `p3d_` names for the model's own variables.
 
 ### 4. Render and check, every time
 
@@ -91,9 +92,9 @@ print3d-render --expect X,Y,Z --section Z1 --section Z2 <part>.scad
 ```
 
 - `--expect`: the outside size the dimension table says.
-- `--section Z`: one height through each critical vertical hole or slot; `--section-x X` or `--section-y Y` through a horizontal one (that section's coordinates are y, z or x, z). Then `print3d-check out/<part>-section-<axis><value>.svg --hole A,B,D ...` for each critical hole: D is the drawn size (what the library function returns), A,B its centre. A pass proves the model draws that size at that place, within 0.05 mm.
+- `--section Z`: one height through each critical vertical hole or slot; `--section-x X` or `--section-y Y` through a horizontal one (that section's coordinates are y, z or x, z). Then `print3d-check out/<part>-section-<axis><value>.svg --hole A,B,D ...` for each critical hole: D is the drawn size (what the library function returns; for a slot, its narrower side), A,B its centre. For a slot open on one side, such as a clip's, `--gap A,B,h|v,W`, with A,B a point in the slot and h or v the direction across it. A pass proves the model draws that size at that place, within 0.05 mm.
 - Read the PNGs (iso, front, top, right, bottom, and each section). Look for missing or floating features, a wall too thin, a hole in the wrong place, support that would be needed, and, in the bottom view, the face that will sit on the bed (counterbores and nut traps that open there need the part turned over or supports).
-- A warning from OpenSCAD fails the render: it usually means a misspelt variable, which draws a wrong size with every other check green. Fix it; never work around it.
+- A warning from OpenSCAD fails the render, and leaves no files: it usually means a misspelt variable, which draws a wrong size with every other check green. Fix it; never work around it.
 - Fix and render again until every check passes and the views look right. Do not hand over a model with a failing check.
 
 ### 5. Hand over
