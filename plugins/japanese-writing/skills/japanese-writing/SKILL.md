@@ -104,7 +104,7 @@ bash <skill>/scripts/textlint.sh FILE            # Node.js があるときだけ
 
 - `jlint.py` は、引用した悪い例など、検査させたくない範囲を `<!-- textlint-disable -->` と `<!-- textlint-enable -->` で囲める。
 - 二つのリンターが同じ行に同じ理由で当てたら、一件として扱う。
-- 規則を変えたら `python3 <skill>/scripts/jlint.py --selftest` を通す。各規則に、当たるべき例と当たってはいけない例が要る。
+- 規則を変えたら、両方の自己テストを通す。`jlint.py --selftest` と `meaning_diff.py --selftest` だ。jlint の各規則には、当たるべき例と当たってはいけない例が要る。
 
 ## 根拠
 

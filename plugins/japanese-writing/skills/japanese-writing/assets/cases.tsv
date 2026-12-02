@@ -122,3 +122,26 @@ yori-start	午前10時より受付を開始します。
 clause-chain	設定は単純だが、項目が多く、手順は長いが、慣れれば速い。
 clause-chain	移行は完了しており、テストも通っており、残りは告知だけだ。
 !clause-chain	設定は単純だが、項目が多い。
+# Regressions found by /interrogate on 85c9000: Markdown structure and masking.
+!	**a** **b** **c**
+niyotte	---\n\n設定を変更することによって速くなる。
+niyotte	設定を変更することによって速くなる。<!-- note -->
+niyotte	<!-- メモ --> 設定を変更することによって速くなる。
+niyotte	検査を止めるには `<!-- textlint-disable -->` と書く。\n\n設定を変更することによって速くなる。
+!niyotte	<!--textlint-disable-->\n設定を変更することによって速くなる。\n<!--textlint-enable-->
+!niyotte	---\ntitle: 設定を変更することによって速くなる\n---\n\n本文。
+niyotte	---\ntitle: 例\n---\n\n設定を変更することによって速くなる。
+niyotte	````\n```\n````\n\n設定を変更することによって速くなる。
+!niyotte	````markdown\n```text\n設定を変更することによって速くなる。\n```\n````
+niyotte	```text\n出力例\n```\n\n設定を変更することによって速くなる。
+!niyotte	本文。\n\n    設定を変更することによって速くなる。
+niyotte	- 項目\n\n    設定を変更することによって速くなる。
+!digit-space	上限は `max` 3回です。
+digit-space	上限は `MAX_ITEMS` 100 にする。
+!long-sentence	詳細は https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa を読む。
+long-sentence	この設定ファイルは、起動時に読み込まれる既定値と、環境変数で上書きされる値と、\nコマンドライン引数でさらに上書きされる値の三つを、優先順位の低い順に重ね合わせてから、最終的に一つの設定として各モジュールに渡される。
+clause-chain	設定は単純だが、項目が多く、\n手順は長いが、慣れれば速い。
+!jyuugen	予約が多いほど待ち時間は長い。
+!jyuugen	契約書ほど細かく読む文書はない。
+!long-sentence	[文と式]: ../statement-expression/README.md\n[ループと反復処理]: ../loop/README.md\n[例外処理]: ../error-try-catch/README.md\n[配列]: ../array/README.md\n[JavaScript Promiseの本]: http://azu.github.io/promises-book/\n[JavaScriptとは]: ../introduction/README.md\n[ECMAScriptモジュール]: ../../basic/module/README.md
+niyotte	[^1]: 設定を変更することによって速くなる。

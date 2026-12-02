@@ -75,7 +75,7 @@ RULES: tuple[Rule, ...] = (
          r"のごとく|[かさたなまらがばわ]んとする|大いなる|べからざる|べく[、。努]|べし[。、]|するべき|べき。|しつつ|とみなし",
          "文語の名残。「のように」「しながら」「すべきである」などにする"),
     rule("jyuugen", "load", "info",
-         r"各[^、。\n]{1,8}ごと|約[^、。\n]{1,6}(?:くらい|ほど|程度)|第[0-9０-９一二三四五六七八九十]+[日回]目|諸[^、。\n]{1,4}方",
+         r"各[^、。\n]{1,8}ごと|(?<![\u4e00-\u9fff])約[0-9０-９一二三四五六七八九十百千万]+[^、。\n]{0,4}(?:くらい|ほど|程度)|第[0-9０-９一二三四五六七八九十]+[日回]目|諸[^、。\n]{1,4}方",
          "重言。どちらか一方を削る(各〜ごと、約〜くらい)"),
     rule("yori-start", "load", "info",
          r"より(?:始|開始|開催|実施|受付|施行)",
@@ -172,65 +172,193 @@ BOLD = re.compile(r"\*\*[^*\n]+\*\*")
 JAPANESE = re.compile(r"[぀-ヿ" + KANJI + r"]")
 
 
+# Masked text becomes this character, so rules neither match across it nor
+# count it: a space would read as a gap between words and add to lengths.
+MASK = "\x00"
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+FRONT_KEY = re.compile(r"^[A-Za-z0-9_-]+\s*:")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+MARKER = re.compile(r"^\s*textlint-(disable|enable)\s*$")
+LINK_DEFINITION = re.compile(r"^ {0,3}\[(?!\^)[^\]]+\]:\s*\S")
+
+
+def front_matter_end(lines: list[str]) -> int:
+    """Index of the closing `---` of YAML front matter, or 0 when there is none."""
+    if len(lines) < 3 or lines[0].strip() != "---" or not FRONT_KEY.match(lines[1]):
+        return 0
+    for i in range(1, len(lines)):
+        if lines[i].strip() in ("---", "..."):
+            return i
+    return 0
+
+
+def mask_code_spans(line: str) -> str:
+    """Mask inline code: a run of n backticks closes only at the next run of exactly n."""
+    out = list(line)
+    i = 0
+    while i < len(line):
+        if line[i] != "`":
+            i += 1
+            continue
+        j = i
+        while j < len(line) and line[j] == "`":
+            j += 1
+        run = line[i:j]
+        k = j
+        close = -1
+        while (k := line.find(run, k)) != -1:
+            if k + len(run) < len(line) and line[k + len(run)] == "`":
+                k += len(run)
+                while k < len(line) and line[k] == "`":
+                    k += 1
+                continue
+            close = k
+            break
+        if close == -1:
+            i = j
+            continue
+        out[i:close + len(run)] = MASK * (close + len(run) - i)
+        i = close + len(run)
+    return "".join(out)
+
+
 def mask(text: str) -> list[str]:
-    """Blank what is not prose, keeping line numbers and columns."""
+    """Mask what is not prose, keeping line numbers and columns.
+
+    Masked: YAML front matter, fenced and indented code, inline code, HTML
+    comments, block quotes, URLs, link targets and link reference definitions,
+    and everything between
+    `<!-- textlint-disable -->` and `<!-- textlint-enable -->`, which is
+    textlint's comment filter.
+    """
     lines = text.split("\n")
     out: list[str] = []
-    fence: str | None = None
-    in_front = bool(lines) and lines[0].strip() == "---"
+    front = front_matter_end(lines)
+    fence: tuple[str, int] | None = None
     in_comment = False
-    off = False  # inside <!-- textlint-disable --> ... <!-- textlint-enable -->, as textlint's comment filter
+    comment = ""
+    off = False
+    prev_blank = True
+    prev_code = False
+    in_list = False
     for i, line in enumerate(lines):
-        blank = " " * len(line)
-        if in_front:
-            out.append(blank)
-            if i > 0 and line.strip() == "---":
-                in_front = False
+        masked_line = MASK * len(line)
+        if i <= front and front:
+            out.append(masked_line)
             continue
-        stripped = line.lstrip()
         if fence:
-            out.append(blank)
-            if stripped.startswith(fence):
+            out.append(masked_line)
+            m = FENCE.match(line)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
                 fence = None
+            prev_blank = False
             continue
-        if stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
-            out.append(blank)
+        m = FENCE.match(line)
+        if m and not in_comment and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = (m.group(1)[0], len(m.group(1)))
+            out.append(masked_line)
+            prev_blank = False
             continue
-        if "<!-- textlint-disable -->" in line:
-            off = True
-        if "<!-- textlint-enable -->" in line:
-            off = False
-            out.append(blank)
+        if LINK_DEFINITION.match(line) and not in_comment:
+            out.append(masked_line)
+            prev_blank = False
             continue
+        blank = not line.strip()
+        indented = line.startswith(("    ", "\t"))
+        if indented and not blank and not in_comment and (prev_blank or prev_code) and not in_list:
+            out.append(masked_line)
+            prev_code, prev_blank = True, False
+            continue
+        prev_code = False
+        if not blank:
+            if LIST_ITEM.match(line):
+                in_list = True
+            elif not indented:
+                in_list = False
+        prev_blank = blank
+
+        chars = list(mask_code_spans(line))
+        pos = 0
+        segments: list[tuple[int, int]] = []  # prose spans outside comments
+        text_line = "".join(chars)
+        while pos <= len(text_line):
+            if in_comment:
+                end = text_line.find("-->", pos)
+                if end == -1:
+                    comment += text_line[pos:]
+                    chars[pos:] = MASK * (len(chars) - pos)
+                    break
+                comment += text_line[pos:end]
+                chars[pos:end + 3] = MASK * (end + 3 - pos)
+                marker = MARKER.match(comment)
+                if marker:
+                    off = marker.group(1) == "disable"
+                in_comment, comment, pos = False, "", end + 3
+                continue
+            start = text_line.find("<!--", pos)
+            stop = len(text_line) if start == -1 else start
+            segments.append((pos, stop))
+            if start == -1:
+                break
+            in_comment, pos = True, start + 4
+            chars[start:start + 4] = MASK * 4
         if off:
-            out.append(blank)
-            continue
-        if in_comment or "<!--" in line:
-            in_comment = "-->" not in line
-            out.append(blank)
-            continue
-        if stripped.startswith(">"):
-            out.append(blank)
-            continue
-        line = re.sub(r"`[^`]*`", lambda m: " " * len(m.group()), line)
-        line = re.sub(r"\]\([^)]*\)", lambda m: "]" + " " * (len(m.group()) - 1), line)
-        line = re.sub(r"https?://\S+", lambda m: " " * len(m.group()), line)
-        out.append(line)
+            for a, b in segments:
+                chars[a:b] = MASK * (b - a)
+        masked = "".join(chars)
+        if masked.lstrip().startswith(">"):
+            masked = MASK * len(masked)
+        masked = re.sub(r"\]\([^)]*\)", lambda m: "]" + MASK * (len(m.group()) - 1), masked)
+        masked = re.sub(r"https?://[^\s\x00]+", lambda m: MASK * len(m.group()), masked)
+        out.append(masked)
     return out
 
 
 def sentences(lines: list[str]) -> list[tuple[int, str]]:
-    """(line number, sentence) for every prose sentence; headings excluded."""
+    """(line number where it starts, sentence) for every prose sentence.
+
+    A paragraph or list item that wraps over several lines is joined first, so
+    a sentence is found whole. Headings are skipped; each table row stands alone.
+    """
     found: list[tuple[int, str]] = []
+    para: list[tuple[int, str]] = []
+
+    def flush() -> None:
+        text = ""
+        starts: list[tuple[int, int]] = []
+        for n, part in para:
+            starts.append((len(text), n))
+            text += part.strip()
+        para.clear()
+        offset = 0
+        for piece in re.split(r"(?<=[。！？!?])", text):
+            line_no = max((n for at, n in starts if at <= offset), default=starts[0][1] if starts else 0)
+            offset += len(piece)
+            clean = piece.replace(MASK, "").strip()
+            if JAPANESE.search(clean):
+                found.append((line_no, clean))
+
     for n, line in enumerate(lines, 1):
-        if not JAPANESE.search(line) or line.lstrip().startswith("#"):
+        body = line.replace(MASK, " ")
+        stripped = body.strip()
+        if not stripped:
+            flush()
             continue
-        body = re.sub(r"^\s*(?:[-*+]|\d+\.)\s+", "", line)
-        for part in re.split(r"(?<=[。！？!?])", body):
-            part = part.strip()
-            if JAPANESE.search(part):
-                found.append((n, part))
+        if stripped.startswith("#"):
+            flush()
+            continue
+        if stripped.startswith("|"):
+            flush()
+            para.append((n, line))
+            flush()
+            continue
+        item = LIST_ITEM.match(line)
+        if item:
+            flush()
+            para.append((n, line[item.end():]))
+            continue
+        para.append((n, line))
+    flush()
     return found
 
 
@@ -240,6 +368,7 @@ def finding(n: int, col: int, rule_id: str, layer: str, severity: str, excerpt: 
 
 
 def lint(text: str) -> list[dict]:
+    original = text.split("\n")
     lines = mask(text)
     found: list[dict] = []
     for n, line in enumerate(lines, 1):
@@ -247,7 +376,10 @@ def lint(text: str) -> list[dict]:
             continue
         for r in RULES:
             for m in r.pattern.finditer(line):
-                excerpt = m.group() if m.group().strip() else line[max(0, m.start() - 4):m.end() + 4].strip()
+                raw = original[n - 1]
+                excerpt = raw[m.start():m.end()]
+                if not excerpt.strip():
+                    excerpt = raw[max(0, m.start() - 4):m.end() + 4].strip()
                 found.append(finding(n, m.start() + 1, r.id, r.layer, r.severity, excerpt, r.message))
 
     sents = sentences(lines)
@@ -276,7 +408,7 @@ def lint(text: str) -> list[dict]:
 
     prose = sum(len(JAPANESE.findall(line)) for line in lines)
     bold = sum(len(BOLD.findall(line)) for line in lines)
-    if bold >= 3 and bold * 1000 / prose > 3:
+    if prose and bold >= 3 and bold * 1000 / prose > 3:
         found.append(finding(1, 1, "bold-density", "slop", "info", f"太字 {bold} 箇所 / {prose} 字",
                              "太字が多い。本当に見落とされると困る1〜2箇所に絞る"))
 

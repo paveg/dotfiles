@@ -30,10 +30,11 @@ Claude Code では、このリポジトリを marketplace として追加する�
 
 ## 規則を変えるとき
 
-`assets/cases.tsv` に、当たるべき例と当たってはいけない例を一つずつ足し、自己テストを通す。
+`assets/cases.tsv` に、当たるべき例と当たってはいけない例を一つずつ足し、自己テストを通す。`meaning_diff.py` の事例は `assets/meaning-cases.tsv` にある。
 
 ```bash
 python3 skills/japanese-writing/scripts/jlint.py --selftest
+python3 skills/japanese-writing/scripts/meaning_diff.py --selftest
 ```
 
 人間が書いた文章と機械翻訳の文章を別々のディレクトリに置き、`rule_rates.py` で当たりの頻度を比べる。人間の文章にも同じくらい当たる規則は、不要な修正を増やすだけなので入れない。

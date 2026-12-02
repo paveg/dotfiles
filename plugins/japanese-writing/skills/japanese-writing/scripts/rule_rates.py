@@ -25,7 +25,7 @@ DOC_RULES = ("long-sentence", "clause-chain", "contrast-density", "negation-endi
 def rates(directory: Path) -> tuple[int, Counter]:
     total = 0
     hits: Counter = Counter()
-    for path in sorted(directory.glob("*.md")) + sorted(directory.glob("*.txt")):
+    for path in sorted(directory.rglob("*.md")) + sorted(directory.rglob("*.txt")):
         text = path.read_text(encoding="utf-8")
         total += len(sentences(mask(text)))
         hits.update(f["rule"] for f in lint(text))
@@ -36,7 +36,12 @@ def main() -> int:
     if len(sys.argv) < 2 or any("=" not in a for a in sys.argv[1:]):
         print(__doc__, file=sys.stderr)
         return 2
-    corpora = [(label, *rates(Path(d))) for label, d in (a.split("=", 1) for a in sys.argv[1:])]
+    pairs = [a.split("=", 1) for a in sys.argv[1:]]
+    missing = [d for _, d in pairs if not Path(d).is_dir()]
+    if missing:
+        print(f"rule_rates.py: not a directory: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    corpora = [(label, *rates(Path(d))) for label, d in pairs]
     print("rule".ljust(20) + "".join(f"{label} ({n}文)".rjust(18) for label, n, _ in corpora))
     for rid in [r.id for r in RULES] + list(DOC_RULES):
         cells = "".join(f"{hits[rid] * 1000 / max(n, 1):8.1f} ({hits[rid]:3d})".rjust(18) for _, n, hits in corpora)
