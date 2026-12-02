@@ -198,8 +198,12 @@ expect_caught_jq unifi-personal 'the UniFi marketplace points elsewhere' \
   home/.claude/settings.personal.json '.extraKnownMarketplaces["unifi-plugins"].source.repo = "someone/unifi-mcp"'
 expect_caught_jq unifi-not-work 'the UniFi plugin moves to the common settings' \
   home/.claude/settings.common.json '.enabledPlugins["unifi-network@unifi-plugins"] = true'
-expect_caught_jq homelab-obs-personal 'the homelab-obs marketplace points elsewhere' \
-  home/.claude/settings.personal.json '.extraKnownMarketplaces["dotfiles"].source.repo = "someone/dotfiles"'
+expect_caught_jq 'homelab-obs-personal japanese-writing-personal japanese-writing-work' 'the dotfiles marketplace points elsewhere' \
+  home/.claude/settings.common.json '.extraKnownMarketplaces["dotfiles"].source.repo = "someone/dotfiles"'
+expect_caught_jq 'japanese-writing-personal japanese-writing-work' 'japanese-writing is not enabled in the common settings' \
+  home/.claude/settings.common.json 'del(.enabledPlugins["japanese-writing@dotfiles"])'
+expect_caught_jq japanese-writing-listed 'the marketplace drops japanese-writing' \
+  .claude-plugin/marketplace.json '.plugins |= map(select(.name != "japanese-writing"))'
 expect_caught_jq homelab-obs-personal 'homelab-obs is not enabled on the personal side' \
   home/.claude/settings.personal.json 'del(.enabledPlugins["homelab-obs@dotfiles"])'
 expect_caught_jq homelab-obs-not-work 'homelab-obs moves to the common settings' \
