@@ -79,17 +79,19 @@ mode_of() { # <file>
   ls -l "$1" 2>/dev/null | cut -c1-10
 }
 
-# The status line as settings.json names it: a store wrapper that runs
-# claude-powerline with a configuration from the store. It is run at 80
-# columns with the context window and both rate limits filled in, in a
-# repository on a branch of 40 characters with an upstream, one commit ahead
-# and dirty. With no PATH, as a GUI-started Claude Code may run it, it must
-# draw two lines of 80 columns or fewer: the branch on line one, the model,
-# context and both limits on line two (a git that is not found draws the
-# branch as "detached"). On a terminal that names 256 colours, with
-# COLORTERM=truecolor and without it as over SSH, every segment must be on
-# a 24-bit background with #1a1b26 text.
-status_line_re='^/nix/store/[a-z0-9]+-claude-powerline/bin/claude-powerline$'
+# The status line as settings.json names it: the claude-statusline store
+# script. It is run in a repository on a branch of 40 characters with an
+# upstream, one commit ahead and dirty, with an open PR, the context window,
+# both rate limits, a warm prompt cache and the session cost in its input.
+# With no PATH, as a GUI-started Claude Code may run it, it must draw two
+# lines that each fit in COLUMNS - 4 (the docs' margin) at 120, 90, 80 and 60
+# columns: line one the branch (cut to fit if need be) and how far ahead it
+# is, line two the context and both limits; at 120 columns the reset times,
+# the cache's time left and the cost too, and at 90 the reset times (a
+# 90-column terminal is the narrowest that must show them). A git that is not
+# found draws no branch. Every colour must be 24-bit, so that a TERM naming
+# 256 colours, as over SSH, changes nothing.
+status_line_re='^/nix/store/[a-z0-9]+-claude-statusline/bin/claude-statusline$'
 status_line_repo=$work_dir/status-line-repo
 status_line_branch=feature/PAV-123-flat-classic-prompt-line
 status_line_git() { # <git-arg>...
@@ -97,7 +99,7 @@ status_line_git() { # <git-arg>...
     git -c user.name=agents-test -c user.email=agents-test@example.invalid -c commit.gpgsign=false \
     -C "$status_line_repo" "$@" >/dev/null 2>>"$work_dir/status-line-git.err"
 }
-mkdir -p "$status_line_repo" "$work_dir/status-line-git-home"
+mkdir -p "$status_line_repo" "$work_dir/status-line-git-home" "$work_dir/status-line-tmp"
 status_line_git -c init.defaultBranch="$status_line_branch" init -q
 echo one >"$status_line_repo/file"
 status_line_git add file
@@ -109,56 +111,54 @@ status_line_git branch -q --set-upstream-to="origin/$status_line_branch"
 echo two >>"$status_line_repo/file"
 status_line_git commit -q -a -m two
 echo three >>"$status_line_repo/file"
-status_line_input=$(jq -nc --arg dir "$status_line_repo" --argjson now "$(date +%s)" '{
+# The times are from the moment of each run, so a slow run reads the same.
+status_line_input() {
+  jq -nc --arg dir "$status_line_repo" --argjson now "$(date +%s)" '{
   session_id: "agents-test", cwd: $dir, workspace: {current_dir: $dir},
-  model: {id: "claude-test", display_name: "Status Line Test"},
+  model: {id: "claude-test", display_name: "Opus 5.5"}, effort: {level: "high"},
   context_window: {total_input_tokens: 84000, total_output_tokens: 9000, context_window_size: 200000,
     used_percentage: 42, remaining_percentage: 58,
     current_usage: {input_tokens: 4000, output_tokens: 1200, cache_creation_input_tokens: 20000, cache_read_input_tokens: 60000}},
-  rate_limits: {five_hour: {used_percentage: 37, resets_at: ($now + 7260)},
-    seven_day: {used_percentage: 61, resets_at: ($now + 259260)}}
-}')
-status_line_out() { # <settings-file> <env>...
+  rate_limits: {five_hour: {used_percentage: 37, resets_at: ($now + 7290)},
+    seven_day: {used_percentage: 61, resets_at: ($now + 259290)}},
+  prompt_cache: {warm: true, ttl: "1h", expires_at: ($now + 2910)},
+  cost: {total_cost_usd: 3.2},
+  pr: {number: 123, url: "https://example.invalid/pull/123", review_state: "approved"}
+}'
+}
+status_line_out() { # <settings-file> <columns> <env>...
   local command
   command=$(jq -er '.statusLine | select(.type == "command") | .command' "$1") || return 1
   [[ $command =~ $status_line_re ]] || return 1
-  (cd "$status_line_repo" && env -i HOME="$work_dir" COLUMNS=80 "${@:2}" "$command" <<<"$status_line_input")
+  (cd "$status_line_repo" && env -i HOME="$work_dir" TMPDIR="$work_dir/status-line-tmp" COLUMNS="$2" "${@:3}" \
+    "$command" <<<"$(status_line_input)")
 }
 status_line_draws() { # <settings-file>
-  local out
-  out=$(status_line_out "$1") || return 1
-  # The width of each line in characters once its colours are gone; jq counts
-  # them the same in any locale.
-  jq -Rse --arg esc $'\e' --arg branch "$status_line_branch" '
-    [split("\n")[] | select(. != "") | gsub($esc + "\\[[0-9;]*m"; "")] as $lines
-    | ($lines | length) == 2 and all($lines[]; length <= 80)
-      and ($lines[0] | contains($branch + " ↑1") and (contains("Status Line Test") | not))
-      and ($lines[1] | contains("Status Line Test") and contains("84,000") and contains("37%") and contains("61%"))' <<<"$out" >/dev/null
+  local out columns
+  for columns in 120 90 80 60; do
+    out=$(status_line_out "$1" "$columns") || return 1
+    # Each line as it shows: colours and links take no columns, and jq counts
+    # the icons as one each in any locale, as the terminal draws them.
+    jq -Rse --arg esc $'\e' --arg branch "$status_line_branch" --argjson columns "$columns" '
+      [split("\n")[] | select(. != "")
+       | gsub($esc + "\\[[0-9;]*m"; "") | gsub($esc + "\\]8;;[^" + $esc + "]*" + $esc + "\\\\"; "")] as $lines
+      | ($lines | length) == 2 and all($lines[]; length <= $columns - 4)
+        and ($lines[0] | contains($branch[0:12]) and contains("⇡1"))
+        and ($lines[1] | contains("42%") and contains("37%") and contains("61%"))
+        and (if $columns == 120 then ($lines[0] | contains($branch + " ⇡1") and contains("#123"))
+               and ($lines[1] | contains("Opus 5.5") and contains("high") and contains("2h01m")
+                    and contains("3d00h") and contains("48m") and contains("$3.20"))
+             elif $columns == 90 then $lines[1] | contains("2h01m") and contains("3d00h")
+             else true end)' <<<"$out" >/dev/null || return 1
+  done
 }
-# Each run of text that is not blank is drawn with the styles written right
-# before it, after the last reset: a 24-bit background, and #1a1b26 as the
-# last foreground; nothing falls back to the 256-colour palette.
 status_line_colours() { # <settings-file>
   local out colorterm
   for colorterm in COLORTERM=truecolor ''; do
-    out=$(status_line_out "$1" TERM=xterm-256color ${colorterm:+"$colorterm"}) || return 1
-    jq -Rse '
-      (test("\u001b\\[[34]8;5;") | not)
-      and ([scan("((?:\u001b\\[[0-9;]*m)+)([^\u001b]*)") | select(.[1] | test("\\S"))
-            | .[0] | split("\u001b[0m") | last
-            | test("\u001b\\[48;2;") and ([scan("\u001b\\[38;[0-9;]*m")] | last == "\u001b[38;2;26;27;38m")]
-           | length >= 6 and all)' <<<"$out" >/dev/null || return 1
+    out=$(status_line_out "$1" 90 TERM=xterm-256color ${colorterm:+"$colorterm"}) || return 1
+    jq -Rse '[scan("\u001b\\[[0-9;]*m")] | length >= 10 and all(. == "\u001b[0m" or test("^\u001b\\[38;2;[0-9]+;[0-9]+;[0-9]+m$"))' \
+      <<<"$out" >/dev/null || return 1
   done
-}
-# Only the segments that price a transcript fetch anything, so none of them
-# may be on in any line of the configuration the wrapper passes.
-status_line_offline() { # <settings-file>
-  local command config
-  command=$(jq -er '.statusLine.command' "$1") || return 1
-  [[ $command =~ $status_line_re ]] || return 1
-  config=$(grep -oE -- '--config=/nix/store/[a-z0-9]+-claude-powerline\.json' "$command" | cut -d= -f2) || return 1
-  jq -e '[.display.lines[]?.segments | to_entries[] | select((.key | IN("session", "today", "month")) and .value.enabled != false)] == []' \
-    "$config"
 }
 
 check_settings() { # <side> <settings-file>
@@ -178,12 +178,10 @@ check_settings() { # <side> <settings-file>
     jq -e --arg c "$(hook_path check-reply-language)" \
     '[.hooks.Stop[]? | .hooks[]? | select(.type == "command" and .command == $c)]
      | length == 1 and (.[0] | has("onFailure") | not)' "$file"
-  check "status-line-$side" "the status line is not the claude-powerline store wrapper drawing two lines within 80 columns, the git branch on line one and the model, context and limits on line two, with no PATH" \
+  check "status-line-$side" "the status line is not the claude-statusline store script drawing, with no PATH, two lines within COLUMNS - 4 at 120, 90, 80 and 60 columns, the git branch on line one and the context and both limits on line two, the reset times from 90 columns up" \
     status_line_draws "$file"
-  check "status-line-colours-$side" "with TERM=xterm-256color, with or without COLORTERM=truecolor, a status line segment is not on a 24-bit background with #1a1b26 text" \
+  check "status-line-colours-$side" "with TERM=xterm-256color, with or without COLORTERM=truecolor, the status line draws a colour that is not 24-bit" \
     status_line_colours "$file"
-  check "status-line-offline-$side" "the status line enables a segment that fetches a pricing table (session, today, month)" \
-    status_line_offline "$file"
   check "orca-$side" "Orca's 16 entries are not each present exactly once" \
     jq -e --slurpfile o "$orca" \
     '.hooks as $h | [$o[0].hooks | to_entries[] | .key as $e | .value[] as $g

@@ -261,32 +261,30 @@ expect_caught 'dropin-mode-personal dropin-mode-work' 'the drop-in is readable b
 expect_caught dropin-unwritable-fails 'a drop-in that cannot be written lets the switch go on' "$generator" \
   'write_file "$dropin" 644 "$managed"' 'write_file "$dropin" 644 "$managed" || true'
 expect_caught 'status-line-personal status-line-work' 'the status line runs through npx' nix/agents.nix \
-  'command = pkgs.lib.getExe claude-powerline;' 'command = "npx -y @owloops/claude-powerline@latest";'
-expect_caught 'status-line-personal status-line-work' 'the status line finds git on PATH, so a GUI launch draws every repository as detached' nix/agents.nix \
+  'command = pkgs.lib.getExe claude-statusline;' 'command = "npx -y ccstatusline@latest";'
+expect_caught 'status-line-personal status-line-work' 'the status line finds git on PATH, so a GUI launch draws no branch' nix/agents.nix \
   '      pkgs.git
-      pkgs.ps' '      pkgs.ps'
-expect_caught_jq 'status-line-personal status-line-work' 'the status line wraps onto more lines in a narrow terminal' \
-  home/.claude/claude-powerline.json '.display.autoWrap = true'
-expect_caught_jq 'status-line-personal status-line-work' 'the status line draws every segment on one line' \
-  home/.claude/claude-powerline.json '.display.lines = [{segments: (.display.lines[0].segments + .display.lines[1].segments)}]'
-expect_caught_jq 'status-line-personal status-line-work' 'the status line puts the git branch on line two' \
-  home/.claude/claude-powerline.json '.display.lines |= [.[1], .[0]]'
-expect_caught_jq 'status-line-personal status-line-work' 'the status line runs past 80 columns on line one' \
-  home/.claude/claude-powerline.json '.display.lines[0].segments += .display.lines[1].segments'
-expect_caught_jq 'status-line-personal status-line-work' 'the status line draws the upstream branch after the branch' \
-  home/.claude/claude-powerline.json '.display.lines[0].segments.git.showUpstream = true'
-expect_caught_jq 'status-line-personal status-line-work' 'the status line draws the model on line one' \
-  home/.claude/claude-powerline.json '.display.lines[0].segments.model = .display.lines[1].segments.model | del(.display.lines[1].segments.model)'
-expect_caught_jq 'status-line-colours-personal status-line-colours-work' 'the status line picks its colours from TERM, so over SSH they fall back to the 256-colour palette' \
-  home/.claude/claude-powerline.json '.display.colorCompatibility = "auto"'
-expect_caught_jq 'status-line-colours-personal status-line-colours-work' 'the status line draws a segment with no background' \
-  home/.claude/claude-powerline.json '.colors.custom.model.bg = "transparent"'
-expect_caught_jq 'status-line-colours-personal status-line-colours-work' 'the status line draws a segment in light text' \
-  home/.claude/claude-powerline.json '.colors.custom.git.fg = "#c0caf5"'
+      pkgs.coreutils' '      pkgs.coreutils'
 expect_caught 'status-line-personal status-line-work' 'settings.json names no status line' nix/agents.nix \
   '  settingsHooks.statusLine = {' '  settingsHooks.statusLineOff = {'
-expect_caught_jq 'status-line-offline-personal status-line-offline-work' 'the status line prices the session from a fetched table' \
-  home/.claude/claude-powerline.json '.display.lines[0].segments.session = {enabled: true, type: "cost"}'
+expect_caught 'status-line-personal status-line-work' 'the status line ignores the terminal width' home/.claude/statusline/statusline.sh \
+  '--argjson cols "$cols"' '--argjson cols 200'
+expect_caught 'status-line-personal status-line-work' 'the status line leaves no margin at the right edge' home/.claude/statusline/statusline.jq \
+  '($cols - 4) as $max' '$cols as $max'
+expect_caught 'status-line-personal status-line-work' 'the status line takes its narrowest variant whatever the width' home/.claude/statusline/statusline.jq \
+  'def fit($max): (map(select(width <= $max)) | first) // last;' 'def fit($max): last;'
+expect_caught 'status-line-personal status-line-work' 'the status line takes its widest variant whatever the width' home/.claude/statusline/statusline.jq \
+  'def fit($max): (map(select(width <= $max)) | first) // last;' 'def fit($max): first;'
+expect_caught 'status-line-personal status-line-work' 'the status line counts colour codes as columns' home/.claude/statusline/statusline.jq \
+  'gsub("\u001b\\[[0-9;]*m"; "") | gsub' 'gsub'
+expect_caught 'status-line-personal status-line-work' 'the status line never cuts a long branch' home/.claude/statusline/statusline.jq \
+  'elif $room >= 12 then $g.branch[0:$room - 1] + "…" else null end' 'else $g.branch end'
+expect_caught 'status-line-personal status-line-work' 'the status line puts the git branch on line two' home/.claude/statusline/statusline.jq \
+  'line1($max) + "\n" + line2($max)' 'line2($max) + "\n" + line1($max)'
+expect_caught 'status-line-personal status-line-work' 'the status line drops the reset times at 90 columns' home/.claude/statusline/statusline.jq \
+  'full(6; 5; 5; true; false)' 'full(6; 5; 5; false; false)'
+expect_caught 'status-line-colours-personal status-line-colours-work' 'the status line draws in the 256-colour palette' home/.claude/statusline/statusline.jq \
+  'def fg($r; $g; $b): "\u001b[38;2;' 'def fg($r; $g; $b): "\u001b[38;5;'
 expect_caught 'links-personal-mac links-work-mac links-wsl' 'an entry of ~/.claude is not linked' nix/agents-home.nix \
   '    "statusline.sh"
 ' ''
