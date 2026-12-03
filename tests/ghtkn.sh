@@ -9,9 +9,12 @@
 # the wrapper runs the real gh directly, which zsh's _gh then completes with;
 # otherwise it asks ghtkn for the app that
 # ~/.config/ghtkn/gh-app names (its first line, or a later `<owner> <app>` line
-# for the owner of --repo, GH_REPO or the origin remote), hands it the real gh rather than itself with
+# for the owner of --repo, GH_REPO or the origin remote, or a `*` line for any
+# other owner), hands it the real gh rather than itself with
 # every argument intact, keeps the exit status, says how to unlock the agent on
-# 111, and refuses to run without an app. The render step writes the file
+# 111, and refuses to run without an app. An op:// reference in an app's place
+# runs the real gh under `op run` for a command that may write, while a read
+# keeps the first line's app. The render step writes the file
 # (0600) only when it is missing, a link, or its template changed and op is
 # signed in, never calls op otherwise but makes an unchanged file 0600 again,
 # and skips with a warning and exit 0 when op is
@@ -225,6 +228,8 @@ owner_app() { # [<VAR=value>...] -- <gh-arg>...   prints the app ghtkn was asked
 }
 is owner-from-short-repo-flag "$want_other" "$(owner_app -- pr list -R other-owner/x)"
 is owner-from-long-repo-flag "$want_other" "$(owner_app -- pr list --repo=https://github.com/Other-Owner/x)"
+is owner-from-attached-repo-flag "$want_other" "$(owner_app -- pr list -Rother-owner/x)"
+is owner-from-repo-flag-with-equals "$want_other" "$(owner_app -- pr list -R=other-owner/x)"
 is owner-from-gh-repo "$want_other" "$(owner_app GH_REPO=github.com/other-owner/x -- pr list)"
 is owner-unknown-gets-default "GH_TOKEN:$app" "$(owner_app -- pr list -R someone-else/x)"
 is owner-after-double-dash-ignored "GH_TOKEN:$app" "$(owner_app -- api x -- -R other-owner/x)"
@@ -235,6 +240,87 @@ git -C "$run_dir" remote add origin git@github.com:other-owner/x.git
 is owner-from-origin "$want_other" "$(owner_app -- pr list)"
 is repo-flag-before-origin "GH_TOKEN:$app" "$(owner_app -- pr list -R someone-else/x)"
 unset run_dir
+
+# A `*` line names the app for any owner no line names, wherever it stands, and
+# an op:// reference in an app's place runs the real gh under `op run` for a
+# command that may write. The stub op logs its arguments and the GH_TOKEN it
+# got, and exits with STUB_OP_EXIT (default 0) without running gh.
+op_run_log=$work_dir/op-run.log
+cat >"$stub_dir/op" <<STUB
+#!/bin/sh
+printf '%s\n' "\$@" "GH_TOKEN=\${GH_TOKEN-}" >'$op_run_log'
+exit "\${STUB_OP_EXIT:-0}"
+STUB
+chmod +x "$stub_dir/op"
+ref=op://Example/github-public-repo/credential
+any_home=$(new_home any-owner "$app"$'\n'"* $ref"$'\n'$'other-owner example-other/write\n')
+rm -f "$op_run_log"
+run_gh "$any_home" GH_REPO=someone-else/x -- issue close 4 'two words'
+want=$(printf '%s\n' run --no-masking -- "$real_gh" issue close 4 'two words' "GH_TOKEN=$ref")
+is op-run-args "$want" "$(cat "$op_run_log" 2>/dev/null)"
+ghtkn_not_called any-owner-skips-ghtkn
+run_gh "$any_home" GH_REPO=someone-else/x STUB_OP_EXIT=7 -- issue close 4
+is op-status-kept 7 "$(rc)"
+run_gh "$any_home" STUB_GHTKN_EXIT=0 -- pr close 1 -R other-owner/x
+is owner-line-beats-any-owner "$want_other" "$(sed -n 3p "$stub_log" 2>/dev/null)"
+run_gh "$any_home" STUB_GHTKN_EXIT=0 -- issue close 4
+is no-owner-ignores-any-owner "GH_TOKEN:$app" "$(sed -n 3p "$stub_log" 2>/dev/null)"
+run_gh "$(new_home any-owner-app "$app"$'\n'$'* example-any/write\n')" STUB_GHTKN_EXIT=0 -- pr list -R someone-else/x
+is any-owner-app "GH_TOKEN:example-any/write" "$(sed -n 3p "$stub_log" 2>/dev/null)"
+# gh auth token prints the token gh holds, so for any owner it gets the app's
+# short-lived token and never the reference.
+run_gh "$any_home" GH_REPO=someone-else/x -- auth token
+is auth-token-gets-app "stub-ghtkn-token rc=0" "$(out) rc=$(rc)"
+
+# For an owner the reference covers, only a command that may write goes
+# through op. A read, help, and auth and extension keep the first line's app.
+# Neither stub runs gh here.
+token_from() { # <gh-arg>...   prints the app ghtkn was asked for, or op
+  rm -f "$op_run_log"
+  run_gh "$any_home" GH_REPO=someone-else/x STUB_GHTKN_EXIT=0 -- "$@"
+  if [[ -e $stub_log ]]; then
+    sed -n 3p "$stub_log"
+  elif [[ -e $op_run_log ]]; then
+    echo op
+  fi
+}
+for read_args in 'pr view 1' 'issue list' 'pr -R someone-else/x view 1' 'pr status' 'pr diff 1' 'pr checks 1' \
+  'run view 2' 'run watch 2' 'run download 2' 'variable get X' 'pr checkout 1' 'project field-list 1' \
+  'project item-list 1' 'repo clone someone-else/x' 'status' 'status --org x' 'browse' 'browse 4' \
+  'search issues x' 'api repos/someone-else/x' 'api -X GET repos/someone-else/x' 'api -X get repos/x' 'api -i repos/x' 'api --jq .x repos/x' \
+  'api -q .x repos/x' 'api graphql -f query={viewer{login}}' 'auth token' 'auth setup-git' 'extension install x' \
+  'issue close --help' 'issue close 4 -h' 'issue close -R someone-else/x --help' 'issue comment 4 --body=x -h' \
+  'pr' 'issue' 'ext list' 'extension install x' 'pr -Rsomeone-else/x view 1' 'pr --repo=someone-else/x view 1' \
+  'auth --hostname x status'; do
+  read -ra words <<<"$read_args"
+  is "uses-app:${read_args// /_}" "GH_TOKEN:$app" "$(token_from "${words[@]}")"
+done
+for write_args in 'issue close 4' 'pr comment 1 -b x' 'pr create' 'pr merge 1' 'repo fork' 'label clone cli/cli' \
+  'api -X POST repos/x/issues' 'api --method=PATCH repos/x' 'api --method PUT repos/x' 'api -XDELETE x' \
+  'api -X post x' 'api -iXPOST x' 'api repos/x/issues -f title=x' 'api repos/x -F title=x' \
+  'api repos/x --field title=x' 'api repos/x --raw-field title=x' 'api repos/x --field=title=x' \
+  'api repos/x --raw-field=title=x' 'api repos/x -iF title=x' 'api repos/x -if title=x' \
+  'api repos/x --input body.json' 'api repos/x --input=body.json' 'api graphql -f query=mutation{x}' \
+  'api graphql --raw-field=query=mutation{x}' 'api graphql -F query=@q.graphql' 'api graphql --input q.json' \
+  'api -X POST repos/x -f a=b --jq graphql' 'api -q graphql -X POST repos/x' 'issue comment 4 --body -h' \
+  'issue create --title --help --body x' 'closeit' 'closeit -R someone-else/x' 'extension exec foo' 'ext exec foo' \
+  'issue --title view create' 'issue -t list create' 'api graphql --input=q.json' 'issue comment 4 -b x -- y --help'; do
+  read -ra words <<<"$write_args"
+  is "uses-reference:${write_args// /_}" op "$(token_from "${words[@]}")"
+done
+is uses-reference:graphql-mutation-after-a-space op "$(token_from api graphql -f 'query= mutation{x}')"
+is uses-reference:help-after-double-dash op "$(token_from issue comment 4 -b x -- --help)"
+
+# Without op on PATH it stops before gh, and says why.
+mv "$stub_dir/op" "$work_dir/op.away"
+run_gh "$any_home" GH_REPO=someone-else/x -- issue close 4
+if [[ $(rc) != 0 && -z $(out) ]] && grep -qF "op is not on PATH" "$work_dir/run.err"; then
+  ok reference-without-op
+else
+  fail reference-without-op "rc $(rc), stdout: $(out), stderr: $(err)"
+fi
+ghtkn_not_called reference-without-op-skips-ghtkn
+mv "$work_dir/op.away" "$stub_dir/op"
 
 # No app named: ghtkn would choose one itself, so the wrapper stops first.
 for case in missing:no-app-file empty:empty-app-file; do
@@ -459,7 +545,7 @@ is render-replaces-stamp-link "decoy regular $stamp_before" "$(cat "${link_targe
 # The committed template: its client IDs are references, it selects the agent
 # backend (ghtkn's default is the OS keyring), and it defines the app that
 # gh-app.personal names for gh.
-personal_app=$(cat "$repo_dir/home/.config/ghtkn/gh-app.personal")
+personal_app=$(head -n 1 "$repo_dir/home/.config/ghtkn/gh-app.personal")
 if grep -qE '^ +client_id: "\{\{ op://[^}]+ \}\}"$' "$template" && ! grep -qE 'client_id: [^"]' "$template"; then
   ok template-client-ids-are-references
 else
@@ -471,6 +557,13 @@ if grep -qxF "  - name: $personal_app" "$template"; then
 else
   fail template-has-gh-app "no app named '$personal_app' in $template"
 fi
+# Every later line names an app the template defines, or an op:// reference.
+undefined=
+while read -r _ line_app _; do
+  [[ -z $line_app || $line_app == op://* ]] && continue
+  grep -qxF "  - name: $line_app" "$template" || undefined="$undefined $line_app"
+done < <(tail -n +2 "$repo_dir/home/.config/ghtkn/gh-app.personal")
+is template-has-owner-apps "" "$undefined"
 
 echo "summary: $checks checks, $failures failed (repo $repo_dir)"
 ((failures == 0))
