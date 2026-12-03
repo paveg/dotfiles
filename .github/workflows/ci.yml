@@ -172,8 +172,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes zsh
+      - name: Fetch the abx release that flake.lock pins, for the zsh checks
+        run: tests/fetch-abx.sh "$RUNNER_TEMP/abx"
       - name: Start zsh in a temporary HOME and check the layout
         if: ${{ !cancelled() }}
+        env:
+          ABX_PLUGIN: ${{ runner.temp }}/abx/abx.plugin.zsh
         run: tests/shell.sh
       - name: Check the reply-language hook
         if: ${{ !cancelled() }}
@@ -206,6 +210,8 @@ jobs:
           tests/mutation-coverage.sh
       - name: Check that each check fails on a broken copy
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          ABX_PLUGIN: ${{ runner.temp }}/abx/abx.plugin.zsh
         run: |
           MUTATE_OS=linux tests/mutate-selection.sh
           MUTATE_OS=linux tests/mutate-reply-language.sh
@@ -408,8 +414,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Fetch the abx release that flake.lock pins, for the zsh checks
+        run: tests/fetch-abx.sh "$RUNNER_TEMP/abx"
       - name: Start zsh in a temporary HOME and check the layout
         if: ${{ !cancelled() }}
+        env:
+          ABX_PLUGIN: ${{ runner.temp }}/abx/abx.plugin.zsh
         run: tests/shell.sh
       - name: Check the reply-language hook
         if: ${{ !cancelled() }}
@@ -434,6 +444,8 @@ jobs:
         run: tests/bootstrap.sh
       - name: Check that the checks that depend on macOS fail on a broken copy
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled()
+        env:
+          ABX_PLUGIN: ${{ runner.temp }}/abx/abx.plugin.zsh
         run: |
           MUTATE_OS=macos tests/mutate-git.sh
           MUTATE_OS=macos tests/mutate-ssh.sh

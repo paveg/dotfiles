@@ -3,10 +3,12 @@
 # tests/shell.sh that cover it to fail. A surviving mutant means those checks
 # prove nothing. Every check has a mutant here except the `-ran` checks and
 # terminal-shell-ran-with-zle, which guard this harness rather than the files
-# under test, and
+# under test, the interactive-abbreviation-not-* checks, which check abx's own
+# guards (abx's tests break each one), and
 # fixtures-interactive-shell-log-quiet, whose run has every optional file in
 # place and so cannot see one being read when it is missing.
-# Env: ZSH_BIN overrides the zsh to test.
+# Env: ZSH_BIN overrides the zsh to test. ABX_PLUGIN is passed on to
+# tests/shell.sh.
 set -euo pipefail
 
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -67,7 +69,7 @@ etc_reorders_login_path() {
   [[ $reordered == 1 ]]
 }
 
-mutate_inputs home profiles/work.example nix/darwin.nix tests/shell.sh tests/packages.sh tests/mutate.sh tests/lib/
+mutate_inputs home profiles/work.example nix/darwin.nix tests/shell.sh tests/packages.sh tests/fetch-abx.sh flake.lock tests/mutate.sh tests/lib/
 mutate_baseline 'the files as committed' "$repo_dir/tests/shell.sh"
 
 expect_caught zdotdir 'ZDOTDIR is never set' \
@@ -394,7 +396,7 @@ expect_caught interactive-no-aliases-added 'an alias shadows a command' \
   .config/zsh/.zshrc "PROMPT='%~ %# '" $'PROMPT=\'%~ %# \'\nalias rm="rm -i"'
 
 expect_caught interactive-abbreviation-dsw 'dsw is not an abbreviation' \
-  .config/zsh/.zshrc $'  dsw dots-switch\n' ''
+  .config/abx/config.toml $'[[abbr]]\nkey = "dsw"\nexpand = "dots-switch"\n\n' ''
 
 expect_caught interactive-dots-switch-darwin "dots-switch drops the caller's arguments on a Mac" \
   .config/zsh/.zshrc 'switch --flake "$checkout#$host" "$@"' 'switch --flake "$checkout#$host"'
@@ -458,54 +460,47 @@ expect_caught interactive-ctrl-r-atuin-widget "atuin is told to leave Ctrl+r alo
   .config/zsh/.zshrc 'atuin init zsh --disable-up-arrow' \
   'atuin init zsh --disable-ctrl-r'
 
-expect_caught interactive-abbreviation-expands 'an abbreviation is left as typed' \
-  .config/zsh/.zshrc '    LBUFFER=${dots_abbreviations[$LBUFFER]}' '    :'
+expect_caught 'interactive-abbreviation-expands interactive-space-expands-abbreviations interactive-enter-expands-abbreviations' \
+  'abx is never loaded' \
+  .config/zsh/.zshrc '  source $XDG_DATA_HOME/abx/abx.plugin.zsh' '  :'
+
+expect_caught interactive-abbreviation-expands 'gst is left out of the abbreviations' \
+  .config/abx/config.toml $'[[abbr]]\nkey = "gst"\nexpand = "git status"\n\n' ''
 
 expect_caught interactive-abbreviation-ll 'll is left out of the abbreviations' \
-  .config/zsh/.zshrc $'  ll \'eza -l --git\'\n' ''
+  .config/abx/config.toml $'[[abbr]]\nkey = "ll"\nexpand = "eza -l --git"\n\n' ''
 
 expect_caught interactive-abbreviation-la 'la lists without hidden files' \
-  .config/zsh/.zshrc "la 'eza -la --git'" "la 'eza -l --git'"
+  .config/abx/config.toml 'expand = "eza -la --git"' 'expand = "eza -l --git"'
 
 expect_caught interactive-abbreviation-lt 'lt is left out of the abbreviations' \
-  .config/zsh/.zshrc $'  lt \'eza --tree --level=2\'\n' ''
+  .config/abx/config.toml $'[[abbr]]\nkey = "lt"\nexpand = "eza --tree --level=2"\n\n' ''
 
 expect_caught interactive-abbreviation-b 'b is left out of the abbreviations' \
-  .config/zsh/.zshrc $'  b bat\n' ''
+  .config/abx/config.toml $'[[abbr]]\nkey = "b"\nexpand = "bat"\n\n' ''
 
-expect_caught interactive-abbreviation-not-with-text-right \
-  'a word with text to its right expands, so Ctrl+a then g runs gitit status' \
-  .config/zsh/.zshrc ' && -z $RBUFFER' ''
+expect_caught interactive-space-expands-abbreviations 'Space is bound after abx and inserts a space without expanding' \
+  .config/zsh/.zshrc $'  source $XDG_DATA_HOME/abx/abx.plugin.zsh\n' \
+  $'  source $XDG_DATA_HOME/abx/abx.plugin.zsh\n  bindkey \' \' self-insert\n'
 
-expect_caught interactive-abbreviation-not-in-vared 'an abbreviation expands in vared' \
-  .config/zsh/.zshrc '$CONTEXT == start && ' ''
-
-expect_caught interactive-abbreviation-not-after-pending-lines \
-  'an abbreviation expands after lines still pending' \
-  .config/zsh/.zshrc ' && -z $PREBUFFER' ''
-
-expect_caught 'interactive-abbreviation-not-on-continuation interactive-abbreviation-not-in-vared' \
-  'an abbreviation expands inside an open quote or a heredoc' \
-  .config/zsh/.zshrc '$CONTEXT == start && -z $PREBUFFER && ' ''
-
-expect_caught interactive-space-expands-abbreviations 'Space inserts a space without expanding' \
-  .config/zsh/.zshrc $'bindkey \' \' dots-abbreviation-space\n' ''
-
-expect_caught interactive-enter-expands-abbreviations 'Enter runs the line without expanding' \
-  .config/zsh/.zshrc $'bindkey \'^m\' dots-abbreviation-accept\n' ''
+expect_caught 'interactive-enter-expands-abbreviations interactive-enter-clears-suggestion' \
+  'Enter is bound after abx to a widget that neither expands nor clears the suggestion' \
+  .config/zsh/.zshrc $'  source $XDG_DATA_HOME/abx/abx.plugin.zsh\n' \
+  $'  source $XDG_DATA_HOME/abx/abx.plugin.zsh\n  bindkey \'^m\' .accept-line\n'
 
 expect_caught interactive-enter-clears-suggestion \
-  "zsh-autosuggestions redraws its suggestion on the line Enter accepted" \
-  .config/zsh/.zshrc $'ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(dots-abbreviation-accept)\n' ''
+  "Enter runs a widget of its own, which zsh-autosuggestions does not clear the suggestion for" \
+  .config/zsh/.zshrc $'  source $XDG_DATA_HOME/abx/abx.plugin.zsh\n' \
+  $'  source $XDG_DATA_HOME/abx/abx.plugin.zsh\n  zle -N dots-accept accept-line\n  bindkey \'^m\' dots-accept\n'
 
 expect_caught interactive-abbreviations-shadow-nothing 'an abbreviation shadows a command' \
-  .config/zsh/.zshrc $'  v nvim\n' $'  v nvim\n  vi nvim\n'
+  .config/abx/config.toml $'key = "v"\n' $'key = "vi"\n'
 
 expect_caught interactive-abbreviations-shadow-nothing 'an abbreviation shadows a command from the Nix profile' \
-  .config/zsh/.zshrc $'  v nvim\n' $'  v nvim\n  rg \'rg --hidden\'\n'
+  .config/abx/config.toml $'key = "v"\n' $'key = "rg"\n'
 
 expect_caught interactive-abbreviations-shadow-nothing 'an abbreviation shadows a reserved word' \
-  .config/zsh/.zshrc $'  v nvim\n' $'  v nvim\n  foreach \'git log\'\n'
+  .config/abx/config.toml $'key = "v"\n' $'key = "foreach"\n'
 
 expect_caught piped-stdout-as-bare 'the mouse reporting reset writes escape bytes into a pipe' \
   .config/zsh/.zshrc '[[ -t 1 ]]' 'true'

@@ -191,6 +191,12 @@ if runs common; then
   expect_caught 'link-.config/herdr/config.toml real-dir-.config/herdr' 'the herdr directory is linked as a whole' \
     nix/home.nix $'      "herdr/config.toml"\n' $'      "herdr"\n'
 
+  expect_caught 'link-.config/abx/config.toml' 'the abx config is not linked' \
+    nix/home.nix $'    configFile = link ".config/abx/config.toml";\n' ''
+
+  expect_caught 'link-.local/share/abx/abx.plugin.zsh link-.config/abx/config.toml' 'the abx module is off' \
+    nix/home.nix $'    enable = true;\n    enableZshIntegration = false;\n' $'    enable = false;\n    enableZshIntegration = false;\n'
+
   expect_caught 'real-dir-.local/bin link-.local/bin/herdr-url-open' 'the whole ~/.local/bin is linked' \
     nix/home.nix 'home.file.".local/bin/herdr-url-open".source = link ".local/bin/herdr-url-open";' \
     'home.file.".local/bin".source = link ".local/bin";'
