@@ -21,7 +21,7 @@ let
       inherit (finalAttrs) pname version src;
       inherit pnpm;
       fetcherVersion = 5;
-      hash = "sha256-v3PRINokMo7LkBWeVQxdHCkzEkT8a8WpUSr/vBVGQPw=";
+      hash = "sha256-2SalUgJ+5V635i5wBLReHLLz4lpXeUqQP/X87Oti/pk=";
       # fetchPnpmDeps trusts only nixpkgs' cacert, so behind TLS interception
       # node fails with SELF_SIGNED_CERT_IN_CHAIN and the fetch stalls with no
       # error (both measured). Determinate Nixd exports the Keychain, interception CA
