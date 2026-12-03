@@ -272,13 +272,15 @@ status_line_render_types() { # <renderer>
       -f "$1" <<<"$input" | status_line_fits 80 || return 1
   done
 }
-status_line_render_cold() { # <renderer>   a warm cache past its expiry is cold
-  status_line_render "$1" 200 '.prompt_cache.expires_at = 999000' "$status_line_head" | status_line_plain | tail -n 1 | grep -qF cold
+# A warm cache past its expiry is cold; a warm one with no expiry (null) is not.
+status_line_render_cold() { # <renderer>
+  status_line_render "$1" 200 '.prompt_cache.expires_at = 999000' "$status_line_head" | status_line_plain | tail -n 1 | grep -qF cold &&
+    ! status_line_render "$1" 200 '.prompt_cache.expires_at = null' "$status_line_head" | status_line_plain | tail -n 1 | grep -qF cold
 }
 # A directory or model name holding escapes draws them as ?, so only the
 # renderer's own colours and links reach the terminal.
 status_line_render_clean() { # <renderer>
-  status_line_render "$1" 200 '.workspace.current_dir = "/home/u/a\u001b]52;c;eA==\u0007b" | .model.display_name = "x\u001b[8my"' \
+  status_line_render "$1" 200 '.workspace.current_dir = "/home/u/a\u001b]52;c;eA==\u0007b" | .model.display_name = "x\u0007y\u001b]52;c;eA==\u0007"' \
     "$status_line_head" | status_line_plain | jq -Rse 'explode | all(. >= 32 or . == 10)' >/dev/null
 }
 
@@ -377,6 +379,40 @@ status_line_cache_sweep() { # <settings-file>
   sl_run "$1" "$work_dir/status-line-two" sweep | grep -qF branch-two || return 1
   [[ ! -e $f-sweep-1.git && ! -e $f-sweep-2.git.abcdef && ! -e $f-gone-3.git && -e $f-young-4.git && -e $f-sweep-5.git ]]
 }
+# While a lock is held, a render draws the cache it finds, however old, and
+# runs no git; a lock 30 seconds old is a killed render's and is taken over.
+status_line_cache_lock() { # <settings-file>
+  local dir=$work_dir/status-line-lock file
+  sl_repo "$dir" main
+  sl_run "$1" "$dir" lock | grep -qF 'main' || return 1
+  touch "$dir/u1"
+  for file in $(sl_cache_files lock); do touch -t 200001010000 "$file"; done
+  file=$(sl_cache_files lock)
+  mkdir "$file.lock"
+  sl_run "$1" "$dir" lock | grep -qvF '?1' || return 1
+  touch -t 200001010000 "$file.lock"
+  sl_run "$1" "$dir" lock | grep -qF '?1' && [[ ! -e $file.lock ]]
+}
+# A render cancelled with SIGTERM while git runs, as Claude Code cancels one
+# when the next starts, still keeps the status it finishes, and leaves no
+# partial file or lock. The 24,000-file repository makes git slow enough to
+# be caught running.
+status_line_cancel() { # <settings-file>
+  local command pid tries=0
+  command=$(jq -er '.statusLine.command' "$1") || return 1
+  jq -nc --arg dir "$work_dir/status-line-big" '{session_id: "cancel", cwd: $dir, workspace: {current_dir: $dir}}' |
+    env -i HOME="$work_dir" TMPDIR="$status_line_cache" COLUMNS=200 "$command" >/dev/null 2>&1 &
+  pid=$!
+  until [[ -n $(find "$status_line_cache" -name 'claude-statusline-cancel-*.git.*' -type f) ]]; do
+    tries=$((tries + 1))
+    ((tries < 500)) || return 1
+    sleep 0.01
+  done
+  kill -TERM "$pid"
+  wait "$pid"
+  [[ -n $(find "$status_line_cache" -name 'claude-statusline-cancel-*.git' -type f -size +100k) ]] &&
+    [[ -z $(find "$status_line_cache" -name 'claude-statusline-cancel-*' ! -name '*.git') ]]
+}
 # A directory with a backslash and a tab in its name.
 status_line_odd_dir() { # <settings-file>
   local dir=$work_dir/$'back\\slash\ttab'
@@ -456,7 +492,7 @@ check status-line-worktree "under a long worktree path at 80 columns, line one d
   status_line_render_worktree "$renderer"
 check status-line-types "a field of another type, or input that is not an object, blanks the status line" \
   status_line_render_types "$renderer"
-check status-line-cold "a warm cache past its expiry is not drawn as cold" status_line_render_cold "$renderer"
+check status-line-cold "a warm cache past its expiry is not drawn as cold, or one with no expiry is" status_line_render_cold "$renderer"
 check status-line-clean "an escape in the directory or model name reaches the terminal" status_line_render_clean "$renderer"
 check status-line-big "with 24,000 untracked files the status line does not draw them" status_line_big "$work_dir/personal/.claude/settings.json"
 check status-line-cache-dirs "one session in a second repository within 5 seconds draws the first one's branch" \
@@ -469,6 +505,10 @@ check status-line-cache-blocked "a directory at the cache file's path blanks lin
   status_line_cache_blocked "$work_dir/personal/.claude/settings.json"
 check status-line-cache-sweep "a render that writes the cache does not remove old files, or removes ones under 10 seconds old" \
   status_line_cache_sweep "$work_dir/personal/.claude/settings.json"
+check status-line-cache-lock "while another render holds the lock, a render runs git, or a stale lock is never taken over" \
+  status_line_cache_lock "$work_dir/personal/.claude/settings.json"
+check status-line-cancel "a render cancelled with SIGTERM while git runs throws the finished status away, or leaves a partial file or lock" \
+  status_line_cancel "$work_dir/personal/.claude/settings.json"
 check status-line-odd-dir "a directory with a backslash and a tab in its name draws no branch" \
   status_line_odd_dir "$work_dir/personal/.claude/settings.json"
 check status-line-no-locks "a render rewrites the index" status_line_no_locks "$work_dir/personal/.claude/settings.json"

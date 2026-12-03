@@ -296,7 +296,7 @@ expect_caught status-line-counts 'the status line draws behind as ahead' home/.c
 expect_caught status-line-pr-state 'the status line drops the review state' home/.claude/statusline/statusline.jq \
   '[$pr.review_state // "" | clean] // "")' '[""] // "")'
 expect_caught status-line-cold 'the status line draws an expired cache as warm' home/.claude/statusline/statusline.jq \
-  'and $pc.expires_at > $now) as $warm' ') as $warm'
+  '($expiry == null or $expiry > $now)' '($expiry == null or true)'
 expect_caught status-line-clean 'the status line passes escapes from the session through' home/.claude/statusline/statusline.jq \
   'map(if . < 32 or (. >= 127 and . < 160) then 63 else . end)' 'map(.)'
 expect_caught status-line-no-locks 'the status line lets git status rewrite the index' home/.claude/statusline/statusline.sh \
@@ -324,12 +324,24 @@ expect_caught status-line-fits 'the status line counts an emoji with U+FE0F as o
 expect_caught status-line-cache-blocked 'the status line moves the status into a directory at the cache'"'"'s path' home/.claude/statusline/statusline.sh \
   'if mv -fT "$tmp" "$cache" 2>/dev/null; then' 'if mv -f "$tmp" "$cache" 2>/dev/null; then'
 expect_caught status-line-cache-sweep 'the status line removes files another render may be reading' home/.claude/statusline/statusline.sh \
-  ' && ((now - $(stat -c %Y "$old" 2>/dev/null || echo "$now") >= 10))' ''
+  '((now - $(stat -c %Y "$old" 2>/dev/null || echo "$now") >= 10))' 'true'
 expect_caught status-line-cache-sweep 'the status line never removes other sessions'"'"' old files' home/.claude/statusline/statusline.sh \
   '      find "$cache_dir" -maxdepth 1 -name '"'"'claude-statusline-*'"'"' -user "$(id -u)" -mmin +1440 -delete 2>/dev/null || true
 ' ''
 expect_caught status-line-cache-xdg 'the status line uses a cache directory it cannot write' home/.claude/statusline/statusline.sh \
   '[[ -n $candidate && -d $candidate && -w $candidate ]]' '[[ -n $candidate && -d $candidate ]]'
+expect_caught status-line-cold 'the status line draws a warm cache with no expiry as cold' home/.claude/statusline/statusline.jq \
+  '($expiry == null or $expiry > $now)' '($expiry != null and $expiry > $now)'
+expect_caught status-line-clean 'the status line passes escapes in the model name through' home/.claude/statusline/statusline.jq \
+  '$m.display_name // $m.id // "?" | clean) as $name' '$m.display_name // $m.id // "?") as $name'
+expect_caught status-line-cache-lock 'the status line runs git while another render holds the lock' home/.claude/statusline/statusline.sh \
+  'elif mkdir "$lock" 2>/dev/null; then' 'elif true; then'
+expect_caught status-line-cache-lock 'the status line never takes over a stale lock' home/.claude/statusline/statusline.sh \
+  '      rmdir "$lock" 2>/dev/null || true
+' '      true
+'
+expect_caught status-line-cancel 'the status line throws a finished status away when cancelled' home/.claude/statusline/statusline.sh \
+  'trap '"'"'cancelled=1'"'"' TERM INT HUP' 'trap '"'"'exit 143'"'"' TERM INT HUP'
 expect_caught 'status-line-colours-personal status-line-colours-work' 'the status line draws in the 256-colour palette' home/.claude/statusline/statusline.jq \
   'def fg($r; $g; $b): "\u001b[38;2;' 'def fg($r; $g; $b): "\u001b[38;5;'
 expect_caught 'links-personal-mac links-work-mac links-wsl' 'an entry of ~/.claude is not linked' nix/agents-home.nix \

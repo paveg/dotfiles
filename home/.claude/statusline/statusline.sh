@@ -40,32 +40,52 @@ if [[ -n $dir && -d $dir ]]; then
     if [[ -f $cache && ! -L $cache && -O $cache ]]; then
       age=$((now - $(stat -c %Y "$cache" 2>/dev/null || echo 0)))
     fi
+    # One render per session and directory refreshes the cache, holding a
+    # lock directory; a lock left by a killed render is stale after 30
+    # seconds. The others draw the cache as it is, or without one, run git
+    # through a pipe and write nothing.
+    lock=$cache.lock
+    if [[ -d $lock && -O $lock ]] && ((now - $(stat -c %Y "$lock" 2>/dev/null || echo "$now") >= 30)); then
+      rmdir "$lock" 2>/dev/null || true
+    fi
     if ((age >= 0 && age < 5)); then
       git_src=$cache
-    elif tmp=$(mktemp "$cache.XXXXXX" 2>/dev/null); then # mode 600, never an existing path
-      # Claude Code cancels a render when a new one starts: leave no partial file.
-      trap 'rm -f "$tmp"' EXIT
-      trap 'exit 143' TERM INT HUP
-      status >"$tmp"
-      # -T: a directory at the cache's path is not a place to move into. When
-      # the rename fails (a file of another user's in a shared /tmp), the
-      # status still reaches jq, through a pipe.
-      if mv -fT "$tmp" "$cache" 2>/dev/null; then
-        git_src=$cache
+    elif mkdir "$lock" 2>/dev/null; then
+      tmp=''
+      cancelled=0
+      # Claude Code cancels a render when a new one starts. A cancelled render
+      # still keeps a status it has finished, so a slow repository's cache
+      # fills while the session is busy, and leaves no partial file or lock.
+      trap 'rm -f "$tmp"; rmdir "$lock" 2>/dev/null || true' EXIT
+      trap 'cancelled=1' TERM INT HUP
+      if tmp=$(mktemp "$cache.XXXXXX" 2>/dev/null); then # mode 600, never an existing path
+        status >"$tmp"
+        # -T: a directory at the cache's path is not a place to move into.
+        # When the rename fails, as at another user's file in a shared /tmp,
+        # the render reads the status it has, and the EXIT trap removes it.
+        if mv -fT "$tmp" "$cache" 2>/dev/null; then
+          git_src=$cache
+          tmp=''
+        else
+          git_src=$tmp
+        fi
       else
-        rm -f "$tmp"
         git_src=pipe
       fi
+      if ((cancelled)); then exit 143; fi
       # This session's files for other directories, and the partial files of
       # renders killed before their trap ran, once 10 seconds old: a younger
       # one may be what another render of the session is reading. Any
       # session's files of this user's once a day old.
       for old in "$cache_dir"/claude-statusline-"${session:-none}"-*; do
-        if [[ $old != "$cache" && -f $old && -O $old ]] && ((now - $(stat -c %Y "$old" 2>/dev/null || echo "$now") >= 10)); then
+        if [[ $old != "$cache" && $old != "$tmp" && -f $old && -O $old ]] &&
+          ((now - $(stat -c %Y "$old" 2>/dev/null || echo "$now") >= 10)); then
           rm -f "$old"
         fi
       done
       find "$cache_dir" -maxdepth 1 -name 'claude-statusline-*' -user "$(id -u)" -mmin +1440 -delete 2>/dev/null || true
+    elif ((age >= 0)); then
+      git_src=$cache
     else
       git_src=pipe
     fi

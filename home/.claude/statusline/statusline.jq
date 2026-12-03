@@ -82,11 +82,11 @@ def clip($n):
             if .done then . else ($u | unit_width) as $x
               | if .w + $x > $n - 1 then .done = true else .w += $x | .out += $u end end)
         | .out | implode) + "…" end;
-# Text from the session JSON or git, with control characters shown as ?, so
-# that none reaches the terminal as an escape.
 # The value when it is an object, else an empty one: a field of another type
 # leaves its segment out rather than stop the renderer.
 def obj: if type == "object" then . else {} end;
+# Text from the session JSON or git, with control characters shown as ?, so
+# that none reaches the terminal as an escape.
 def clean: tostring | explode | map(if . < 32 or (. >= 127 and . < 160) then 63 else . end) | implode;
 # The first variant that fits, or the last when none does.
 def fit($max): (map(select(width <= $max)) | first) // last;
@@ -172,9 +172,13 @@ def line2($max):
            then {p: (.used_percentage | round), left: (if (.resets_at | type) == "number" then .resets_at - $now else null end)}
            else null end)) as [$h5, $d7]
   | (.prompt_cache | if type == "object" then . else null end) as $pc
-  | ($pc != null and $pc.warm == true and ($pc.expires_at | type) == "number" and $pc.expires_at > $now) as $warm
+  # Warm until its expiry; warm with no expiry, which Claude Code sends as
+  # null when it does not know it, is warm with no time left drawn.
+  | ($pc.expires_at | if type == "number" then . else null end) as $expiry
+  | ($pc != null and $pc.warm == true and ($expiry == null or $expiry > $now)) as $warm
   | (if $pc == null then null
-     elif $warm then paint(cyan; i_cache + " " + ($pc.expires_at - $now | span))
+     elif $warm and $expiry != null then paint(cyan; i_cache + " " + ($expiry - $now | span))
+     elif $warm then paint(cyan; i_cache)
      else paint(dim; i_cache + " cold") end) as $cache
   | (if $pc == null then null elif $warm then paint(cyan; i_cache) else paint(dim; i_cache) end) as $cache_icon
   | ((.cost | obj).total_cost_usd | if type == "number" then (. * 100 | round) as $c | paint(dim; "$\($c / 100 | floor).\($c % 100 | pad2)") else null end) as $cost
