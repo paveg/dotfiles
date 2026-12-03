@@ -276,13 +276,45 @@ expect_caught 'status-line-personal status-line-work' 'the status line takes its
 expect_caught 'status-line-personal status-line-work' 'the status line takes its widest variant whatever the width' home/.claude/statusline/statusline.jq \
   'def fit($max): (map(select(width <= $max)) | first) // last;' 'def fit($max): first;'
 expect_caught 'status-line-personal status-line-work' 'the status line counts colour codes as columns' home/.claude/statusline/statusline.jq \
-  'gsub("\u001b\\[[0-9;]*m"; "") | gsub' 'gsub'
+  'def width: plain | explode' 'def width: explode'
+expect_caught status-line-fits 'the status line counts wide characters as one column' home/.claude/statusline/statusline.jq \
+  '$c <= .[1]) then 2' '$c <= .[1]) then 1'
 expect_caught 'status-line-personal status-line-work' 'the status line never cuts a long branch' home/.claude/statusline/statusline.jq \
-  'elif $room >= 12 then $g.branch[0:$room - 1] + "…" else null end' 'else $g.branch end'
+  'build($d; $w; $g.branch | clip($room); $c; $p)' 'build($d; $w; $g.branch; $c; $p)'
+expect_caught status-line-worktree 'the status line never shortens the directory' home/.claude/statusline/statusline.jq \
+  'variant($base; $wt; $counts; ""), variant($base; ""; $counts; ""), ' ''
 expect_caught 'status-line-personal status-line-work' 'the status line puts the git branch on line two' home/.claude/statusline/statusline.jq \
   'line1($max) + "\n" + line2($max)' 'line2($max) + "\n" + line1($max)'
-expect_caught 'status-line-personal status-line-work' 'the status line drops the reset times at 90 columns' home/.claude/statusline/statusline.jq \
-  'full(6; 5; 5; true; false)' 'full(6; 5; 5; false; false)'
+expect_caught status-line-resets-90 'the status line drops the reset times before the cache'"'"'s time left' home/.claude/statusline/statusline.jq \
+  'full(6; 5; 5; true; $cache_icon; false), ' ''
+expect_caught status-line-counts 'the status line never counts untracked files' home/.claude/statusline/statusline.jq \
+  'startswith("? ")' 'startswith("?? ")'
+expect_caught status-line-counts 'the status line never counts conflicts' home/.claude/statusline/statusline.jq \
+  'startswith("u ")' 'startswith("U ")'
+expect_caught status-line-counts 'the status line draws behind as ahead' home/.claude/statusline/statusline.jq \
+  '"⇣\($g.ab[1])"' '"⇡\($g.ab[1])"'
+expect_caught status-line-pr-state 'the status line drops the review state' home/.claude/statusline/statusline.jq \
+  '[$pr.review_state // "" | clean] // "")' '[""] // "")'
+expect_caught status-line-cold 'the status line draws an expired cache as warm' home/.claude/statusline/statusline.jq \
+  'and $pc.expires_at > $now) as $warm' ') as $warm'
+expect_caught status-line-clean 'the status line passes escapes from the session through' home/.claude/statusline/statusline.jq \
+  'map(if . < 32 or (. >= 127 and . < 160) then 63 else . end)' 'map(.)'
+expect_caught status-line-no-locks 'the status line lets git status rewrite the index' home/.claude/statusline/statusline.sh \
+  'git -C "$dir" --no-optional-locks status' 'git -C "$dir" status'
+expect_caught status-line-cache-dirs 'the status line keys the cache by session alone' home/.claude/statusline/statusline.sh \
+  'key=$(printf '"'"'%s'"'"' "$dir" | cksum | cut -d '"'"' '"'"' -f 1)' 'key=0'
+expect_caught status-line-cache-age 'the status line keeps the cache forever' home/.claude/statusline/statusline.sh \
+  'age >= 0 && age < 5' 'age >= 0 && age < 999999999'
+expect_caught status-line-cache-age 'the status line trusts a cache dated in the future' home/.claude/statusline/statusline.sh \
+  'age >= 0 && age < 5' 'age < 5'
+expect_caught status-line-cache-age 'the status line leaves a world-readable cache' home/.claude/statusline/statusline.sh \
+  'mv -f "$tmp" "$cache"' 'chmod 644 "$tmp" && mv -f "$tmp" "$cache"'
+expect_caught status-line-cache-xdg 'the status line uses a cache directory it cannot write' home/.claude/statusline/statusline.sh \
+  '[[ -n $candidate && -d $candidate && -w $candidate ]]' '[[ -n $candidate ]]'
+expect_caught status-line-odd-dir 'the status line reads the directory as tab-separated text' home/.claude/statusline/statusline.sh \
+  'jq -j '"'"'(.workspace.current_dir // .cwd // "" | tostring), "\u0000", (.session_id // "none" | tostring), "\u0000"'"'"'' 'jq -j '"'"'([.workspace.current_dir // .cwd // "", .session_id // "none"] | @tsv | split("\t") | join("\u0000")), "\u0000"'"'"''
+expect_caught status-line-big 'the status line passes the git status as an argument' home/.claude/statusline/statusline.sh \
+  '--rawfile git "$1"' '--arg git "$(<"$1")"'
 expect_caught 'status-line-colours-personal status-line-colours-work' 'the status line draws in the 256-colour palette' home/.claude/statusline/statusline.jq \
   'def fg($r; $g; $b): "\u001b[38;2;' 'def fg($r; $g; $b): "\u001b[38;5;'
 expect_caught 'links-personal-mac links-work-mac links-wsl' 'an entry of ~/.claude is not linked' nix/agents-home.nix \
