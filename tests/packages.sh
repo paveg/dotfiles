@@ -90,6 +90,7 @@ linked_files=(
   .zshenv
   .config/zsh/.zshenv .config/zsh/.zprofile .config/zsh/.zshrc .config/zsh/.p10k.zsh
   .config/mise/config.toml .config/atuin/config.toml .config/herdr/config.toml
+  .config/abx/config.toml
   .local/bin/herdr-url-open
   .config/git/config .config/git/ignore .config/git/personal.gitconfig
 )
@@ -823,6 +824,15 @@ if [[ -n $home_files ]]; then
     target=$(readlink "$store_link" 2>>"$work_dir/readlink.err") || target=$store_link
     is "link-$path" "$home_dir/.config/dots-work/$source" "$target"
   done
+  # The abx plugin that .zshrc sources: the abx module links it from the
+  # package, next to the abx it runs, as tests/shell.sh expects.
+  abx_plugin=$(realpath "$home_files/.local/share/abx/abx.plugin.zsh" 2>>"$work_dir/readlink.err") || abx_plugin=
+  if [[ -n $abx_plugin && -r $abx_plugin && -x ${abx_plugin%/*}/abx ]]; then
+    ok link-.local/share/abx/abx.plugin.zsh
+  else
+    fail link-.local/share/abx/abx.plugin.zsh \
+      "want a readable abx.plugin.zsh next to an abx, got '$abx_plugin' ($(ls -ld "$home_files/.local/share/abx" 2>&1))"
+  fi
   # A file the host writes itself must not be a link that home-manager owns.
   for path in ${not_linked[@]+"${not_linked[@]}"}; do
     if [[ -e $home_files/$path || -L $home_files/$path ]]; then

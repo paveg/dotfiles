@@ -34,6 +34,9 @@ esac
 name=abx_${version}_${os}_${arch}
 base=https://github.com/paveg/abx/releases/download/$tag
 mkdir -p "$dir"
+# Absolute, so the path printed below still resolves from the temporary HOME
+# that tests/shell.sh links it into.
+dir=$(cd "$dir" && pwd)
 curl -fsSL --retry 3 -o "$dir/$name.tar.gz" "$base/$name.tar.gz"
 curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/abx_${version}_checksums.txt"
 

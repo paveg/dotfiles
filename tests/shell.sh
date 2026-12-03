@@ -22,6 +22,9 @@ base_path=/usr/bin:/bin:/usr/sbin:/sbin
 # sets from the real user even under `env -i`.
 real_user=$(id -un)
 abx_plugin=${ABX_PLUGIN:-${XDG_DATA_HOME:-$HOME/.local/share}/abx/abx.plugin.zsh}
+# Absolute: new_home links it into each temporary HOME, where a relative path
+# would dangle.
+[[ $abx_plugin == /* ]] || abx_plugin=$PWD/$abx_plugin
 if [[ ! -r $abx_plugin ]]; then
   echo "no abx plugin at $abx_plugin: set ABX_PLUGIN to the path tests/fetch-abx.sh prints" >&2
   exit 1
