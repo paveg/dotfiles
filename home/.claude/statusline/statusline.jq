@@ -67,19 +67,26 @@ def cell:
     elif $c >= 4352 and any(wide_ranges[]; $c >= .[0] and $c <= .[1]) then 2
     else 1 end;
 def plain: gsub("\u001b\\[[0-9;]*m"; "") | gsub("\u001b\\]8;;[^\u001b]*\u001b\\\\"; "");
+# Code points grouped with a following U+FE0F (emoji presentation), which
+# makes a one-column character such as U+2764 two columns wide.
+def units: explode | reduce .[] as $c ([]; if $c == 65039 and length > 0 then .[-1] += [$c] else . + [[$c]] end);
+def unit_width: if length > 1 and .[1] == 65039 and (.[0] | cell) == 1 then 2 else map(cell) | add end;
 # Columns a line takes: colours and OSC 8 links take none.
-def width: plain | explode | map(cell) | add // 0;
+def width: plain | units | map(unit_width) | add // 0;
 # Plain text cut to $n columns, with … in the last column when anything is cut.
 def clip($n):
   if width <= $n then .
   elif $n < 1 then ""
-  else (explode
-        | reduce .[] as $c ({w: 0, out: [], done: false};
-            if .done then . else ($c | cell) as $x
-              | if .w + $x > $n - 1 then .done = true else .w += $x | .out += [$c] end end)
+  else (units
+        | reduce .[] as $u ({w: 0, out: [], done: false};
+            if .done then . else ($u | unit_width) as $x
+              | if .w + $x > $n - 1 then .done = true else .w += $x | .out += $u end end)
         | .out | implode) + "…" end;
 # Text from the session JSON or git, with control characters shown as ?, so
 # that none reaches the terminal as an escape.
+# The value when it is an object, else an empty one: a field of another type
+# leaves its segment out rather than stop the renderer.
+def obj: if type == "object" then . else {} end;
 def clean: tostring | explode | map(if . < 32 or (. >= 127 and . < 160) then 63 else . end) | implode;
 # The first variant that fits, or the last when none does.
 def fit($max): (map(select(width <= $max)) | first) // last;
@@ -122,9 +129,9 @@ def git_info:
 # always fits.
 def line1($max):
   git_info as $g
-  | (.workspace.current_dir // .cwd // "" | clean) as $dir
+  | ((.workspace | obj).current_dir // .cwd // "" | clean) as $dir
   | ($dir | basename) as $base
-  | (.worktree.name // "" | clean | if . == $base then "" else . end) as $wt
+  | ((.worktree | obj).name // "" | clean | if . == $base then "" else . end) as $wt
   | (if $g then [
         (if $g.ab[0] > 0 then paint(cyan; "⇡\($g.ab[0])") else empty end),
         (if $g.ab[1] > 0 then paint(cyan; "⇣\($g.ab[1])") else empty end),
@@ -133,7 +140,7 @@ def line1($max):
         (if $g.unstaged > 0 then paint(yellow; "~\($g.unstaged)") else empty end),
         (if $g.untracked > 0 then paint(dim; "?\($g.untracked)") else empty end)
       ] | join(" ") else "" end) as $counts
-  | (.pr // {}) as $pr
+  | (.pr | obj) as $pr
   | (if $pr.number then
        paint(teal; link($pr.url; i_pr + " #\($pr.number | clean)"))
        + ({approved: paint(green; " " + i_ok), changes_requested: paint(red; " " + i_changes),
@@ -159,8 +166,8 @@ def line1($max):
 # alone; no reset times; one circle-slice icon per gauge; no model name. The
 # last variant is the plain text cut to fit.
 def line2($max):
-  (.context_window.used_percentage | if type == "number" then round else null end) as $ctx
-  | ([.rate_limits.five_hour, .rate_limits.seven_day]
+  ((.context_window | obj).used_percentage | if type == "number" then round else null end) as $ctx
+  | ((.rate_limits | obj) as $rl | [$rl.five_hour, $rl.seven_day]
      | map(if type == "object" and (.used_percentage | type) == "number"
            then {p: (.used_percentage | round), left: (if (.resets_at | type) == "number" then .resets_at - $now else null end)}
            else null end)) as [$h5, $d7]
@@ -170,9 +177,9 @@ def line2($max):
      elif $warm then paint(cyan; i_cache + " " + ($pc.expires_at - $now | span))
      else paint(dim; i_cache + " cold") end) as $cache
   | (if $pc == null then null elif $warm then paint(cyan; i_cache) else paint(dim; i_cache) end) as $cache_icon
-  | (.cost.total_cost_usd | if type == "number" then (. * 100 | round) as $c | paint(dim; "$\($c / 100 | floor).\($c % 100 | pad2)") else null end) as $cost
-  | (.model.display_name // .model.id // "?" | clean) as $name
-  | (if .effort.level then " " + paint(orange; i_effort + " " + (.effort.level | clean)) else "" end) as $effort
+  | ((.cost | obj).total_cost_usd | if type == "number" then (. * 100 | round) as $c | paint(dim; "$\($c / 100 | floor).\($c % 100 | pad2)") else null end) as $cost
+  | ((.model | obj) as $m | $m.display_name // $m.id // "?" | clean) as $name
+  | ((.effort | obj).level as $e | if $e then " " + paint(orange; i_effort + " " + ($e | clean)) else "" end) as $effort
   | (if .fast_mode == true then " " + paint(yellow; i_fast) else "" end) as $fast
   | (" " + paint(dim; "│") + " ") as $sep
   | (if $ctx == null then null else {p: $ctx} end) as $ctxp
@@ -192,4 +199,4 @@ def line2($max):
      (pies(" " + i_model) | plain | clip($max))]
     | fit($max);
 
-($cols - 4) as $max | line1($max) + "\n" + line2($max)
+obj | ($cols - 4) as $max | line1($max) + "\n" + line2($max)

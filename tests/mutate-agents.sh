@@ -276,7 +276,7 @@ expect_caught 'status-line-personal status-line-work' 'the status line takes its
 expect_caught 'status-line-personal status-line-work' 'the status line takes its widest variant whatever the width' home/.claude/statusline/statusline.jq \
   'def fit($max): (map(select(width <= $max)) | first) // last;' 'def fit($max): first;'
 expect_caught 'status-line-personal status-line-work' 'the status line counts colour codes as columns' home/.claude/statusline/statusline.jq \
-  'def width: plain | explode' 'def width: explode'
+  'def width: plain | units' 'def width: units'
 expect_caught status-line-fits 'the status line counts wide characters as one column' home/.claude/statusline/statusline.jq \
   '$c <= .[1]) then 2' '$c <= .[1]) then 1'
 expect_caught 'status-line-personal status-line-work' 'the status line never cuts a long branch' home/.claude/statusline/statusline.jq \
@@ -308,13 +308,28 @@ expect_caught status-line-cache-age 'the status line keeps the cache forever' ho
 expect_caught status-line-cache-age 'the status line trusts a cache dated in the future' home/.claude/statusline/statusline.sh \
   'age >= 0 && age < 5' 'age < 5'
 expect_caught status-line-cache-age 'the status line leaves a world-readable cache' home/.claude/statusline/statusline.sh \
-  'mv -f "$tmp" "$cache"' 'chmod 644 "$tmp" && mv -f "$tmp" "$cache"'
+  'mv -fT "$tmp" "$cache"' 'chmod 644 "$tmp" && mv -fT "$tmp" "$cache"'
 expect_caught status-line-cache-xdg 'the status line uses a cache directory it cannot write' home/.claude/statusline/statusline.sh \
   '[[ -n $candidate && -d $candidate && -w $candidate ]]' '[[ -n $candidate ]]'
 expect_caught status-line-odd-dir 'the status line reads the directory as tab-separated text' home/.claude/statusline/statusline.sh \
-  'jq -j '"'"'(.workspace.current_dir // .cwd // "" | tostring), "\u0000", (.session_id // "none" | tostring), "\u0000"'"'"'' 'jq -j '"'"'([.workspace.current_dir // .cwd // "", .session_id // "none"] | @tsv | split("\t") | join("\u0000")), "\u0000"'"'"''
+  '"" | tostring), "\u0000",' '"" | tostring | [.] | @tsv), "\u0000",'
 expect_caught status-line-big 'the status line passes the git status as an argument' home/.claude/statusline/statusline.sh \
   '--rawfile git "$1"' '--arg git "$(<"$1")"'
+expect_caught status-line-types 'the status line indexes a field of another type' home/.claude/statusline/statusline.jq \
+  '((.effort | obj).level as $e' '(.effort.level as $e'
+expect_caught status-line-types 'the status line indexes input that is not an object' home/.claude/statusline/statusline.jq \
+  'obj | ($cols - 4) as $max' '($cols - 4) as $max'
+expect_caught status-line-fits 'the status line counts an emoji with U+FE0F as one column' home/.claude/statusline/statusline.jq \
+  'if length > 1 and .[1] == 65039 and (.[0] | cell) == 1 then 2 else' 'if false then 2 else'
+expect_caught status-line-cache-blocked 'the status line moves the status into a directory at the cache'"'"'s path' home/.claude/statusline/statusline.sh \
+  'if mv -fT "$tmp" "$cache" 2>/dev/null; then' 'if mv -f "$tmp" "$cache" 2>/dev/null; then'
+expect_caught status-line-cache-sweep 'the status line removes files another render may be reading' home/.claude/statusline/statusline.sh \
+  ' && ((now - $(stat -c %Y "$old" 2>/dev/null || echo "$now") >= 10))' ''
+expect_caught status-line-cache-sweep 'the status line never removes other sessions'"'"' old files' home/.claude/statusline/statusline.sh \
+  '      find "$cache_dir" -maxdepth 1 -name '"'"'claude-statusline-*'"'"' -user "$(id -u)" -mmin +1440 -delete 2>/dev/null || true
+' ''
+expect_caught status-line-cache-xdg 'the status line uses a cache directory it cannot write' home/.claude/statusline/statusline.sh \
+  '[[ -n $candidate && -d $candidate && -w $candidate ]]' '[[ -n $candidate && -d $candidate ]]'
 expect_caught 'status-line-colours-personal status-line-colours-work' 'the status line draws in the 256-colour palette' home/.claude/statusline/statusline.jq \
   'def fg($r; $g; $b): "\u001b[38;2;' 'def fg($r; $g; $b): "\u001b[38;5;'
 expect_caught 'links-personal-mac links-work-mac links-wsl' 'an entry of ~/.claude is not linked' nix/agents-home.nix \

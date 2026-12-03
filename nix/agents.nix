@@ -54,7 +54,7 @@ let
   ];
   # The status line runs by store path like the hooks: a bash script that
   # hands the session JSON to a jq renderer, both from the store. It runs
-  # jq, git and coreutils from nixpkgs alone (inheritPath = false), so a GUI
+  # jq, git, coreutils and findutils from nixpkgs alone (inheritPath = false), so a GUI
   # launch with no PATH still finds git, and it calls nothing that touches
   # the network: the cost it draws is the session's own estimate from the
   # JSON. refreshInterval reruns it while the session is idle, so the cache
@@ -65,6 +65,7 @@ let
       pkgs.jq
       pkgs.git
       pkgs.coreutils
+      pkgs.findutils
     ];
     inheritPath = false;
     text = ''

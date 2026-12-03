@@ -10,7 +10,9 @@ input=$(cat)
 dir='' session=''
 # NUL-separated, so a directory with a tab, a backslash or a newline arrives as is.
 { IFS= read -r -d '' dir && IFS= read -r -d '' session; } < <(
-  jq -j '(.workspace.current_dir // .cwd // "" | tostring), "\u0000", (.session_id // "none" | tostring), "\u0000"' <<<"$input" 2>/dev/null
+  jq -j 'if type == "object" then . else {} end
+    | ((.workspace | if type == "object" then .current_dir else null end) // .cwd // "" | tostring), "\u0000",
+      (.session_id // "none" | tostring), "\u0000"' <<<"$input" 2>/dev/null
 ) || true
 session=$(tr -cd 'A-Za-z0-9_-' <<<"$session")
 
@@ -45,12 +47,25 @@ if [[ -n $dir && -d $dir ]]; then
       trap 'rm -f "$tmp"' EXIT
       trap 'exit 143' TERM INT HUP
       status >"$tmp"
-      mv -f "$tmp" "$cache"
-      git_src=$cache
-      # The session's files for other directories are stale now.
-      for old in "$cache_dir"/claude-statusline-"${session:-none}"-*.git; do
-        if [[ $old != "$cache" && -O $old ]]; then rm -f "$old"; fi
+      # -T: a directory at the cache's path is not a place to move into. When
+      # the rename fails (a file of another user's in a shared /tmp), the
+      # status still reaches jq, through a pipe.
+      if mv -fT "$tmp" "$cache" 2>/dev/null; then
+        git_src=$cache
+      else
+        rm -f "$tmp"
+        git_src=pipe
+      fi
+      # This session's files for other directories, and the partial files of
+      # renders killed before their trap ran, once 10 seconds old: a younger
+      # one may be what another render of the session is reading. Any
+      # session's files of this user's once a day old.
+      for old in "$cache_dir"/claude-statusline-"${session:-none}"-*; do
+        if [[ $old != "$cache" && -f $old && -O $old ]] && ((now - $(stat -c %Y "$old" 2>/dev/null || echo "$now") >= 10)); then
+          rm -f "$old"
+        fi
       done
+      find "$cache_dir" -maxdepth 1 -name 'claude-statusline-*' -user "$(id -u)" -mmin +1440 -delete 2>/dev/null || true
     else
       git_src=pipe
     fi

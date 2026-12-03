@@ -164,7 +164,8 @@ status_line_colours() { # <settings-file>
 # The renderer and the script on their own, once, through the command the
 # personal settings.json names. Widths are measured here, not by the
 # renderer: colours and OSC 8 links take no columns, East Asian Wide and
-# Fullwidth characters two, combining marks and format characters none.
+# Fullwidth characters two, and so a one-column character with U+FE0F after
+# it, combining marks and format characters none.
 status_line_fits() { # <columns>   output on stdin: two lines, each within columns - 4
   python3 -I -c '
 import re, sys, unicodedata
@@ -173,8 +174,14 @@ lines = [l for l in sys.stdin.read().split("\n") if l]
 def width(s):
     s = re.sub(r"\x1b\[[0-9;]*m", "", s)
     s = re.sub(r"\x1b\]8;;[^\x1b]*\x1b\\", "", s)
-    return sum(0 if unicodedata.category(c) in ("Mn", "Me", "Cf") else
-               2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+    # A one-column character followed by U+FE0F is drawn as a two-column emoji.
+    total = 0
+    for i, c in enumerate(s):
+        if c == "\ufe0f":
+            total += 1 if i > 0 and unicodedata.east_asian_width(s[i - 1]) not in "WF" else 0
+        elif unicodedata.category(c) not in ("Mn", "Me", "Cf"):
+            total += 2 if unicodedata.east_asian_width(c) in "WF" else 1
+    return total
 sys.exit(0 if len(lines) == 2 and all(width(l) <= limit for l in lines) else 1)' "$1"
 }
 status_line_plain() { # output on stdin -> its text with no colours or links
@@ -225,8 +232,9 @@ status_line_render_resets() { # <renderer>
   status_line_fits 90 <<<"$out" && status_line_plain <<<"$out" | tail -n 1 | grep -F '1h23m' | grep -qF '3d11h'
 }
 # Inputs that once ran past the edge, at every width down to 20 columns: a
-# Japanese branch, a directory of emoji, a worktree under a long path with a
-# long branch, and a long model name with every option on.
+# Japanese branch, a directory of emoji, one of emoji with U+FE0F, a worktree
+# under a long path with a long branch, and a long model name with every
+# option on.
 status_line_render_fits() { # <renderer>
   local columns
   local cjk="# branch.oid 0123456789abcdef
@@ -243,6 +251,8 @@ status_line_render_fits() { # <renderer>
       | .worktree.name = "agent-a1b2c3d4-statusline-fix-renamed"' "$long_branch" | status_line_fits "$columns" || return 1
     status_line_render "$1" "$columns" '.model.display_name = "Opus 5.5 (1M context)" | .effort.level = "xhigh" | .fast_mode = true' \
       "$status_line_counts" | status_line_fits "$columns" || return 1
+    status_line_render "$1" "$columns" '.workspace.current_dir = "/home/u/" + ([range(20)] | map("\u2764\ufe0f") | join(""))' \
+      "$status_line_counts" | status_line_fits "$columns" || return 1
   done
 }
 # Under a long worktree path at 80 columns, the directory is shortened before
@@ -250,6 +260,17 @@ status_line_render_fits() { # <renderer>
 status_line_render_worktree() { # <renderer>
   status_line_render "$1" 80 '.workspace.current_dir = "/home/u/repos/github.com/paveg/dotfiles/.claude/worktrees/agent-a1b2c3d4-statusline-fix-for-the-long-name-1"
     | .worktree.name = "agent-a1b2c3d4-statusline-fix-for-the-long-name-1"' "$status_line_head" | status_line_plain | head -n 1 | grep -qF 'main ⇡3 ⇣2'
+}
+# Fields of another type than Claude Code sends leave their segments out;
+# the renderer still draws two lines, and so it does for input that is not
+# an object.
+status_line_render_types() { # <renderer>
+  local input
+  for input in '{"effort": "high", "model": "Opus", "pr": 5, "worktree": "x", "cost": "1", "rate_limits": "x",
+      "context_window": 3, "workspace": "/x", "prompt_cache": "y"}' '[]' '"text"'; do
+    jq -r --argjson cols 80 --argjson now 1000000 --arg home /home/u --rawfile git <(printf '%s' "$status_line_head") \
+      -f "$1" <<<"$input" | status_line_fits 80 || return 1
+  done
 }
 status_line_render_cold() { # <renderer>   a warm cache past its expiry is cold
   status_line_render "$1" 200 '.prompt_cache.expires_at = 999000' "$status_line_head" | status_line_plain | tail -n 1 | grep -qF cold
@@ -313,6 +334,8 @@ status_line_cache_age() { # <settings-file>
   touch "$dir/u1"
   sl_run "$1" "$dir" age | grep -qF '?1' || return 1
   touch "$dir/u2"
+  # Dated now, so a slow runner still finds it fresh.
+  for file in $(sl_cache_files age); do touch "$file"; done
   sl_run "$1" "$dir" age | grep -qF '?1' || return 1
   for file in $(sl_cache_files age); do touch -t 200001010000 "$file"; done
   sl_run "$1" "$dir" age | grep -qF '?2' || return 1
@@ -323,10 +346,36 @@ status_line_cache_age() { # <settings-file>
   [[ $(mode_of "$(sl_cache_files age)") == -rw------- ]] || return 1
   [[ -z $(find "$status_line_cache" -type f ! -name '*.git') ]]
 }
-# An XDG_RUNTIME_DIR that cannot be written leaves the cache to TMPDIR.
+# An XDG_RUNTIME_DIR that does not exist, or that exists and cannot be
+# written, leaves the cache to TMPDIR. Root writes anywhere, so the second
+# case holds only for another user.
 status_line_cache_xdg() { # <settings-file>
+  local read_only=$work_dir/status-line-read-only
   sl_run "$1" "$work_dir/status-line-one" xdg XDG_RUNTIME_DIR="$work_dir/no-such-dir" | grep -qF branch-one &&
-    [[ -n $(sl_cache_files xdg) ]]
+    [[ -n $(sl_cache_files xdg) ]] || return 1
+  [[ $(id -u) == 0 ]] && return 0
+  mkdir -p "$read_only" && chmod 555 "$read_only"
+  sl_run "$1" "$work_dir/status-line-one" xdg-ro XDG_RUNTIME_DIR="$read_only" | grep -qF branch-one &&
+    [[ -n $(sl_cache_files xdg-ro) ]]
+}
+# A directory where the cache file goes: the status still reaches the line.
+status_line_cache_blocked() { # <settings-file>
+  local dir=$work_dir/status-line-one key
+  key=$(printf '%s' "$dir" | cksum | cut -d ' ' -f 1)
+  mkdir -p "$status_line_cache/claude-statusline-blocked-$key.git"
+  sl_run "$1" "$dir" blocked | grep -qF branch-one
+}
+# A render that writes the cache removes this session's files for other
+# directories and partial files once 10 seconds old, and any session's
+# files once a day old; it keeps younger ones, which another render may be
+# reading.
+status_line_cache_sweep() { # <settings-file>
+  local f=$status_line_cache/claude-statusline
+  touch "$f-sweep-1.git" "$f-sweep-2.git.abcdef" "$f-gone-3.git" "$f-young-4.git"
+  touch -t 200001010000 "$f-sweep-1.git" "$f-sweep-2.git.abcdef" "$f-gone-3.git"
+  touch "$f-sweep-5.git"
+  sl_run "$1" "$work_dir/status-line-two" sweep | grep -qF branch-two || return 1
+  [[ ! -e $f-sweep-1.git && ! -e $f-sweep-2.git.abcdef && ! -e $f-gone-3.git && -e $f-young-4.git && -e $f-sweep-5.git ]]
 }
 # A directory with a backslash and a tab in its name.
 status_line_odd_dir() { # <settings-file>
@@ -405,6 +454,8 @@ check status-line-fits "a Japanese branch, an emoji directory, a long worktree o
   status_line_render_fits "$renderer"
 check status-line-worktree "under a long worktree path at 80 columns, line one drops the git counts rather than shorten the directory" \
   status_line_render_worktree "$renderer"
+check status-line-types "a field of another type, or input that is not an object, blanks the status line" \
+  status_line_render_types "$renderer"
 check status-line-cold "a warm cache past its expiry is not drawn as cold" status_line_render_cold "$renderer"
 check status-line-clean "an escape in the directory or model name reaches the terminal" status_line_render_clean "$renderer"
 check status-line-big "with 24,000 untracked files the status line does not draw them" status_line_big "$work_dir/personal/.claude/settings.json"
@@ -412,8 +463,12 @@ check status-line-cache-dirs "one session in a second repository within 5 second
   status_line_cache_dirs "$work_dir/personal/.claude/settings.json"
 check status-line-cache-age "the git cache is not kept for 5 seconds, is kept longer, trusts a future time, is readable by others, or leaves a file behind" \
   status_line_cache_age "$work_dir/personal/.claude/settings.json"
-check status-line-cache-xdg "with an XDG_RUNTIME_DIR that cannot be written, the cache does not fall back to TMPDIR" \
+check status-line-cache-xdg "with an XDG_RUNTIME_DIR that does not exist or cannot be written, the cache does not fall back to TMPDIR" \
   status_line_cache_xdg "$work_dir/personal/.claude/settings.json"
+check status-line-cache-blocked "a directory at the cache file's path blanks line one" \
+  status_line_cache_blocked "$work_dir/personal/.claude/settings.json"
+check status-line-cache-sweep "a render that writes the cache does not remove old files, or removes ones under 10 seconds old" \
+  status_line_cache_sweep "$work_dir/personal/.claude/settings.json"
 check status-line-odd-dir "a directory with a backslash and a tab in its name draws no branch" \
   status_line_odd_dir "$work_dir/personal/.claude/settings.json"
 check status-line-no-locks "a render rewrites the index" status_line_no_locks "$work_dir/personal/.claude/settings.json"
