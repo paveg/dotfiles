@@ -1,0 +1,105 @@
+# abx abbreviations (https://github.com/paveg/abx#configuration). Space, Enter,
+# `;`, `|` or `&` expands a key typed in command position, so the full command
+# is what runs and what atuin records. No key may be a command, a builtin or
+# a reserved word: tests/shell.sh checks that on the Nix profile's commands.
+# `abx add` and `abx rm` edit this file through the link.
+
+[[abbr]]
+key = "b"
+expand = "bat"
+
+[[abbr]]
+key = "dsw"
+expand = "dots-switch"
+
+[[abbr]]
+key = "g"
+expand = "git"
+
+[[abbr]]
+key = "ga"
+expand = "git add"
+
+[[abbr]]
+key = "gaa"
+expand = "git add --all"
+
+[[abbr]]
+key = "gb"
+expand = "git branch"
+
+[[abbr]]
+key = "gc"
+expand = "git commit"
+
+[[abbr]]
+key = "gcm"
+expand = "git commit -m"
+
+[[abbr]]
+key = "gco"
+expand = "git checkout"
+
+[[abbr]]
+key = "gcb"
+expand = "git checkout -b"
+
+[[abbr]]
+key = "gd"
+expand = "git diff"
+
+[[abbr]]
+key = "gds"
+expand = "git diff --staged"
+
+[[abbr]]
+key = "gf"
+expand = "git fetch"
+
+[[abbr]]
+key = "gl"
+expand = "git log --oneline -20"
+
+[[abbr]]
+key = "gp"
+expand = "git push"
+
+[[abbr]]
+key = "gpl"
+expand = "git pull"
+
+[[abbr]]
+key = "gst"
+expand = "git status"
+
+[[abbr]]
+key = "gsw"
+expand = "git switch"
+
+[[abbr]]
+key = "gswc"
+expand = "git switch -c"
+
+[[abbr]]
+key = "k"
+expand = "kubectl"
+
+[[abbr]]
+key = "la"
+expand = "eza -la --git"
+
+[[abbr]]
+key = "lg"
+expand = "lazygit"
+
+[[abbr]]
+key = "ll"
+expand = "eza -l --git"
+
+[[abbr]]
+key = "lt"
+expand = "eza --tree --level=2"
+
+[[abbr]]
+key = "v"
+expand = "nvim"
