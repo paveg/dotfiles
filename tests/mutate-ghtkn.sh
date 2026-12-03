@@ -129,6 +129,134 @@ expect_caught 'no-app-file no-app-file-skips-ghtkn empty-app-file empty-app-file
 expect_caught app-from-xdg-config-home 'the wrapper reads gh-app from ~/.config whatever XDG_CONFIG_HOME says' \
   "$wrapper" 'app_file=${XDG_CONFIG_HOME:-$HOME/.config}/ghtkn/gh-app' 'app_file=$HOME/.config/ghtkn/gh-app'
 
+expect_caught op-run-args 'a `*` line is read as an owner named `*`' \
+  "$wrapper" "[[ \$for_owner == '*' ]]" "[[ \$for_owner == '+' ]]"
+
+expect_caught owner-line-beats-any-owner 'a `*` line before an owner line wins over it' \
+  "$wrapper" '[[ -n $any_owner ]] || any_owner=$for_app' 'chosen=$for_app && break'
+
+expect_caught no-owner-ignores-any-owner 'a command with no owner gets the `*` line' \
+  "$wrapper" '[[ -n $owner && -n $for_app ]] || continue' '[[ -n $for_app ]] || continue'
+
+expect_caught 'op-run-args uses-reference:issue_close_4 uses-reference:pr_create' 'writes never reach op' \
+  "$wrapper" '&& uses_app "$@"; then' '&& { uses_app "$@" || true; }; then'
+
+expect_caught 'uses-app:pr_view_1 uses-app:issue_list uses-app:repo_clone_someone-else/x' 'no subcommand counts as a read' \
+  "$wrapper" $'  view | list | status | diff | checks | watch | download | get | clone | checkout | field-list | item-list) return 0 ;;\n' ''
+
+expect_caught 'uses-app:pr_status uses-app:pr_diff_1 uses-app:pr_checks_1' 'status, diff and checks count as writes' \
+  "$wrapper" 'view | list | status | diff | checks | watch' 'view | list | watch'
+
+expect_caught 'uses-app:run_watch_2 uses-app:run_download_2 uses-app:variable_get_X' 'watch, download and get count as writes' \
+  "$wrapper" '| watch | download | get | clone' '| clone'
+
+expect_caught 'uses-app:pr_checkout_1 uses-app:project_field-list_1 uses-app:project_item-list_1' \
+  'checkout, field-list and item-list count as writes' \
+  "$wrapper" '| clone | checkout | field-list | item-list)' '| clone)'
+
+expect_caught 'uses-app:auth_token uses-app:auth_setup-git auth-token-gets-app' \
+  'auth gets the reference, so gh auth token prints it' \
+  "$wrapper" '  auth | search | status | browse) return 0 ;;' '  search | status | browse) return 0 ;;'
+
+expect_caught 'uses-app:status_--org_x uses-app:browse_4 uses-app:search_issues_x' 'status, browse and search count as writes' \
+  "$wrapper" '  auth | search | status | browse) return 0 ;;' '  auth) return 0 ;;'
+
+expect_caught 'uses-app:issue_close_4_-h' '-h is not read as help' \
+  "$wrapper" '[[ ($arg == -h || $arg == --help) && (' '[[ ($arg == --help) && ('
+
+expect_caught uses-reference:issue_comment_4_-b_x_--_y_--help 'a --help after gh'"'"'s -- is read as help' \
+  "$wrapper" $'    [[ $arg != -- ]] || break\n' ''
+
+expect_caught 'uses-app:pr uses-app:issue' 'a command group with no subcommand counts as a write' \
+  "$wrapper" $'| variable | workflow) return 0 ;;\n    esac\n    return 1' $'| variable | workflow) return 1 ;;\n    esac\n    return 1'
+
+expect_caught 'uses-reference:closeit uses-reference:closeit_-R_someone-else/x' 'an alias with no subcommand counts as help' \
+  "$wrapper" $'    esac\n    return 1\n  fi' $'    esac\n    return 0\n  fi'
+
+expect_caught 'uses-reference:issue_comment_4_--body_-h uses-reference:issue_create_--title_--help_--body_x' \
+  'a -h that is the value of a flag counts as help' \
+  "$wrapper" '($prev != -* || $prev == -*=*)' '(-n $prev || $prev == -*=*)'
+
+expect_caught 'uses-app:issue_comment_4_--body=x_-h' 'a flag written with = takes the -h after it as its value' \
+  "$wrapper" '($prev != -* || $prev == -*=*)' '$prev != -*'
+
+expect_caught 'uses-app:ext_list uses-app:extension_install_x' 'extension and ext count as writes' \
+  "$wrapper" $'  extension | ext)\n    [[ $sub != exec ]]' $'  extension | ext)\n    false'
+
+expect_caught 'uses-reference:extension_exec_foo uses-reference:ext_exec_foo' 'gh extension exec counts as a read' \
+  "$wrapper" $'  extension | ext)\n    [[ $sub != exec ]]' $'  extension | ext)\n    true'
+
+expect_caught 'uses-reference:issue_--title_view_create uses-reference:issue_-t_list_create' \
+  'a flag before the subcommand hides that its value is taken for the subcommand' \
+  "$wrapper" $'    elif [[ $arg != -R?* && $arg != --repo=* && $cmd != extension && $cmd != ext ]]; then\n      return 1\n' $'    elif false; then\n      :\n'
+
+expect_caught 'uses-app:pr_-Rsomeone-else/x_view_1 uses-app:pr_--repo=someone-else/x_view_1' \
+  'an attached -R before the subcommand counts as an unknown flag' \
+  "$wrapper" '$arg != -R?* && $arg != --repo=* && $cmd' '$cmd'
+
+expect_caught uses-reference:api_graphql_--input=q.json 'gh api --input=FILE leaves the GraphQL query unseen' \
+  "$wrapper" '    --input=*) fields=1 from_file=1 ;;' '    --input=*) fields=1 ;;'
+
+expect_caught 'owner-from-attached-repo-flag owner-from-repo-flag-with-equals' 'the wrapper ignores -RVALUE' \
+  "$wrapper" $'  -R?*)\n    repo=${args[i]#-R}' $'  -R?*)\n    repo='
+
+expect_caught owner-from-repo-flag-with-equals 'the = of -R=VALUE stays in the owner' \
+  "$wrapper" $'    repo=${repo#=}\n' ''
+
+expect_caught uses-reference:label_clone_cli/cli 'gh label clone counts as a read' \
+  "$wrapper" '[[ "$cmd $sub" != "label clone" ]] || return 1' 'true'
+
+expect_caught 'uses-app:pr_-R_someone-else/x_view_1' 'the value of -R is read as the subcommand' \
+  "$wrapper" 'elif [[ $arg == -R || $arg == --repo ]]; then' 'elif false; then'
+
+expect_caught 'uses-reference:api_-X_POST_repos/x/issues uses-reference:api_--method=PATCH_repos/x uses-reference:api_--method_PUT_repos/x' \
+  'gh api reads whatever its method' \
+  "$wrapper" '[[ ${method^^} == GET && -z $fields ]]' '[[ -n ${method^^} && -z $fields ]]'
+
+expect_caught uses-app:api_-X_get_repos/x 'methods are matched by case' \
+  "$wrapper" '[[ ${method^^} == GET && -z $fields ]]' '[[ $method == GET && -z $fields ]]'
+
+expect_caught 'uses-reference:api_repos/x/issues_-f_title=x uses-reference:api_repos/x_-F_title=x uses-reference:api_repos/x_--field_title=x uses-reference:api_repos/x_--raw-field=title=x' \
+  'gh api with a field counts as a read' \
+  "$wrapper" '[[ ${method^^} == GET && -z $fields ]]' '[[ ${method^^} == GET && -z ${fields#1} ]]'
+
+expect_caught 'uses-reference:api_repos/x_-iF_title=x uses-reference:api_repos/x_-if_title=x uses-reference:api_-iXPOST_x' \
+  'only the first of several short flags in one argument is read' \
+  "$wrapper" 'cluster=${arg#-}' 'cluster=${arg:1:1}'
+
+expect_caught 'uses-reference:api_-XDELETE_x uses-reference:api_-iXPOST_x' 'a method joined to -X is dropped' \
+  "$wrapper" 'method=${cluster#=}' 'method=GET'
+
+expect_caught uses-reference:api_-q_graphql_-X_POST_repos/x 'the value of -q is read as the endpoint' \
+  "$wrapper" '        X | f | F | H | p | q | t)' '        X | f | F)'
+
+expect_caught 'uses-reference:api_graphql_-F_query=@q.graphql uses-reference:api_graphql_--input_q.json' \
+  'a GraphQL query from a file or stdin counts as a read' \
+  "$wrapper" '[[ -z $mutation && -z $from_file ]]' '[[ -z $mutation && -z ${from_file#1} ]]'
+
+expect_caught 'uses-reference:api_graphql_-f_query=mutation{x} uses-reference:graphql-mutation-after-a-space uses-reference:api_graphql_--raw-field=query=mutation{x}' \
+  'a GraphQL mutation counts as a read' \
+  "$wrapper" '[[ -z $mutation && -z $from_file ]]' '[[ -z ${mutation#1} && -z $from_file ]]'
+
+expect_caught uses-reference:api_graphql_-F_query=@q.graphql 'a field read from a file is not seen' \
+  "$wrapper" $'    [[ $arg != *=@* ]] || from_file=1\n' ''
+
+expect_caught 'uses-reference:api_graphql_--input_q.json uses-reference:api_repos/x_--input_body.json' \
+  'gh api --input counts as a read' \
+  "$wrapper" '    --input) fields=1 from_file=1 value=other ;;' '    --input) value=other ;;'
+
+expect_caught reference-without-op 'the wrapper runs on with no op on PATH' \
+  "$wrapper" $'  if ! command -v op >/dev/null; then\n' $'  if false; then\n'
+
+expect_caught op-run-args 'op run masks gh'"'"'s output, so gh loses its terminal' \
+  "$wrapper" 'op run --no-masking --' 'op run --'
+
+expect_caught op-run-args 'op run gets no reference to resolve' \
+  "$wrapper" 'GH_TOKEN=$app exec op run' 'exec op run'
+
+expect_caught op-status-kept 'the status of op run is dropped' \
+  "$wrapper" 'GH_TOKEN=$app exec op run --no-masking -- "$gh" "$@"' 'GH_TOKEN=$app op run --no-masking -- "$gh" "$@" || :; exit 0'
+
 render=nix/ghtkn-render.sh
 expect_caught 'render-signed-out render-changed-signed-out-keeps-file' 'the render writes while op is signed out' \
   "$render" $'"$op" whoami >/dev/null 2>&1 || skip "1Password is not signed in"\n' ''
@@ -203,6 +331,9 @@ expect_caught template-agent-backend 'the template leaves ghtkn on its default k
   home/.config/ghtkn/ghtkn.personal.yaml.tpl $'backend:\n  type: agent\n' ''
 
 expect_caught template-has-gh-app 'gh-app.personal names an app the template does not define' \
-  home/.config/ghtkn/gh-app.personal 'paveg/write' 'paveg/read'
+  home/.config/ghtkn/gh-app.personal $'paveg/write\npaveg ' $'paveg/read\npaveg '
+
+expect_caught template-has-owner-apps 'an owner line of gh-app.personal names an app the template does not define' \
+  home/.config/ghtkn/gh-app.personal $'\npaveg paveg/write\n' $'\npaveg paveg/read\n'
 
 mutate_finish
