@@ -79,17 +79,19 @@ mode_of() { # <file>
   ls -l "$1" 2>/dev/null | cut -c1-10
 }
 
-# The status line as settings.json names it: a store wrapper that runs
-# claude-powerline with a configuration from the store. It is run at 80
-# columns with the context window and both rate limits filled in, in a
-# repository on a branch of 40 characters with an upstream, one commit ahead
-# and dirty. With no PATH, as a GUI-started Claude Code may run it, it must
-# draw two lines of 80 columns or fewer: the branch on line one, the model,
-# context and both limits on line two (a git that is not found draws the
-# branch as "detached"). On a terminal that names 256 colours, with
-# COLORTERM=truecolor and without it as over SSH, every segment must be on
-# a 24-bit background with #1a1b26 text.
-status_line_re='^/nix/store/[a-z0-9]+-claude-powerline/bin/claude-powerline$'
+# The status line as settings.json names it: the claude-statusline store
+# script. It is run in a repository on a branch of 40 characters with an
+# upstream, one commit ahead and dirty, with an open PR, the context window,
+# both rate limits, a warm prompt cache and the session cost in its input.
+# With no PATH, as a GUI-started Claude Code may run it, it must draw two
+# lines that each fit in COLUMNS - 4 (the docs' margin) at 120, 90, 80 and 60
+# columns: line one the branch (cut to fit if need be) and how far ahead it
+# is, line two the context and both limits; at 120 columns the reset times,
+# the cache's time left and the cost too, and at 90 the reset times (a
+# 90-column terminal is the narrowest that must show them). A git that is not
+# found draws no branch. Every colour must be 24-bit, so that a TERM naming
+# 256 colours, as over SSH, changes nothing.
+status_line_re='^/nix/store/[a-z0-9]+-claude-statusline/bin/claude-statusline$'
 status_line_repo=$work_dir/status-line-repo
 status_line_branch=feature/PAV-123-flat-classic-prompt-line
 status_line_git() { # <git-arg>...
@@ -97,7 +99,7 @@ status_line_git() { # <git-arg>...
     git -c user.name=agents-test -c user.email=agents-test@example.invalid -c commit.gpgsign=false \
     -C "$status_line_repo" "$@" >/dev/null 2>>"$work_dir/status-line-git.err"
 }
-mkdir -p "$status_line_repo" "$work_dir/status-line-git-home"
+mkdir -p "$status_line_repo" "$work_dir/status-line-git-home" "$work_dir/status-line-tmp"
 status_line_git -c init.defaultBranch="$status_line_branch" init -q
 echo one >"$status_line_repo/file"
 status_line_git add file
@@ -109,56 +111,326 @@ status_line_git branch -q --set-upstream-to="origin/$status_line_branch"
 echo two >>"$status_line_repo/file"
 status_line_git commit -q -a -m two
 echo three >>"$status_line_repo/file"
-status_line_input=$(jq -nc --arg dir "$status_line_repo" --argjson now "$(date +%s)" '{
+# The times are from the moment of each run, so a slow run reads the same.
+status_line_input() {
+  jq -nc --arg dir "$status_line_repo" --argjson now "$(date +%s)" '{
   session_id: "agents-test", cwd: $dir, workspace: {current_dir: $dir},
-  model: {id: "claude-test", display_name: "Status Line Test"},
+  model: {id: "claude-test", display_name: "Opus 5.5"}, effort: {level: "high"},
   context_window: {total_input_tokens: 84000, total_output_tokens: 9000, context_window_size: 200000,
     used_percentage: 42, remaining_percentage: 58,
     current_usage: {input_tokens: 4000, output_tokens: 1200, cache_creation_input_tokens: 20000, cache_read_input_tokens: 60000}},
-  rate_limits: {five_hour: {used_percentage: 37, resets_at: ($now + 7260)},
-    seven_day: {used_percentage: 61, resets_at: ($now + 259260)}}
-}')
-status_line_out() { # <settings-file> <env>...
+  rate_limits: {five_hour: {used_percentage: 37, resets_at: ($now + 7290)},
+    seven_day: {used_percentage: 61, resets_at: ($now + 259290)}},
+  prompt_cache: {warm: true, ttl: "1h", expires_at: ($now + 2910)},
+  cost: {total_cost_usd: 3.2},
+  pr: {number: 123, url: "https://example.invalid/pull/123", review_state: "approved"}
+}'
+}
+status_line_out() { # <settings-file> <columns> <env>...
   local command
   command=$(jq -er '.statusLine | select(.type == "command") | .command' "$1") || return 1
   [[ $command =~ $status_line_re ]] || return 1
-  (cd "$status_line_repo" && env -i HOME="$work_dir" COLUMNS=80 "${@:2}" "$command" <<<"$status_line_input")
+  (cd "$status_line_repo" && env -i HOME="$work_dir" TMPDIR="$work_dir/status-line-tmp" COLUMNS="$2" "${@:3}" \
+    "$command" <<<"$(status_line_input)")
 }
 status_line_draws() { # <settings-file>
-  local out
-  out=$(status_line_out "$1") || return 1
-  # The width of each line in characters once its colours are gone; jq counts
-  # them the same in any locale.
-  jq -Rse --arg esc $'\e' --arg branch "$status_line_branch" '
-    [split("\n")[] | select(. != "") | gsub($esc + "\\[[0-9;]*m"; "")] as $lines
-    | ($lines | length) == 2 and all($lines[]; length <= 80)
-      and ($lines[0] | contains($branch + " ↑1") and (contains("Status Line Test") | not))
-      and ($lines[1] | contains("Status Line Test") and contains("84,000") and contains("37%") and contains("61%"))' <<<"$out" >/dev/null
+  local out columns
+  for columns in 120 90 80 60; do
+    out=$(status_line_out "$1" "$columns") || return 1
+    # Each line as it shows: colours and links take no columns, and jq counts
+    # the icons as one each in any locale, as the terminal draws them.
+    jq -Rse --arg esc $'\e' --arg branch "$status_line_branch" --argjson columns "$columns" '
+      [split("\n")[] | select(. != "")
+       | gsub($esc + "\\[[0-9;]*m"; "") | gsub($esc + "\\]8;;[^" + $esc + "]*" + $esc + "\\\\"; "")] as $lines
+      | ($lines | length) == 2 and all($lines[]; length <= $columns - 4)
+        and ($lines[0] | contains($branch[0:12]) and contains("⇡1"))
+        and ($lines[1] | contains("42%") and contains("37%") and contains("61%"))
+        and (if $columns == 120 then ($lines[0] | contains($branch + " ⇡1") and contains("#123"))
+               and ($lines[1] | contains("Opus 5.5") and contains("high") and contains("2h01m")
+                    and contains("3d00h") and contains("48m") and contains("$3.20"))
+             elif $columns == 90 then $lines[1] | contains("2h01m") and contains("3d00h")
+             else true end)' <<<"$out" >/dev/null || return 1
+  done
 }
-# Each run of text that is not blank is drawn with the styles written right
-# before it, after the last reset: a 24-bit background, and #1a1b26 as the
-# last foreground; nothing falls back to the 256-colour palette.
 status_line_colours() { # <settings-file>
   local out colorterm
   for colorterm in COLORTERM=truecolor ''; do
-    out=$(status_line_out "$1" TERM=xterm-256color ${colorterm:+"$colorterm"}) || return 1
-    jq -Rse '
-      (test("\u001b\\[[34]8;5;") | not)
-      and ([scan("((?:\u001b\\[[0-9;]*m)+)([^\u001b]*)") | select(.[1] | test("\\S"))
-            | .[0] | split("\u001b[0m") | last
-            | test("\u001b\\[48;2;") and ([scan("\u001b\\[38;[0-9;]*m")] | last == "\u001b[38;2;26;27;38m")]
-           | length >= 6 and all)' <<<"$out" >/dev/null || return 1
+    out=$(status_line_out "$1" 90 TERM=xterm-256color ${colorterm:+"$colorterm"}) || return 1
+    jq -Rse '[scan("\u001b\\[[0-9;]*m")] | length >= 10 and all(. == "\u001b[0m" or test("^\u001b\\[38;2;[0-9]+;[0-9]+;[0-9]+m$"))' \
+      <<<"$out" >/dev/null || return 1
   done
 }
-# Only the segments that price a transcript fetch anything, so none of them
-# may be on in any line of the configuration the wrapper passes.
-status_line_offline() { # <settings-file>
-  local command config
+
+# The renderer and the script on their own, once, through the command the
+# personal settings.json names. Widths are measured here, not by the
+# renderer: colours and OSC 8 links take no columns, East Asian Wide and
+# Fullwidth characters two, and so a one-column character with U+FE0F after
+# it, combining marks and format characters none.
+status_line_fits() { # <columns>   output on stdin: two lines, each within columns - 4
+  python3 -I -c '
+import re, sys, unicodedata
+limit = int(sys.argv[1]) - 4
+lines = [l for l in sys.stdin.read().split("\n") if l]
+def width(s):
+    s = re.sub(r"\x1b\[[0-9;]*m", "", s)
+    s = re.sub(r"\x1b\]8;;[^\x1b]*\x1b\\", "", s)
+    # A one-column character followed by U+FE0F is drawn as a two-column emoji.
+    total = 0
+    for i, c in enumerate(s):
+        if c == "\ufe0f":
+            total += 1 if i > 0 and unicodedata.east_asian_width(s[i - 1]) not in "WF" else 0
+        elif unicodedata.category(c) not in ("Mn", "Me", "Cf"):
+            total += 2 if unicodedata.east_asian_width(c) in "WF" else 1
+    return total
+sys.exit(0 if len(lines) == 2 and all(width(l) <= limit for l in lines) else 1)' "$1"
+}
+status_line_plain() { # output on stdin -> its text with no colours or links
+  jq -Rr 'gsub("\u001b\\[[0-9;]*m"; "") | gsub("\u001b\\]8;;[^\u001b]*\u001b\\\\"; "")'
+}
+status_line_renderer() { # <settings-file> -> the store path of statusline.jq
+  local command
   command=$(jq -er '.statusLine.command' "$1") || return 1
-  [[ $command =~ $status_line_re ]] || return 1
-  config=$(grep -oE -- '--config=/nix/store/[a-z0-9]+-claude-powerline\.json' "$command" | cut -d= -f2) || return 1
-  jq -e '[.display.lines[]?.segments | to_entries[] | select((.key | IN("session", "today", "month")) and .value.enabled != false)] == []' \
-    "$config"
+  grep -oE '/nix/store/[a-z0-9]+-statusline\.jq' "$command" | head -n 1
+}
+# A session at a fixed time, 1000000: the 5-hour limit resets in 1h23m, the
+# 7-day one in 3d11h, and the cache expires in 33m.
+status_line_base='{"session_id": "render", "workspace": {"current_dir": "/home/u/repos/x"},
+  "model": {"display_name": "Opus 5.5"}, "effort": {"level": "high"}, "context_window": {"used_percentage": 43},
+  "rate_limits": {"five_hour": {"used_percentage": 30, "resets_at": 1005000},
+    "seven_day": {"used_percentage": 90, "resets_at": 1300000}},
+  "prompt_cache": {"warm": true, "expires_at": 1002000}, "cost": {"total_cost_usd": 1.23},
+  "pr": {"number": 7, "url": "https://example.invalid/7", "review_state": "approved"}}'
+status_line_head=$'# branch.oid 0123456789abcdef\n# branch.head main\n# branch.ab +3 -2'
+status_line_counts="$status_line_head"$'
+1 M. N... 100644 100644 100644 a a f1
+1 .M N... 100644 100644 100644 a a f2
+1 MM N... 100644 100644 100644 a a f3
+u UU N... 100644 100644 100644 100644 a a a f4
+? n1
+? n2'
+status_line_render() { # <renderer> <columns> <jq-edit> <git-status>
+  jq -c "$3" <<<"$status_line_base" | jq -r --argjson cols "$2" --argjson now 1000000 --arg home /home/u \
+    --rawfile git <(printf '%s' "$4") -f "$1"
+}
+# Every count and its sign, from porcelain v2: staged M. and MM, unstaged .M
+# and MM, a conflict, two untracked, three ahead, two behind.
+status_line_render_counts() { # <renderer>
+  status_line_render "$1" 120 . "$status_line_counts" | status_line_plain | head -n 1 | grep -qF 'main ⇡3 ⇣2 ✗1 +2 ~2 ?2'
+}
+status_line_render_pr() { # <renderer>   the review state's icon: U+F00C approved, U+F00D changes requested
+  status_line_render "$1" 120 . "$status_line_head" | jq -Rse 'contains([61452] | implode)' >/dev/null &&
+    status_line_render "$1" 120 '.pr.review_state = "changes_requested"' "$status_line_head" |
+    jq -Rse 'contains([61453] | implode)' >/dev/null
+}
+# At 90 columns the reset times show even with every segment at its widest:
+# xhigh, fast mode, three gauges at 100% and a cache over an hour.
+status_line_render_resets() { # <renderer>
+  local out
+  out=$(status_line_render "$1" 90 '.effort.level = "xhigh" | .fast_mode = true | .context_window.used_percentage = 100
+    | .rate_limits.five_hour.used_percentage = 100 | .rate_limits.seven_day.used_percentage = 100
+    | .prompt_cache.expires_at = 1003600' "$status_line_counts") || return 1
+  status_line_fits 90 <<<"$out" && status_line_plain <<<"$out" | tail -n 1 | grep -F '1h23m' | grep -qF '3d11h'
+}
+# Inputs that once ran past the edge, at every width down to 20 columns: a
+# Japanese branch, a directory of emoji, one of emoji with U+FE0F, a worktree
+# under a long path with a long branch, and a long model name with every
+# option on.
+status_line_render_fits() { # <renderer>
+  local columns
+  local cjk="# branch.oid 0123456789abcdef
+# branch.head 機能/ステータスラインを書き直す日本語のブランチ名前テストさらに長くする
+? n1"
+  local long_branch="# branch.oid 0123456789abcdef
+# branch.head worktree-agent-a1b2c3d4-statusline-fix-for-the-long-names
+# branch.ab +12 -3"
+  for columns in 200 120 100 90 80 60 40 30 20; do
+    status_line_render "$1" "$columns" . "$cjk" | status_line_fits "$columns" || return 1
+    status_line_render "$1" "$columns" '.workspace.current_dir = "/home/u/✅⭐✨☕⚡✅⭐✨☕⚡✅⭐✨☕⚡"' "$status_line_counts" |
+      status_line_fits "$columns" || return 1
+    status_line_render "$1" "$columns" '.workspace.current_dir = "/home/u/repos/github.com/paveg/dotfiles/.claude/worktrees/agent-a1b2c3d4-statusline-fix"
+      | .worktree.name = "agent-a1b2c3d4-statusline-fix-renamed"' "$long_branch" | status_line_fits "$columns" || return 1
+    status_line_render "$1" "$columns" '.model.display_name = "Opus 5.5 (1M context)" | .effort.level = "xhigh" | .fast_mode = true' \
+      "$status_line_counts" | status_line_fits "$columns" || return 1
+    status_line_render "$1" "$columns" '.workspace.current_dir = "/home/u/" + ([range(20)] | map("\u2764\ufe0f") | join(""))' \
+      "$status_line_counts" | status_line_fits "$columns" || return 1
+  done
+}
+# Under a long worktree path at 80 columns, the directory is shortened before
+# the git counts go.
+status_line_render_worktree() { # <renderer>
+  status_line_render "$1" 80 '.workspace.current_dir = "/home/u/repos/github.com/paveg/dotfiles/.claude/worktrees/agent-a1b2c3d4-statusline-fix-for-the-long-name-1"
+    | .worktree.name = "agent-a1b2c3d4-statusline-fix-for-the-long-name-1"' "$status_line_head" | status_line_plain | head -n 1 | grep -qF 'main ⇡3 ⇣2'
+}
+# Fields of another type than Claude Code sends leave their segments out;
+# the renderer still draws two lines, and so it does for input that is not
+# an object.
+status_line_render_types() { # <renderer>
+  local input
+  for input in '{"effort": "high", "model": "Opus", "pr": 5, "worktree": "x", "cost": "1", "rate_limits": "x",
+      "context_window": 3, "workspace": "/x", "prompt_cache": "y"}' '[]' '"text"'; do
+    jq -r --argjson cols 80 --argjson now 1000000 --arg home /home/u --rawfile git <(printf '%s' "$status_line_head") \
+      -f "$1" <<<"$input" | status_line_fits 80 || return 1
+  done
+}
+# A warm cache past its expiry is cold; a warm one with no expiry (null) is not.
+status_line_render_cold() { # <renderer>
+  status_line_render "$1" 200 '.prompt_cache.expires_at = 999000' "$status_line_head" | status_line_plain | tail -n 1 | grep -qF cold &&
+    ! status_line_render "$1" 200 '.prompt_cache.expires_at = null' "$status_line_head" | status_line_plain | tail -n 1 | grep -qF cold
+}
+# A directory or model name holding escapes draws them as ?, so only the
+# renderer's own colours and links reach the terminal.
+status_line_render_clean() { # <renderer>
+  status_line_render "$1" 200 '.workspace.current_dir = "/home/u/a\u001b]52;c;eA==\u0007b" | .model.display_name = "x\u0007y\u001b]52;c;eA==\u0007"' \
+    "$status_line_head" | status_line_plain | jq -Rse 'explode | all(. >= 32 or . == 10)' >/dev/null
+}
+
+# The script with an empty environment, as a GUI-started Claude Code runs it,
+# against real repositories; the cache in a directory of its own.
+status_line_cache=$work_dir/status-line-cache
+mkdir -p "$status_line_cache"
+sl_repo() { # <dir> <branch>   a repository with one commit on <branch>
+  mkdir -p "$1"
+  sl_git "$1" -c init.defaultBranch="$2" init -q
+  echo one >"$1/file"
+  sl_git "$1" add file
+  sl_git "$1" commit -q -m one
+}
+sl_git() { # <dir> <git-arg>...
+  env -i HOME="$work_dir/status-line-git-home" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 \
+    git -c user.name=agents-test -c user.email=agents-test@example.invalid -c commit.gpgsign=false \
+    -C "$1" "${@:2}" >/dev/null 2>>"$work_dir/status-line-git.err"
+}
+sl_run() { # <settings-file> <dir> <session> <env>...   -> line one, as text
+  local command
+  command=$(jq -er '.statusLine.command' "$1") || return 1
+  jq -nc --arg dir "$2" --arg sid "$3" '{session_id: $sid, cwd: $dir, workspace: {current_dir: $dir},
+    model: {display_name: "Opus 5.5"}}' |
+    env -i HOME="$work_dir" TMPDIR="$status_line_cache" COLUMNS=200 "${@:4}" "$command" | status_line_plain | head -n 1
+}
+sl_cache_files() { # <session>
+  find "$status_line_cache" -name "claude-statusline-$1-*" -type f
+}
+# 24,000 untracked files make a status of about 1.5 MB, more than macOS takes
+# in all arguments (1 MiB) and Linux in one (128 KiB): the status must reach
+# jq as a file.
+status_line_big() { # <settings-file>
+  local dir=$work_dir/status-line-big
+  sl_repo "$dir" main
+  (cd "$dir" && seq -f 'untracked-file-with-a-name-long-enough-to-pass-the-limit-%06g.txt' 1 24000 | xargs touch)
+  sl_run "$1" "$dir" big | grep -qF 'main ?24000'
+}
+# One session in two repositories, within the cache's 5 seconds: the second
+# shows its own branch.
+status_line_cache_dirs() { # <settings-file>
+  sl_repo "$work_dir/status-line-one" branch-one
+  sl_repo "$work_dir/status-line-two" branch-two
+  sl_run "$1" "$work_dir/status-line-one" dirs | grep -qF branch-one &&
+    sl_run "$1" "$work_dir/status-line-two" dirs | grep -qF branch-two
+}
+# A new file shows only once the cache is 5 seconds old, and a cache dated
+# in the future is not trusted. The cache is the user's alone, and a render
+# leaves no other file behind.
+status_line_cache_age() { # <settings-file>
+  local dir=$work_dir/status-line-age file
+  sl_repo "$dir" main
+  touch "$dir/u1"
+  sl_run "$1" "$dir" age | grep -qF '?1' || return 1
+  touch "$dir/u2"
+  # Dated now, so a slow runner still finds it fresh.
+  for file in $(sl_cache_files age); do touch "$file"; done
+  sl_run "$1" "$dir" age | grep -qF '?1' || return 1
+  for file in $(sl_cache_files age); do touch -t 200001010000 "$file"; done
+  sl_run "$1" "$dir" age | grep -qF '?2' || return 1
+  touch "$dir/u3"
+  for file in $(sl_cache_files age); do touch -t 209901010000 "$file"; done
+  sl_run "$1" "$dir" age | grep -qF '?3' || return 1
+  [[ $(sl_cache_files age | wc -l) -eq 1 ]] || return 1
+  [[ $(mode_of "$(sl_cache_files age)") == -rw------- ]] || return 1
+  [[ -z $(find "$status_line_cache" -type f ! -name '*.git') ]]
+}
+# An XDG_RUNTIME_DIR that does not exist, or that exists and cannot be
+# written, leaves the cache to TMPDIR. Root writes anywhere, so the second
+# case holds only for another user.
+status_line_cache_xdg() { # <settings-file>
+  local read_only=$work_dir/status-line-read-only
+  sl_run "$1" "$work_dir/status-line-one" xdg XDG_RUNTIME_DIR="$work_dir/no-such-dir" | grep -qF branch-one &&
+    [[ -n $(sl_cache_files xdg) ]] || return 1
+  [[ $(id -u) == 0 ]] && return 0
+  mkdir -p "$read_only" && chmod 555 "$read_only"
+  sl_run "$1" "$work_dir/status-line-one" xdg-ro XDG_RUNTIME_DIR="$read_only" | grep -qF branch-one &&
+    [[ -n $(sl_cache_files xdg-ro) ]]
+}
+# A directory where the cache file goes: the status still reaches the line.
+status_line_cache_blocked() { # <settings-file>
+  local dir=$work_dir/status-line-one key
+  key=$(printf '%s' "$dir" | cksum | cut -d ' ' -f 1)
+  mkdir -p "$status_line_cache/claude-statusline-blocked-$key.git"
+  sl_run "$1" "$dir" blocked | grep -qF branch-one
+}
+# A render that writes the cache removes this session's files for other
+# directories and partial files once 10 seconds old, and any session's
+# files once a day old; it keeps younger ones, which another render may be
+# reading.
+status_line_cache_sweep() { # <settings-file>
+  local f=$status_line_cache/claude-statusline
+  touch "$f-sweep-1.git" "$f-sweep-2.git.abcdef" "$f-gone-3.git" "$f-young-4.git"
+  touch -t 200001010000 "$f-sweep-1.git" "$f-sweep-2.git.abcdef" "$f-gone-3.git"
+  touch "$f-sweep-5.git"
+  sl_run "$1" "$work_dir/status-line-two" sweep | grep -qF branch-two || return 1
+  [[ ! -e $f-sweep-1.git && ! -e $f-sweep-2.git.abcdef && ! -e $f-gone-3.git && -e $f-young-4.git && -e $f-sweep-5.git ]]
+}
+# While a lock is held, a render draws the cache it finds, however old, and
+# runs no git; a lock 30 seconds old is a killed render's and is taken over.
+status_line_cache_lock() { # <settings-file>
+  local dir=$work_dir/status-line-lock file
+  sl_repo "$dir" main
+  sl_run "$1" "$dir" lock | grep -qF 'main' || return 1
+  touch "$dir/u1"
+  for file in $(sl_cache_files lock); do touch -t 200001010000 "$file"; done
+  file=$(sl_cache_files lock)
+  mkdir "$file.lock"
+  sl_run "$1" "$dir" lock | grep -qvF '?1' || return 1
+  touch -t 200001010000 "$file.lock"
+  sl_run "$1" "$dir" lock | grep -qF '?1' && [[ ! -e $file.lock ]]
+}
+# A render cancelled with SIGTERM while git runs, as Claude Code cancels one
+# when the next starts, still keeps the status it finishes, and leaves no
+# partial file or lock. The 24,000-file repository makes git slow enough to
+# be caught running.
+status_line_cancel() { # <settings-file>
+  local command pid tries=0
+  command=$(jq -er '.statusLine.command' "$1") || return 1
+  jq -nc --arg dir "$work_dir/status-line-big" '{session_id: "cancel", cwd: $dir, workspace: {current_dir: $dir}}' |
+    env -i HOME="$work_dir" TMPDIR="$status_line_cache" COLUMNS=200 "$command" >/dev/null 2>&1 &
+  pid=$!
+  until [[ -n $(find "$status_line_cache" -name 'claude-statusline-cancel-*.git.*' -type f) ]]; do
+    tries=$((tries + 1))
+    ((tries < 500)) || return 1
+    sleep 0.01
+  done
+  kill -TERM "$pid"
+  wait "$pid"
+  [[ -n $(find "$status_line_cache" -name 'claude-statusline-cancel-*.git' -type f -size +100k) ]] &&
+    [[ -z $(find "$status_line_cache" -name 'claude-statusline-cancel-*' ! -name '*.git') ]]
+}
+# A directory with a backslash and a tab in its name.
+status_line_odd_dir() { # <settings-file>
+  local dir=$work_dir/$'back\\slash\ttab'
+  sl_repo "$dir" odd-branch
+  sl_run "$1" "$dir" odd | grep -qF odd-branch
+}
+# A render never rewrites the index: with a file newer than its entry, a
+# plain `git status` would refresh and write it.
+status_line_no_locks() { # <settings-file>
+  local dir=$work_dir/status-line-locks before after
+  sl_repo "$dir" main
+  # A file whose mtime no longer matches its index entry: git re-reads it,
+  # finds it unchanged, and with optional locks writes the refreshed index.
+  touch -t 200001010000 "$dir/file"
+  before=$(cksum <"$dir/.git/index")
+  sl_run "$1" "$dir" locks | grep -qF main || return 1
+  after=$(cksum <"$dir/.git/index")
+  [[ $before == "$after" ]]
 }
 
 check_settings() { # <side> <settings-file>
@@ -178,12 +450,10 @@ check_settings() { # <side> <settings-file>
     jq -e --arg c "$(hook_path check-reply-language)" \
     '[.hooks.Stop[]? | .hooks[]? | select(.type == "command" and .command == $c)]
      | length == 1 and (.[0] | has("onFailure") | not)' "$file"
-  check "status-line-$side" "the status line is not the claude-powerline store wrapper drawing two lines within 80 columns, the git branch on line one and the model, context and limits on line two, with no PATH" \
+  check "status-line-$side" "the status line is not the claude-statusline store script drawing, with no PATH, two lines within COLUMNS - 4 at 120, 90, 80 and 60 columns, the git branch on line one and the context and both limits on line two, the reset times from 90 columns up" \
     status_line_draws "$file"
-  check "status-line-colours-$side" "with TERM=xterm-256color, with or without COLORTERM=truecolor, a status line segment is not on a 24-bit background with #1a1b26 text" \
+  check "status-line-colours-$side" "with TERM=xterm-256color, with or without COLORTERM=truecolor, the status line draws a colour that is not 24-bit" \
     status_line_colours "$file"
-  check "status-line-offline-$side" "the status line enables a segment that fetches a pricing table (session, today, month)" \
-    status_line_offline "$file"
   check "orca-$side" "Orca's 16 entries are not each present exactly once" \
     jq -e --slurpfile o "$orca" \
     '.hooks as $h | [$o[0].hooks | to_entries[] | .key as $e | .value[] as $g
@@ -209,6 +479,39 @@ check work-example-rules "profiles/work.example adds no deny rule of its own" \
 mkdir -p "$work_dir/personal"
 generate personal personal "$work_dir/personal"
 check_settings personal "$work_dir/personal/.claude/settings.json"
+renderer=$(status_line_renderer "$work_dir/personal/.claude/settings.json")
+check status-line-renderer "the status line command names no statusline.jq in the store" test -f "$renderer"
+check status-line-counts "line one does not draw ahead, behind, conflicts, staged, unstaged and untracked from porcelain v2" \
+  status_line_render_counts "$renderer"
+check status-line-pr-state "line one does not draw the pull request's review state" status_line_render_pr "$renderer"
+check status-line-resets-90 "at 90 columns, with xhigh, fast mode, three gauges at 100% and a cache over an hour, line two drops the reset times or runs past 86 columns" \
+  status_line_render_resets "$renderer"
+check status-line-fits "a Japanese branch, an emoji directory, a long worktree or a long model name runs past COLUMNS - 4 at some width from 200 to 20" \
+  status_line_render_fits "$renderer"
+check status-line-worktree "under a long worktree path at 80 columns, line one drops the git counts rather than shorten the directory" \
+  status_line_render_worktree "$renderer"
+check status-line-types "a field of another type, or input that is not an object, blanks the status line" \
+  status_line_render_types "$renderer"
+check status-line-cold "a warm cache past its expiry is not drawn as cold, or one with no expiry is" status_line_render_cold "$renderer"
+check status-line-clean "an escape in the directory or model name reaches the terminal" status_line_render_clean "$renderer"
+check status-line-big "with 24,000 untracked files the status line does not draw them" status_line_big "$work_dir/personal/.claude/settings.json"
+check status-line-cache-dirs "one session in a second repository within 5 seconds draws the first one's branch" \
+  status_line_cache_dirs "$work_dir/personal/.claude/settings.json"
+check status-line-cache-age "the git cache is not kept for 5 seconds, is kept longer, trusts a future time, is readable by others, or leaves a file behind" \
+  status_line_cache_age "$work_dir/personal/.claude/settings.json"
+check status-line-cache-xdg "with an XDG_RUNTIME_DIR that does not exist or cannot be written, the cache does not fall back to TMPDIR" \
+  status_line_cache_xdg "$work_dir/personal/.claude/settings.json"
+check status-line-cache-blocked "a directory at the cache file's path blanks line one" \
+  status_line_cache_blocked "$work_dir/personal/.claude/settings.json"
+check status-line-cache-sweep "a render that writes the cache does not remove old files, or removes ones under 10 seconds old" \
+  status_line_cache_sweep "$work_dir/personal/.claude/settings.json"
+check status-line-cache-lock "while another render holds the lock, a render runs git, or a stale lock is never taken over" \
+  status_line_cache_lock "$work_dir/personal/.claude/settings.json"
+check status-line-cancel "a render cancelled with SIGTERM while git runs throws the finished status away, or leaves a partial file or lock" \
+  status_line_cancel "$work_dir/personal/.claude/settings.json"
+check status-line-odd-dir "a directory with a backslash and a tab in its name draws no branch" \
+  status_line_odd_dir "$work_dir/personal/.claude/settings.json"
+check status-line-no-locks "a render rewrites the index" status_line_no_locks "$work_dir/personal/.claude/settings.json"
 
 # Work, with the example profile placed where the bootstrap places the real one.
 mkdir -p "$work_dir/work/.config"

@@ -52,29 +52,33 @@ let
       ];
     }
   ];
-  # The status line runs by store path like the hooks: claude-powerline from
-  # nixpkgs, never an `npx` that fetches on every render, with its
-  # configuration from the store too. That configuration leaves out the
-  # segments that price a transcript (session, today, month), the only ones
-  # that fetch anything (a pricing table from GitHub), so it never touches the
-  # network. claude-powerline runs git, ps and tput by name through /bin/sh;
-  # inheritPath = false gives it those from nixpkgs alone, because with no git
-  # found it draws every repository as "detached" with no error.
-  claude-powerline = pkgs.writeShellApplication {
-    name = "claude-powerline";
+  # The status line runs by store path like the hooks: a bash script that
+  # hands the session JSON to a jq renderer, both from the store. It runs
+  # jq, git, coreutils and findutils from nixpkgs alone (inheritPath = false), so a GUI
+  # launch with no PATH still finds git, and it calls nothing that touches
+  # the network: the cost it draws is the session's own estimate from the
+  # JSON. refreshInterval reruns it while the session is idle, so the cache
+  # and rate-limit countdowns keep moving.
+  claude-statusline = pkgs.writeShellApplication {
+    name = "claude-statusline";
     runtimeInputs = [
+      pkgs.jq
       pkgs.git
-      pkgs.ps
-      pkgs.ncurses
+      pkgs.coreutils
+      pkgs.findutils
     ];
     inheritPath = false;
-    text = ''exec ${pkgs.lib.getExe pkgs.claude-powerline} --config=${../home/.claude/claude-powerline.json} "$@"'';
-    meta.description = "Claude Code status line: claude-powerline with its configuration and the tools it runs";
+    text = ''
+      renderer=${../home/.claude/statusline/statusline.jq}
+    ''
+    + builtins.readFile ../home/.claude/statusline/statusline.sh;
+    meta.description = "Claude Code status line: two lines of icons and gauges that fit the terminal width";
   };
   settingsHooks.statusLine = {
     type = "command";
-    command = pkgs.lib.getExe claude-powerline;
+    command = pkgs.lib.getExe claude-statusline;
     padding = 0;
+    refreshInterval = 30;
   };
   settingsHooks.hooks = guardHooks.hooks // {
     Stop = [
@@ -115,5 +119,6 @@ in
     block-sensitive-read
     check-reply-language
     claude-settings
+    claude-statusline
     ;
 }
