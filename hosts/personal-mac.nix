@@ -2,7 +2,11 @@
   system = "aarch64-darwin";
   user = "ryota";
   profile = "personal";
-  packages = pkgs: [ ];
+  # The homelab's Talos node: talosctl, and the yq that talos/pin-cilium-patch.sh needs.
+  packages = pkgs: [
+    pkgs.talosctl
+    pkgs.yq
+  ];
   # Homebrew casks for this Mac alone, on top of those in nix/darwin.nix.
   casks = [
     "claude"
