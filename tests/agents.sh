@@ -791,6 +791,31 @@ check telemetry-local "the personal side did not take telemetry from the local f
 check local-not-work "the work side took telemetry from the local file" \
   jq -e "$no_telemetry_work" "$work_dir/local-work/.claude/settings.json"
 
+# A plugin option that runs a bare `op` from the local file takes this host's
+# CLI by absolute path; other values, and every value without DOTFILES_OP or
+# with one that is not an executable absolute path, stay as written.
+mkdir -p "$work_dir/op-bin" "$work_dir/op-path/.config/dotfiles/claude"
+printf '#!/bin/sh\n' >"$work_dir/op-bin/op.exe"
+chmod +x "$work_dir/op-bin/op.exe"
+op_options='{"password_command": "op read op://v/i/password", "bare": "op", "host": "opal.invalid", "other": "/usr/bin/op read x", "n": 1}'
+echo "{\"pluginConfigs\": {\"p@m\": {\"options\": $op_options}, \"q@m\": {}}}" \
+  >"$work_dir/op-path/.config/dotfiles/claude/settings.local.json"
+op_run() { # <DOTFILES_OP> <name>
+  DOTFILES_OP=$1 "$gen" settings personal "$work_dir/op-path" >/dev/null 2>"$work_dir/$2.err"
+  cp "$work_dir/op-path/.claude/settings.json" "$work_dir/$2.json"
+}
+op_run "$work_dir/op-bin/op.exe" op-resolved
+check op-resolved "a bare op in a plugin option did not become the host's CLI by absolute path" \
+  jq -e --arg op "$work_dir/op-bin/op.exe" '.pluginConfigs["p@m"].options == {password_command: ($op + " read op://v/i/password"),
+    bare: $op, host: "opal.invalid", other: "/usr/bin/op read x", n: 1} and .pluginConfigs["q@m"] == {}' "$work_dir/op-resolved.json"
+op_run op.exe op-missing
+check op-missing "a CLI given by name changed the plugin options or gave no warning" \
+  sh -c 'jq -e --argjson o "$1" ".pluginConfigs[\"p@m\"].options == \$o" "$2" && grep -q "op.exe is not an executable absolute path" "$3"' \
+  _ "$op_options" "$work_dir/op-missing.json" "$work_dir/op-missing.err"
+op_run "" op-unset
+check op-unset "the plugin options changed without DOTFILES_OP" \
+  jq -e --argjson o "$op_options" '.pluginConfigs["p@m"].options == $o' "$work_dir/op-unset.json"
+
 # Work, before the work profile exists: the common file alone, with a warning.
 mkdir -p "$work_dir/no-profile"
 generate no-profile work "$work_dir/no-profile"
@@ -1045,14 +1070,18 @@ for entry in "${host_profiles[@]}"; do
   host=${entry%%:*}
   profile=${entry#*:}
   user=$("${nix_bin[@]}" eval --raw --file "$repo_dir/hosts/$host.nix" user 2>/dev/null)
+  # Personal hosts name their 1Password CLI, as nix/vaults.nix does.
+  op_env=
   if [[ $host == wsl ]]; then
     attr="homeConfigurations.\"$user@wsl\".config.home.activation.claudeSettings.data"
     home=/home/$user
-    want="^ *run $gen_re settings $profile $home *\$"
+    [[ $profile == personal ]] && op_env='env DOTFILES_OP="\$\(command -v op\.exe \|\| echo op\.exe\)" '
+    want="^ *run ${op_env}$gen_re settings $profile $home *\$"
   else
     attr="darwinConfigurations.$host.config.home-manager.users.\"$user\".home.activation.claudeSettings.data"
     home=/Users/$user
-    want="^ *run $gen_re settings $profile $home $dropin_path *\$"
+    [[ $profile == personal ]] && op_env='env DOTFILES_OP=/usr/local/bin/op '
+    want="^ *run ${op_env}$gen_re settings $profile $home $dropin_path *\$"
   fi
   # Quoting aside: escapeShellArg quotes only what needs it.
   text=$("${nix_bin[@]}" eval --raw "path:$repo_dir#$attr" 2>"$work_dir/eval.err" | tr -d "'")
