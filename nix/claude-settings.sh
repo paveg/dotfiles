@@ -151,4 +151,20 @@ herdr_json=$(jq -n --arg command "bash '$home/.claude/hooks/herdr-agent-state.sh
   {hooks: {SessionStart: [{matcher: "^(startup|resume|clear|compact|fork)$",
     hooks: [{type: "command", command: $command, timeout: 10}]}]}}')
 settings=$(merge_layers "${layers[@]}" <(printf '%s\n' "$herdr_json") "$hooks_json" "$orca_json")
+# Plugin options that run the 1Password CLI name it as a bare `op` in the local
+# file, which every personal host shares. The servers run it without a shell
+# and want an absolute path, which differs per host, so the activation puts
+# this host's CLI in DOTFILES_OP and that path goes in its place.
+if [[ -n ${DOTFILES_OP-} ]]; then
+  if [[ $DOTFILES_OP == /* && -f $DOTFILES_OP && -x $DOTFILES_OP ]]; then
+    settings=$(jq --arg op "$DOTFILES_OP" '
+      def resolve: if type == "string" and test("^op( |$)") then $op + .[2:] else . end;
+      if (.pluginConfigs | type) == "object" then
+        .pluginConfigs |= map_values(
+          if type == "object" and (.options | type) == "object" then .options |= map_values(resolve) else . end)
+      else . end' <<<"$settings")
+  else
+    echo "claude-settings: warning: $DOTFILES_OP is not an executable absolute path, so plugin options that run op are left as written" >&2
+  fi
+fi
 write_file "$home/.claude/settings.json" 600 "$settings"
