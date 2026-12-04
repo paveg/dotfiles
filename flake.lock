@@ -7,16 +7,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1796212845,
-        "narHash": "sha256-xHu1uViigEgAdyCH+yn9AcesPU6hhqk545AqvpWMf/g=",
+        "lastModified": 1796295587,
+        "narHash": "sha256-Wz7hXmjW5Bubx/egEP7s0nkLehp8J3LAB+4P/He1fm0=",
         "owner": "paveg",
         "repo": "abx",
-        "rev": "1968f00fe0460dff13938358bbe3e2095f95e139",
+        "rev": "64d94d983f55bf7873af7c3c707e6daa2f33f3f5",
         "type": "github"
       },
       "original": {
         "owner": "paveg",
-        "ref": "v0.3.0",
+        "ref": "v0.4.0",
         "repo": "abx",
         "type": "github"
       }
