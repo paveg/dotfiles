@@ -526,7 +526,8 @@ check work-deny-not-personal "a work-only deny rule reached the personal side" \
 # Permission tiers for unattended runs (ADR 0013). A Bash rule is read as the
 # command text with `*` standing for any text, spaces included; a trailing ` *`
 # that is the rule's only wildcard also matches the bare command, and a
-# trailing `:*` means ` *`. Deny, then ask, then allow: the first match
+# trailing `:*` means ` *`. An MCP rule, glob or not, never matches a Bash
+# command. Deny, then ask, then allow: the first match
 # decides (code.claude.com/docs/en/permissions). A rule of a shape this model
 # does not read fails the run. An allow rule decides before auto mode's
 # classifier runs, so no command a hard_deny or soft_deny entry is meant to
@@ -539,7 +540,8 @@ tier_model='
       else "^\(join(".*"))$" end;
   def matches($command):
     capture("^(?<tool>[^(]*)").tool as $tool
-    | if ($tool | contains("*")) or startswith("Bash(command:") then error("no model for the rule \(.)")
+    | if $tool | startswith("mcp__") then false
+      elif ($tool | contains("*")) or startswith("Bash(command:") then error("no model for the rule \(.)")
       elif $tool != "Bash" then false
       elif . == "Bash" then true
       elif test("^Bash\\(.*\\)$") then (.[5:-1] | regex_of_pattern) as $re | $command | test($re)
@@ -712,7 +714,8 @@ ipv4_files=$(grep -rlE --include='*.json' "$ipv4" "$repo_dir/home" "$repo_dir/pr
 if [[ -z $ipv4_files ]]; then ok no-ipv4-settings; else fail no-ipv4-settings "an IPv4 address is in ${ipv4_files//$'\n'/, }"; fi
 check personal-profile-merged "a key of settings.personal.json is missing from the personal side" \
   jq -e --slurpfile p "$repo_dir/home/.claude/settings.personal.json" \
-  '. as $s | [$p[0] | paths(scalars)] | all(. as $path | $s | getpath($path) == ($p[0] | getpath($path)))' \
+  '. as $s | ([$p[0] | paths(scalars) | select(all(.[]; type == "string"))] | all(. as $path | $s | getpath($path) == ($p[0] | getpath($path))))
+    and ([$p[0] | paths(arrays)] | all(. as $path | ($s | getpath($path)) as $got | ($p[0] | getpath($path)) - $got == []))' \
   "$work_dir/personal/.claude/settings.json"
 check no-telemetry-personal "with no local file, the personal side turns telemetry on or names an exporter or a content variable" \
   jq -e "$no_telemetry" "$work_dir/personal/.claude/settings.json"
@@ -1013,10 +1016,13 @@ for entry in local:personal:.config/dotfiles/claude/settings.local.json work:wor
     "$gen" settings "$profile" "$home" >/dev/null 2>"$home/settings.err"
     settings_rc=$?
     if [[ $kind == empty ]]; then
+      # The personal profile adds its own deny rules after the common ones.
+      profile_deny='[]'
+      [[ $profile == personal ]] && profile_deny=$(jq -c '.permissions.deny // []' "$repo_dir/home/.claude/settings.personal.json")
       check "override-empty-$layer-managed" "an empty deny list in the $layer layer changed the drop-in's common rules" \
-        jq -e --slurpfile c "$common" '.permissions.deny == $c[0].permissions.deny' "$home/dropin.json"
+        jq -e --slurpfile c "$common" --argjson p "$profile_deny" '.permissions.deny == $c[0].permissions.deny + $p' "$home/dropin.json"
       check "override-empty-$layer-settings" "an empty deny list in the $layer layer changed settings.json's common rules" \
-        jq -e --slurpfile c "$common" '.permissions.deny == $c[0].permissions.deny' "$home/.claude/settings.json"
+        jq -e --slurpfile c "$common" --argjson p "$profile_deny" '.permissions.deny == $c[0].permissions.deny + $p' "$home/.claude/settings.json"
       continue
     fi
     check "override-$kind-$layer-managed" "the $kind override in the $layer layer did not fail the drop-in closed, naming the file" \
