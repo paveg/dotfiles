@@ -384,6 +384,25 @@ expect_caught interactive-profile-completion-registered \
   "the Nix profiles' completions are left off fpath" \
   .config/zsh/.zshrc $'fpath=(${^_dots_path:h}/share/zsh/site-functions(N/) $fpath)\n' ''
 
+expect_caught generated-completion-on-fpath 'printed completion functions are left off fpath' \
+  .config/zsh/.zshrc $'fpath=($fpath $dots_completion_dir)\n' ''
+
+expect_caught generated-completion-sourced 'printed completion scripts are never sourced' \
+  .config/zsh/.zshrc $'  source $dots_file\n' $'  :\n'
+
+expect_caught generated-completion-empty-not-kept 'output without a compdef is kept' \
+  .config/zsh/.zshrc ' &&
+      [[ $(<$dots_file.new) == *compdef* ]]; then' '; then'
+
+expect_caught generated-completion-kept 'every shell start prints the completions again' \
+  .config/zsh/.zshrc 'if (( ! $#dots_fresh )) ||' 'if true ||'
+
+expect_caught generated-completion-remade-when-old 'a week-old completion is kept' \
+  .config/zsh/.zshrc '(N.m-7)' '(N.)'
+
+expect_caught generated-completion-remade-when-command-newer 'a completion older than its command is kept' \
+  .config/zsh/.zshrc ' || [[ ${commands[$dots_cmd]:A} -nt $dots_file ]]' ''
+
 expect_caught interactive-skip-global-compinit "Ubuntu's global compinit is left on" \
   .config/zsh/.zshenv $'skip_global_compinit=1\n' ''
 
