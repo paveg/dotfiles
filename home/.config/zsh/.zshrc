@@ -52,9 +52,54 @@ zstyle ':completion:*' cache-path $XDG_CACHE_HOME/zsh/zcompcache
 # The prefix of each PATH entry .zshenv adds, which covers every Nix profile.
 fpath=(${^_dots_path:h}/share/zsh/site-functions(N/) $fpath)
 
+# Commands that print their own zsh completion but install none on fpath: op
+# from 1Password's installer, the tools mise installs, and lazygit, whose
+# package ships none. Each entry: the command, the arguments that print it, and
+# how zsh takes it: `fpath` for a function file named by its #compdef line,
+# `source` for a script that calls compdef itself, after compinit. The output
+# is kept under $XDG_CACHE_HOME/zsh/completions and printed again only when it
+# is missing, a week old, or older than the command (for a mise shim, mise
+# itself), so a shell start runs none of them. Output without a compdef, as
+# from a shim with no version set, is not kept. The directory goes last on
+# fpath, so a completion that a package installs wins.
+dots_completions=(
+  op 'completion zsh' fpath
+  lazygit 'completion zsh' source
+  deno 'completions zsh' fpath
+  pnpm 'completion zsh' source
+  pip 'completion --zsh' source
+)
+dots_completion_dir=$XDG_CACHE_HOME/zsh/completions
+dots_completion_scripts=()
+mkdir -p $dots_completion_dir
+for dots_cmd dots_args dots_how in $dots_completions; do
+  dots_file=$dots_completion_dir/$dots_cmd.zsh
+  [[ $dots_how == fpath ]] && dots_file=$dots_completion_dir/_$dots_cmd
+  if (( ! $+commands[$dots_cmd] )); then
+    rm -f $dots_file
+    continue
+  fi
+  dots_fresh=($dots_file(N.m-7))
+  if (( ! $#dots_fresh )) || [[ ${commands[$dots_cmd]:A} -nt $dots_file ]]; then
+    if $dots_cmd ${(z)dots_args} </dev/null >$dots_file.new 2>/dev/null &&
+      [[ $(<$dots_file.new) == *compdef* ]]; then
+      mv -f $dots_file.new $dots_file
+    else
+      rm -f $dots_file.new
+    fi
+  fi
+  [[ $dots_how == source && -f $dots_file ]] && dots_completion_scripts+=($dots_file)
+done
+fpath=($fpath $dots_completion_dir)
+
 autoload -Uz compinit
 # -i: never ask about insecure directories, which would read from stdin without a tty.
 compinit -i -d $XDG_CACHE_HOME/zsh/zcompdump
+
+for dots_file in $dots_completion_scripts; do
+  source $dots_file
+done
+unset dots_completions dots_completion_dir dots_completion_scripts dots_cmd dots_args dots_how dots_file dots_fresh
 
 if (( $#dots_p10k_theme )); then
   source $dots_p10k_theme[1]
