@@ -217,6 +217,9 @@ write_probe() { # <script> <out-file>
   done
   print -r -- "COMPLETION_STUB=\${_comps[dots-stub-command]-none}"
   print -r -- "COMPLETION_COUNT=\${#_comps}"
+  for name in deno pnpm; do
+    print -r -- "COMPLETION_\$name=\${_comps[\$name]-none}"
+  done
   print -r -- "SKIP_GLOBAL_COMPINIT=\${skip_global_compinit-}"
   ctrl_g=\$(bindkey '^g'); ctrl_g=\${ctrl_g##* }
   ctrl_r=\$(bindkey '^r'); ctrl_r=\${ctrl_r##* }
@@ -905,6 +908,50 @@ if [[ -e $cache_home/.cache ]]; then
 else
   ok caller-cache-home-cache-untouched
 fi
+
+# Completions that commands print themselves (dots_completions in .zshrc). The
+# stubs log each call: deno prints a function file, which goes on fpath; pnpm a
+# script that calls compdef, which is sourced; op prints nothing, which is not
+# kept. A second shell prints none again; an output a week old, or older than
+# its command, is printed again.
+gen_home=$(new_home generated-completions)
+gen_bin=$gen_home/.nix-profile/bin
+gen_dir=$gen_home/.cache/zsh/completions
+gen_calls=$work_dir/generated-completion-calls
+: >"$gen_calls"
+# The output sits next to the stub, since a /bin/sh such as dash has no $'...'.
+gen_stub() { # <command> <args> <output>
+  printf '%s' "$3" >"$work_dir/$1.completion"
+  printf '#!/bin/sh\necho %s >>%s\n[ "$*" = "%s" ] && cat %s\nexit 0\n' \
+    "$1" "$gen_calls" "$2" "$work_dir/$1.completion" >"$gen_bin/$1"
+  chmod +x "$gen_bin/$1"
+}
+gen_stub deno 'completions zsh' $'#compdef deno\n_deno() { : }\n_deno "$@"\n'
+gen_stub pnpm 'completion zsh' $'_dots_pnpm() { : }\ncompdef _dots_pnpm pnpm\n'
+gen_stub op 'completion zsh' ''
+gen_count() { # <command>
+  grep -cx "$1" "$gen_calls" || true
+}
+gen_run() { # <label>
+  run_interactive "$gen_home" "$work_dir/$1.vars" "$work_dir/$1.log"
+  ran_and_quiet "$1-interactive-shell" "$work_dir/$1.vars" "$work_dir/$1.log"
+  gen_probe=$(cat "$work_dir/$1.vars" 2>/dev/null) || true
+}
+gen_run generated-completions
+is generated-completion-on-fpath _deno "$(field COMPLETION_deno "$gen_probe")"
+is generated-completion-sourced _dots_pnpm "$(field COMPLETION_pnpm "$gen_probe")"
+is generated-completion-empty-not-kept "" "$(cd "$gen_dir" && find . -name '*op*' | tr '\n' ' ')"
+gen_run generated-completions-again
+is generated-completion-kept "1 1" "$(gen_count deno) $(gen_count pnpm)"
+# Older than a week, but newer than its command.
+touch -t 201901010000 "$gen_bin/deno"
+touch -t 202001010000 "$gen_dir/_deno"
+gen_run generated-completions-old
+is generated-completion-remade-when-old 2 "$(gen_count deno)"
+# Fresh, but older than its command.
+touch -t 203001010000 "$gen_bin/pnpm"
+gen_run generated-completions-command-newer
+is generated-completion-remade-when-command-newer 2 "$(gen_count pnpm)"
 
 echo "summary: $checks checks, $failures failed (zsh $zsh_bin, home $home_src)"
 if ((failures > 0)); then exit 1; fi

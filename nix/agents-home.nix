@@ -26,6 +26,11 @@ let
     );
   skills = lib.genAttrs (skillsOf "common") (_: "common") // lib.genAttrs (skillsOf host.profile) (_: host.profile);
   clashes = lib.intersectLists (skillsOf "common") (skillsOf host.profile);
+  # This host's 1Password CLI by absolute path, which the generator puts in
+  # place of a bare `op` in the local file's plugin options. As in
+  # nix/vaults.nix: /usr/local/bin/op on macOS, and on wsl op.exe, looked up on
+  # the Windows PATH the activation keeps; the generator's own PATH is fixed.
+  opCli = if pkgs.stdenv.hostPlatform.isDarwin then "/usr/local/bin/op" else "\"$(command -v op.exe || echo op.exe)\"";
 in
 {
   home.file =
@@ -53,7 +58,7 @@ in
   # After opDocuments, so a wiped personal host merges the settings.local.json
   # that step restores in the same switch; work-mac has no such step.
   home.activation.claudeSettings = lib.hm.dag.entryAfter [ "writeBoundary" "opDocuments" ] ''
-    run ${lib.getExe agents.claude-settings} settings ${host.profile} ${lib.escapeShellArg config.home.homeDirectory}${
+    run ${lib.optionalString (host.profile == "personal") "env DOTFILES_OP=${opCli} "}${lib.getExe agents.claude-settings} settings ${host.profile} ${lib.escapeShellArg config.home.homeDirectory}${
       lib.optionalString (managedSettings != null) " ${lib.escapeShellArg managedSettings}"
     }
   '';
