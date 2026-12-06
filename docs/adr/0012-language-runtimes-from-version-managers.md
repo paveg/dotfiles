@@ -3,6 +3,7 @@
 - Status: Accepted. Amended by [ADR 0014](0014-tool-sources.md): the runtimes installed here bring language package managers, and a global CLI tool comes from one of them only when nixpkgs lacks it.
 - Date: 2026-11-28
 - Amended: 2026-11-29, mise holds a global `python` default, because Apple's `/usr/bin/python3` is only an installer stub on a Mac without the Command Line Tools
+- Amended: 2026-12-06, mise also holds a global `bun` default (`core:bun` in mise's registry)
 
 ## Context
 
@@ -18,7 +19,7 @@ mise's registry maps `go`, `node`, `deno`, and `ruby` to its core backends, and 
 
   | Language | Source | Version pinned by |
   |---|---|---|
-  | Go, Node, pnpm, Deno, Ruby | mise | `home/.config/mise/config.toml`, and a project's `mise.toml` |
+  | Go, Node, pnpm, Deno, Bun, Ruby | mise | `home/.config/mise/config.toml`, and a project's `mise.toml` |
   | Python in a project | uv (`uv run`) | the project (`requires-python`, `.python-version`) |
   | Python outside a project (`python3` on PATH) | mise | `home/.config/mise/config.toml` |
   | Rust | rustup | `rust-toolchain.toml`, else rustup's default toolchain |
@@ -26,7 +27,7 @@ mise's registry maps `go`, `node`, `deno`, and `ruby` to its core backends, and 
   | Swift | Xcode, on macOS only | Xcode |
   | MoonBit | its official installer | the installer |
 
-- The global mise config sets these defaults, each an exact version: `go = "1.27.4"`, `node = "26.13.1"`, `pnpm = "12.23.0"`, `deno = "2.9.8"`, `ruby = "4.0.10"`. On 2026-11-28 these were `mise latest` for each tool. Node 26 became LTS ("Lithium") on 2026-10-28 and Node 24 entered maintenance on 2026-10-20, by `nodejs/Release` `schedule.json`; the locked mise's `lts` alias still points at 24, so the version is set by hand, not through that alias. A project's `mise.toml` overrides each one. mise does not read `.node-version`, `.nvmrc` or `.ruby-version`: with `idiomatic_version_file_enable_tools` on, the locked mise took `path:` and `ref:` values from those files without its trust check, while it refused the same `path:` in an untrusted `mise.toml` (measured).
+- The global mise config sets these defaults, each an exact version: `go = "1.27.4"`, `node = "26.13.1"`, `pnpm = "12.23.0"`, `deno = "2.9.8"`, `ruby = "4.0.10"`. On 2026-11-28 these were `mise latest` for each tool. `bun = "1.4.5"` was added on 2026-12-06, `mise latest bun` that day. Node 26 became LTS ("Lithium") on 2026-10-28 and Node 24 entered maintenance on 2026-10-20, by `nodejs/Release` `schedule.json`; the locked mise's `lts` alias still points at 24, so the version is set by hand, not through that alias. A project's `mise.toml` overrides each one. mise does not read `.node-version`, `.nvmrc` or `.ruby-version`: with `idiomatic_version_file_enable_tools` on, the locked mise took `path:` and `ref:` values from those files without its trust check, while it refused the same `path:` in an untrusted `mise.toml` (measured).
 - No `python3` is on PATH from Nix. A project's Python runs through `uv run`, which picks or downloads an interpreter per project. `uv python install` without `--default` puts only a minor-versioned executable in uv's bin directory: measured, `uv python install 3.13` created `python3.13` and nothing else.
 - The global mise config also sets `python = "3.15.2"`, `mise latest python` on 2026-11-29, so `python3` resolves through mise's shim in every shell and script. Without it, `python3` on a Mac without the Command Line Tools is Apple's `/usr/bin/python3` stub, which opens an install dialog and runs nothing; the test helpers in `tests/lib/mutate.sh` and five other tests call `python3`. mise does not read `.python-version` (idiomatic version files stay off), so a project that pins one gets that version from uv. A project with only `requires-python` gets a uv-managed interpreter when one fits, and otherwise mise's `python3` from PATH (measured with `uv run` in an empty `UV_PYTHON_INSTALL_DIR`: its `.venv` pointed into mise's install directory). Measured: `mise install python@3.15.2` installed a precompiled build whose `python3` reports `3.15.2` and OpenSSL 3.5.9.
 - Swift comes from Xcode, because nixpkgs' `swift` cannot build Apple apps (PAV-64; not checked here). `wsl` gets no Swift.
