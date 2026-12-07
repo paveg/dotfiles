@@ -27,6 +27,7 @@
     k9s
     stern
     kubectx
+    aqua
     ghtkn
     mise
     uv
