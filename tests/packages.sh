@@ -48,7 +48,7 @@ nix_bin=(nix --extra-experimental-features 'nix-command flakes')
 # test. `gh` is the wrapper around ghtkn.
 commands=(
   claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit herdr lefthook gitleaks
-  kubectl helm k9s stern kubectx kubens ghtkn mise uv rustup elan atuin sops argocd abx
+  kubectl k9s stern kubectx kubens ghtkn mise uv rustup elan atuin sops argocd abx
 )
 # The same set by name, from docs/design.md "Packages", so a package that ships
 # no command of its own is still accounted for. `gh` is the wrapper that
@@ -57,7 +57,7 @@ commands=(
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
   zsh-syntax-highlighting powerlevel10k jq neovim just lazygit herdr lefthook gitleaks
-  kubectl kubernetes-helm k9s stern kubectx ghtkn mise uv rustup elan atuin sops argocd abx
+  kubectl k9s stern kubectx ghtkn mise uv rustup elan atuin sops argocd abx
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
 if [[ $host == work-mac ]]; then
