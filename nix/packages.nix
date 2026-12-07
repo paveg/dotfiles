@@ -24,10 +24,10 @@
     lefthook
     gitleaks
     kubectl
-    kubernetes-helm
     k9s
     stern
     kubectx
+    aqua
     ghtkn
     mise
     uv
