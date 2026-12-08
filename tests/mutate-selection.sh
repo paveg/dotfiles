@@ -120,9 +120,13 @@ linux_rule="(github.event_name == 'push' || github.event_name == 'workflow_dispa
 macos_rule="(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
 # The macos-stock job's mutation step, and the shell job's.
 macos_step="$macos_rule && !cancelled()
+        env:
+          ABX_PLUGIN: \${{ runner.temp }}/abx/abx.plugin.zsh
         run: |
           MUTATE_OS=macos tests/mutate-git.sh"
 linux_step="$linux_rule && !cancelled()
+        env:
+          ABX_PLUGIN: \${{ runner.temp }}/abx/abx.plugin.zsh
         run: |
           MUTATE_OS=linux tests/mutate-selection.sh"
 mutant 'a macOS mutation step runs on pull requests' run_coverage mutants-macos-nightly-ci \
