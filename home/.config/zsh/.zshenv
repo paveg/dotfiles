@@ -33,6 +33,12 @@ export VISUAL=nvim
 export PAGER=less
 export MANPAGER='less -R'
 
+# aqua installs a tool only when its checksum is in the repository's
+# aqua-checksums.json, whatever that repository's aqua.yaml says: a release
+# re-signed with a stolen signing key still fails a checksum recorded earlier.
+export AQUA_ENFORCE_CHECKSUM=true
+export AQUA_ENFORCE_REQUIRE_CHECKSUM=true
+
 # kubectl reads only ~/.kube/config unless KUBECONFIG lists more files. A value
 # the caller set is kept: every nested zsh runs this file.
 if [[ -z ${KUBECONFIG-} ]]; then

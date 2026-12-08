@@ -764,6 +764,18 @@ nix_system=$("${nix_bin[@]}" eval --raw --file "$repo_dir/hosts/$host.nix" syste
 wrapper=$(build_attr "packages.$nix_system.gh" wrapper)
 is gh-is-wrapper "${wrapper:-no wrapper built}/bin/gh" "$(readlink "$profile/bin/gh" 2>>"$work_dir/readlink.err")"
 
+# The claude in the profile is nix/claude.sh: with the work profile's
+# claude-exec-prefix it runs that command line before the real claude, and
+# without one it runs the real claude alone.
+claude_real=$(sed -n 's/^claude=//p' "$(readlink -f "$profile/bin/claude" 2>>"$work_dir/readlink.err")" 2>>"$work_dir/readlink.err")
+claude_home=$work_dir/claude-home
+mkdir -p "$claude_home/.config/dots-work"
+is claude-without-prefix "$("$claude_real" --version 2>&1)" \
+  "$(HOME=$claude_home "$profile/bin/claude" --version 2>&1)"
+echo 'echo via-prefix' >"$claude_home/.config/dots-work/claude-exec-prefix"
+is claude-runs-prefix "via-prefix $claude_real --version" \
+  "$(HOME=$claude_home "$profile/bin/claude" --version 2>&1)"
+
 # On personal hosts the switch runs the render step tests/ghtkn.sh checks, on
 # the committed template, into the file ghtkn reads, with the op the host
 # calls; work-mac links its ghtkn.yaml instead. A cached eval of the darwin
