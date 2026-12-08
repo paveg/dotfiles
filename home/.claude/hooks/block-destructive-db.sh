@@ -3,7 +3,7 @@
 
 guard_subject='The destructive-database guard'
 
-guard_ask_why='a database client or a SQL verb next to a shell expansion, a comment, or a double-dash option, so the statement that reaches the database may be assembled or hidden where no matcher can read it'
+guard_ask_why='a database client run in a command that also holds a shell expansion, a comment, or a double-dash option, so the statement that reaches the database may be assembled or hidden where no matcher can read it'
 
 guard_advice='These operations wipe data unconditionally, and a test-environment marker does not prove which datasource the client reaches. A transient schema error is environment noise, not a reason to reset: report the failing command instead.'
 
@@ -37,19 +37,30 @@ guard_rule drop-table deny "drop${gap}table${name_end}"
 guard_rule truncate deny "truncate${name_end}"
 
 # Shape rules. The verb need not survive for the command to reach a database:
-# `drop` next to any expansion (`echo {DROP,DATABASE} x | psql`) cannot be
-# read, and the whole statement can arrive in a variable (`psql -c "$SQL"`) or
-# hide behind a comment (`--`, or MySQL's `#`, which the flattened newline
-# leaves running to the end of the command). `table` or `database` on its own
-# appears in ordinary commands, so only the verb is watched. The cost is that an
-# ordinary `select *` and any `--flag` on a client are asked about too;
-# measured in docs/verification.md.
-client='(psql|mysql|mariadb|sqlite3|prisma|drizzle-kit|pg_restore|db:)'
+# it can be built by an expansion (`echo {DROP,DATABASE} x | psql`), arrive in a
+# variable (`psql -c "$SQL"`), or hide behind a comment (`--`, or MySQL's `#`,
+# which the flattened newline leaves running to the end of the command). Each
+# of these reaches a database only through a client, so the shape rules apply
+# only when a line of the command names a client where a command starts: first
+# on the line, after a separator, `$(`, a backtick, a quote or `=`, behind any
+# assignments, a path, and a control word or a runner with up to eight of its
+# words (`do psql`, `sudo -u postgres psql`, `docker compose exec -T db psql`).
+# A name in a path, an argument or a search term (`database/mysql/conn.go`,
+# `cimg/mysql:8.0`, `grep -n mysql`) is not there. Known limitations (ADR
+# 0007): a client name in quotes or split by them (`"psql"`, `p''sql`), one named only by a
+# variable set elsewhere, a runner not in the list, more than eight runner
+# words, or a client not in the list passes; a prose line that starts with a
+# client's name, a table row in a heredoc (`| MySQL |`), or a separator inside a
+# quoted message (`-m "ci; mysql …"`) still opens the gate. With no client run, a construct reaches no database: a script that
+# builds a statement and opens the connection itself passes, as it did when
+# its own name was the whole command. With a client run, an ordinary `select *`
+# and any `--flag` on it are still asked about; measured in
+# docs/verification.md.
+client_names='psql|pgcli|mysql|mycli|mariadb|sqlite3|litecli|usql|duckdb|sqlcmd|clickhouse|prisma|drizzle-kit|pg_restore'
+client="(${client_names}|db:)"
+runner='((do|then|else|which|sudo|exec|xargs|env|time|timeout|nice|nohup|command|eval|ssh|npx|bunx|npm|pnpm|yarn|bun|bundle|uv|mise|direnv|nix|docker|podman|kubectl|bash|sh|zsh)([[:space:]]+[^[:space:];&|]+){0,8}[[:space:]]+)?'
+guard_ask_gate="(^|[;&|(\`{!\"'=\\])[[:space:]]*([^[:space:]=;&|]+=[^[:space:];&|]*[[:space:]]+)*${runner}([^[:space:];&|]*/)?(${client_names})[[:alnum:]_-]*([[:space:];&|)<>,}]|$)|(^|[[:space:]{])db:[^[:space:]]"
 client_construct='([$`*?[{#]|--)'
-# The verb may follow the expansion directly (`{drop,database}`), where the one
-# character cannot be both the expansion and the character before the verb.
-guard_rule drop-expansion ask "${guard_name_start}drop.*${guard_expansion}"
-guard_rule drop-expansion-reversed ask "${guard_expansion}(.*[^[:alnum:]_-])?drop"
 guard_rule_both_orders client-construct ask "${guard_name_start}${client}" "$client_construct"
 # A brace list can open on the client (`pnpm run {db:res,x}et`), where the one
 # character cannot be both the construct and the character before the client.
