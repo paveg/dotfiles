@@ -82,19 +82,19 @@ expect_caught db-rule-client-after-brace-fires-7 'a client straight after an ope
 expect_caught db-rule-client-construct-near-miss-2 'the shape rules apply whether or not a client runs' \
   "$guard" 'if [[ $tier == ask && $2 != open ]]; then' 'if [[ $tier == ask && $2 == never ]]; then'
 
-expect_caught db-rule-client-construct-fires-13 'a client behind a runner does not count' \
-  "$db" "runner='((do|then|else|which|sudo|" "runner='((nosuchrunner|"
+expect_caught db-rule-client-construct-fires-13 'a client behind a runner and its words does not count' \
+  "$db" '([[:space:]]+[^[:space:];&|]+){0,8}' '([[:space:]]+[^[:space:];&|]+){0,0}'
 
 expect_caught db-rule-client-construct-fires-15 'a client in a loop body does not count' \
-  "$db" "runner='((do|then|else|" "runner='(("
+  "$db" "runner='((if|elif|while|until|do|then|else|" "runner='(("
 
 expect_caught db-rule-client-construct-fires-14 'a client behind an assignment does not count' \
-  "$db" '([^[:space:]=;&|]+=[^[:space:];&|]*[[:space:]]+)*${runner}' '${runner}'
+  "$db" '(([^[:space:]=;&|]+=[^[:space:];&|]*|[0-9]*[<>][^[:space:];&|]*)[[:space:]]+)*${runner}' '${runner}'
 
-expect_caught db-rule-client-construct-fires-28 'a client run by its path does not count' \
+expect_caught db-rule-client-construct-fires-32 'a client run by its path does not count' \
   "$db" '${runner}([^[:space:];&|]*/)?(${client_names})' '${runner}(${client_names})'
 
-expect_caught db-rule-client-construct-fires-29 'a client counts only first on a line, not after a separator' \
+expect_caught db-rule-client-construct-fires-33 'a client counts only first on a line, not after a separator' \
   "$db" 'guard_ask_gate="(^|[;&|(' 'guard_ask_gate="(^|[&|('
 
 expect_caught db-ask-apostrophe-in-comment 'the gate reads the command as one line, so a client on a later line does not count' \

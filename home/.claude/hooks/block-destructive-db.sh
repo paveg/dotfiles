@@ -42,24 +42,26 @@ guard_rule truncate deny "truncate${name_end}"
 # which the flattened newline leaves running to the end of the command). Each
 # of these reaches a database only through a client, so the shape rules apply
 # only when a line of the command names a client where a command starts: first
-# on the line, after a separator, `$(`, a backtick, a quote or `=`, behind any
-# assignments, a path, and a control word or a runner with up to eight of its
-# words (`do psql`, `sudo -u postgres psql`, `docker compose exec -T db psql`).
-# A name in a path, an argument or a search term (`database/mysql/conn.go`,
-# `cimg/mysql:8.0`, `grep -n mysql`) is not there. Known limitations (ADR
-# 0007): a client name in quotes or split by them (`"psql"`, `p''sql`), one named only by a
-# variable set elsewhere, a runner not in the list, more than eight runner
-# words, or a client not in the list passes; a prose line that starts with a
-# client's name, a table row in a heredoc (`| MySQL |`), or a separator inside a
-# quoted message (`-m "ci; mysql …"`) still opens the gate. With no client run, a construct reaches no database: a script that
+# on the line, after a separator, a parenthesis, `$(`, a backtick, a quote or
+# `=`, behind any assignments and redirections, a path, and a control word or a
+# runner with up to eight of its words (`if psql`, `do psql`, `sudo -u postgres
+# psql`, `docker compose exec -T db psql`). A name in a path, an argument or a
+# search term (`database/mysql/conn.go`, `cimg/mysql:8.0`, `grep -n mysql`) is
+# not there. Known limitations (ADR 0007): a client name in quotes or split by
+# them (`"psql"`, `p''sql`), one named only by a variable set elsewhere, a
+# runner not in the list, more than eight runner words, or a client not in the
+# list passes; a prose line that starts with a client's name, a table row in a
+# heredoc (`| MySQL |`), or a separator inside a quoted message (`-m "ci; mysql
+# …"`) still opens the gate. With no client run, a construct reaches no
+# database: a script that
 # builds a statement and opens the connection itself passes, as it did when
 # its own name was the whole command. With a client run, an ordinary `select *`
 # and any `--flag` on it are still asked about; measured in
 # docs/verification.md.
 client_names='psql|pgcli|mysql|mycli|mariadb|sqlite3|litecli|usql|duckdb|sqlcmd|clickhouse|prisma|drizzle-kit|pg_restore'
 client="(${client_names}|db:)"
-runner='((do|then|else|which|sudo|exec|xargs|env|time|timeout|nice|nohup|command|eval|ssh|npx|bunx|npm|pnpm|yarn|bun|bundle|uv|mise|direnv|nix|docker|podman|kubectl|bash|sh|zsh)([[:space:]]+[^[:space:];&|]+){0,8}[[:space:]]+)?'
-guard_ask_gate="(^|[;&|(\`{!\"'=\\])[[:space:]]*([^[:space:]=;&|]+=[^[:space:];&|]*[[:space:]]+)*${runner}([^[:space:];&|]*/)?(${client_names})[[:alnum:]_-]*([[:space:];&|)<>,}]|$)|(^|[[:space:]{])db:[^[:space:]]"
+runner='((if|elif|while|until|do|then|else|which|sudo|exec|xargs|env|time|timeout|nice|nohup|command|eval|ssh|npx|bunx|npm|pnpm|yarn|bun|bundle|uv|mise|direnv|nix|docker|podman|kubectl|bash|sh|zsh)([[:space:]]+[^[:space:];&|]+){0,8}[[:space:]]+)?'
+guard_ask_gate="(^|[;&|()\`{!\"'=\\])[[:space:]]*(([^[:space:]=;&|]+=[^[:space:];&|]*|[0-9]*[<>][^[:space:];&|]*)[[:space:]]+)*${runner}([^[:space:];&|]*/)?(${client_names})[[:alnum:]_-]*([[:space:];&|)<>,}]|$)|(^|[[:space:]{])db:[^[:space:]]"
 client_construct='([$`*?[{#]|--)'
 guard_rule_both_orders client-construct ask "${guard_name_start}${client}" "$client_construct"
 # A brace list can open on the client (`pnpm run {db:res,x}et`), where the one

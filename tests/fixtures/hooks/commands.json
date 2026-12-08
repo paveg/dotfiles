@@ -241,7 +241,11 @@
           "mysqlsh --sql -e \"$SQL\"",
           "echo don\\'t; psql -c \"$SQL\"; echo \\'x\\'",
           "echo \"<<true\"\npsql -c \"$SQL\"\ntrue",
-          "ssh db1 'psql -c \"$SQL\"'"
+          "ssh db1 'psql -c \"$SQL\"'",
+          "if psql -d app_dev -c \"$SQL\"; then echo ok; fi",
+          "until psql -c \"$SQL\"; do sleep 1; done",
+          "if sqlite3 app.db \"$SQL\"; then :; fi",
+          "2>/dev/null psql -c \"$SQL\""
         ],
         "near_miss": [
           "psql -d app_dev",
@@ -339,7 +343,9 @@
       "client-behind-runner-dash": "mise exec -- psql -c \"$SQL\"",
       "client-found-by-which": "$(which psql) -c \"$SQL\"",
       "apostrophe-in-comment": "# don't touch prod\npsql -c \"$SQL\" # it's staging",
-      "runner-with-double-dash": "npm exec -- prisma db execute --file \"$F\""
+      "runner-with-double-dash": "npm exec -- prisma db execute --file \"$F\"",
+      "client-in-case-branch": "case $APP_ENV in dev) psql -c \"$SQL\";; esac",
+      "client-after-substitution-assignment": "PGPASSWORD=$(cat pass.txt) psql -h localhost -c \"$SQL\""
     },
     "pass": {
       "drop-word-in-glob-search": "rg -n 'drop' src/*.ts",
