@@ -60,7 +60,7 @@ done
 # them (docs/adr/0016-deny-rules-name-commands.md). The switch still runs; the
 # warning names the layer to fix.
 for layer in "${layers[@]}"; do
-  jq -r '.permissions? | objects | .deny | arrays | .[] | strings | select(startswith("Bash(*"))' "$layer" |
+  jq -r '.permissions? | objects | .deny | arrays | .[] | strings | select(startswith("Bash(*")) | tojson' "$layer" |
     while IFS= read -r rule; do
       echo "claude-settings: warning: $layer: the deny rule $rule starts with a wildcard, so it also matches its words in paths, search terms and message bodies; name the command instead, such as Bash(<command> *) (docs/adr/0016-deny-rules-name-commands.md)" >&2
     done

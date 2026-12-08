@@ -613,11 +613,13 @@ check deny-leading-wildcard-overmatches "a leading wildcard no longer reaches a 
 check deny-work-no-warning "the example work profile prints a leading-wildcard warning" \
   bash -c '! grep -q "starts with a wildcard" "$1"' _ "$work_dir/work.err"
 mkdir -p "$work_dir/wildcard/.config/dots-work/claude"
-jq '.permissions.deny += ["Bash(*zzqx *)"]' "$work_example/claude/settings.work.json" \
+jq '.permissions.deny += ["Bash(*zzqx *)", "Bash(*zzqx\n*)"]' "$work_example/claude/settings.work.json" \
   >"$work_dir/wildcard/.config/dots-work/claude/settings.work.json"
 generate wildcard work "$work_dir/wildcard"
 check deny-wildcard-warns "a leading-wildcard deny rule is not named in a warning" \
-  grep -q 'the deny rule Bash(\*zzqx \*) starts with a wildcard' "$work_dir/wildcard.err"
+  grep -q 'the deny rule "Bash(\*zzqx \*)" starts with a wildcard' "$work_dir/wildcard.err"
+check deny-wildcard-one-line "a deny rule with a newline gets other than one warning" \
+  test "$(grep -c 'starts with a wildcard' "$work_dir/wildcard.err")" = 2
 check deny-wildcard-still-writes "a leading-wildcard deny rule stopped the switch" \
   jq -e '.permissions.deny | index("Bash(*zzqx *)")' "$work_dir/wildcard/.claude/settings.json"
 
