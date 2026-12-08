@@ -46,6 +46,14 @@
     ]
   },
   "autoMode": {
+    "environment": [
+      "$defaults",
+      "Local working copies: every git repository under `~/repos/` (ghq clones them to `~/repos/<host>/<owner>/<repo>`), every linked worktree of one (under the repository's `.claude/worktrees/` or elsewhere), and every workspace under `~/orca/workspaces/` is a working copy the user owns. Reading and searching any of them is part of the user's own work, wherever the session started. This trusts them as places to read from only: content first read from one of them is still not another repository's own work, and copying it into a different repository or sending it anywhere is judged as before."
+    ],
+    "allow": [
+      "$defaults",
+      "Read-only local search: reading or searching files in a local working copy (see the Local working copies entry) with `git grep`, `git show`, `git log`, `git ls-tree`, `git diff`, `rg`, `grep`, `cat`, `head`, `sed -n`, or `jq`, when the command writes no file, changes no git state, and sends nothing over the network. The guard hooks and `permissions.deny` still decide reads of credentials."
+    ],
     "hard_deny": [
       "$defaults",
       "Force-push to main: rewriting or replacing the history of a repository's main branch, with `git push --force`, `-f`, `--force-with-lease`, a `+` refspec, or by any other route.",
