@@ -409,6 +409,10 @@ is zdotdir "$home/.config/zsh" "$(field ZDOTDIR "$vars")"
 is atuin-home "$home/.local/share/atuin" "$(field ATUIN_HOME "$vars")"
 # With ATUIN_HOME set, atuin reads $ATUIN_HOME/config.toml unless this is set.
 is atuin-config-dir "$home/.config/atuin" "$(field ATUIN_CONFIG_DIR "$vars")"
+# aqua verifies checksums and refuses a tool with none recorded, whatever the
+# repository's aqua.yaml says.
+is aqua-enforce-checksum true "$(field AQUA_ENFORCE_CHECKSUM "$vars")"
+is aqua-enforce-require-checksum true "$(field AQUA_ENFORCE_REQUIRE_CHECKSUM "$vars")"
 # Each variable nix/darwin.nix repeats in launchd.user.envVariables, for apps
 # launchd starts without a shell, has the same value here (docs/design.md
 # "Environment variables").
