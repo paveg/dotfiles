@@ -140,6 +140,18 @@ expect_caught caller-atuin-home-follows-data-home 'ATUIN_HOME ignores XDG_DATA_H
   .config/zsh/.zshenv 'export ATUIN_HOME=$XDG_DATA_HOME/atuin' \
   'export ATUIN_HOME=$HOME/.local/share/atuin'
 
+expect_caught aqua-enforce-checksum 'AQUA_ENFORCE_CHECKSUM is never set, so a repository can turn checksums off' \
+  .config/zsh/.zshenv $'export AQUA_ENFORCE_CHECKSUM=true\n' ''
+
+expect_caught aqua-enforce-checksum 'AQUA_ENFORCE_CHECKSUM is set but not exported, so aqua never sees it' \
+  .config/zsh/.zshenv 'export AQUA_ENFORCE_CHECKSUM=true' 'AQUA_ENFORCE_CHECKSUM=true'
+
+expect_caught aqua-enforce-require-checksum 'AQUA_ENFORCE_REQUIRE_CHECKSUM is never set, so a tool with no recorded checksum installs' \
+  .config/zsh/.zshenv $'export AQUA_ENFORCE_REQUIRE_CHECKSUM=true\n' ''
+
+expect_caught aqua-enforce-require-checksum 'AQUA_ENFORCE_REQUIRE_CHECKSUM is set but not exported, so aqua never sees it' \
+  .config/zsh/.zshenv 'export AQUA_ENFORCE_REQUIRE_CHECKSUM=true' 'AQUA_ENFORCE_REQUIRE_CHECKSUM=true'
+
 expect_caught atuin-config-dir 'ATUIN_CONFIG_DIR is never set, so atuin reads $ATUIN_HOME/config.toml' \
   .config/zsh/.zshenv $'export ATUIN_CONFIG_DIR=$XDG_CONFIG_HOME/atuin\n' ''
 
