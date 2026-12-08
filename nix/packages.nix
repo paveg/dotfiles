@@ -4,7 +4,7 @@
   # then the host's own. `gh` is absent on purpose: nix/vaults.nix installs the
   # executable wrapper around ghtkn under that name.
   home.packages = with pkgs; [
-    claude-code
+    (import ./claude.nix { inherit pkgs; })
     git
     ghq
     fzf
