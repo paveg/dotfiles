@@ -603,7 +603,7 @@ deny_runs='["kubectl delete pod web-1", "cd /tmp && kubectl delete pod web-1", "
   "for n in a b; do kubectl delete ns $n; done", "printf x | xargs kubectl delete pod"]'
 deny_mentions='["git grep -n '\''kubectl delete'\'' -- docs", "gh pr comment 1 --body \"run terraform apply after review\"",
   "cat > notes.md <<'\''EOF'\''\nrun terraform destroy only after review\nEOF", "rg -n '\''helm uninstall'\'' .",
-  "echo '\''kubectl delete is denied here'\''", "grep -rn \"terraform destroy\" docs/"]'
+  "echo '\''kubectl delete is denied here'\''", "grep -rn \"terraform destroy\" notes/"]'
 check deny-work-runs "a work deny rule lets a run of its command through" \
   test "$(deny_model "$work_deny" "$deny_runs" | tr -d '\n')" = 11111111
 check deny-work-mentions "a work deny rule denies a command that only names its command" \
