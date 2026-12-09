@@ -62,7 +62,7 @@ expect_caught db-rule-django-flush-fires-1 'one of the django commands is not li
   "$db" '(flush|reset_db)' '(flush)'
 
 expect_caught db-rule-client-construct-fires-2 'one database client is not listed' \
-  "$db" "client='(psql|mysql|mariadb|" "client='(psql|mysql|"
+  "$db" "client_names='psql|pgcli|mysql|mycli|mariadb|" "client_names='psql|pgcli|mysql|mycli|"
 
 expect_caught db-rule-client-construct-fires-8 'a # comment is no longer a construct' \
   "$db" "client_construct='([\$\`*?[{#]|--)'" "client_construct='([\$\`*?[{]|--)'"
@@ -78,13 +78,32 @@ expect_caught db-rule-client-after-brace-fires-7 'a client straight after an ope
   "$db" $'guard_rule client-after-brace ask "[{]${client}"\n' \
   $'guard_rule client-after-brace ask "[{] ${client}"\n'
 
-expect_caught db-rule-drop-expansion-reversed-fires-0 'a verb straight after the expansion is no longer noticed' \
-  "$db" '(.*[^[:alnum:]_-])?drop' '.*[^[:alnum:]_-]drop'
+# The ask gate: a client named where a command starts, on a line of the command.
+expect_caught db-rule-client-construct-near-miss-2 'the shape rules apply whether or not a client runs' \
+  "$guard" 'if [[ $tier == ask && $2 != open ]]; then' 'if [[ $tier == ask && $2 == never ]]; then'
+
+expect_caught db-rule-client-construct-fires-13 'a client behind a runner and its words does not count' \
+  "$db" '([[:space:]]+[^[:space:];&|]+){0,8}' '([[:space:]]+[^[:space:];&|]+){0,0}'
+
+expect_caught db-rule-client-construct-fires-15 'a client in a loop body does not count' \
+  "$db" "runner='((if|elif|while|until|do|then|else|" "runner='(("
+
+expect_caught db-rule-client-construct-fires-14 'a client behind an assignment does not count' \
+  "$db" '(([^[:space:]=;&|]+=[^[:space:];&|]*|[0-9]*[<>][^[:space:];&|]*)[[:space:]]+)*${runner}' '${runner}'
+
+expect_caught db-rule-client-construct-fires-32 'a client run by its path does not count' \
+  "$db" '${runner}([^[:space:];&|]*/)?(${client_names})' '${runner}(${client_names})'
+
+expect_caught db-rule-client-construct-fires-33 'a client counts only first on a line, not after a separator' \
+  "$db" 'guard_ask_gate="(^|[;&|(' 'guard_ask_gate="(^|[&|('
+
+expect_caught db-ask-apostrophe-in-comment 'the gate reads the command as one line, so a client on a later line does not count' \
+  "$guard" '<<<"${1,,}"' '<<<"$(tr "\n" " " <<<"${1,,}")"'
 
 # The tier boundary, in the table and in the engine, in both directions.
-expect_caught 'db-rule-drop-expansion-tier db-rule-drop-expansion-fires-0' \
+expect_caught 'db-rule-client-after-brace-tier db-rule-client-after-brace-fires-0' \
   'a shape rule is registered as an exact rule, so it denies' \
-  "$db" 'guard_rule drop-expansion ask' 'guard_rule drop-expansion deny'
+  "$db" 'guard_rule client-after-brace ask' 'guard_rule client-after-brace deny'
 
 expect_caught 'db-rule-dropdb-tier db-rule-dropdb-fires-0 db-deny-postgres-cli' \
   'an exact rule is registered as a shape rule, so it only asks' \
@@ -108,7 +127,7 @@ expect_caught db-rule-dropdb-reason-0 'a deny reason does not quote the command'
 expect_caught db-rule-dropdb-reason-0 'a deny reason does not carry the override' \
   "$guard" $'$guard_advice\n\n$guard_override_advice"\n    ;;\n  *)' $'$guard_advice"\n    ;;\n  *)'
 
-expect_caught db-rule-drop-expansion-reason-0 'an ask reason does not carry the advice' \
+expect_caught db-rule-client-construct-reason-0 'an ask reason does not carry the advice' \
   "$guard" $'$guard_advice\n\nIf you are an agent' $'If you are an agent'
 
 expect_caught db-matcher-error-quotes-command 'a matcher-failure reason does not quote the command' \
@@ -122,7 +141,7 @@ expect_caught db-deny-beats-ask \
   'an ask rule is tried before a deny rule, so ask wins over deny' \
   "$guard" 'for tier in deny ask; do' 'for tier in ask deny; do'
 
-expect_caught 'db-rule-drop-expansion-alone-0 db-rule-shadow-has-fixture' \
+expect_caught 'db-rule-client-construct-alone-9 db-rule-shadow-has-fixture' \
   'a broader ask rule masks the rule under test' \
   "$db" $'guard_rule_both_orders client-construct ask' \
   $'guard_rule shadow ask "drop"\nguard_rule_both_orders client-construct ask'
@@ -155,12 +174,6 @@ expect_caught sensitive-rule-name-dot-vault-fires-1 'one vault dot-directory is 
 
 expect_caught 'sensitive-fixtures-name-known-rules sensitive-deny-agent-login' 'the agent login file is not protected' \
   "$sensitive" $'guard_protect claude-credentials \'[.]claude/[.]credentials[.]json\'\n' ''
-
-expect_caught db-rule-drop-expansion-fires-1 'a backtick is not an expansion' \
-  "$guard" 'guard_expansion='"'"'[$`*?[{]'"'" 'guard_expansion='"'"'[$*?[{]'"'"
-
-expect_caught db-rule-drop-expansion-fires-2 'a bracket is not an expansion' \
-  "$guard" 'guard_expansion='"'"'[$`*?[{]'"'" 'guard_expansion='"'"'[$`*?{]'"'"
 
 # The tier boundary on the credential side.
 expect_caught 'sensitive-rule-name-atuin-tier sensitive-rule-name-atuin-fires-0' \
@@ -246,9 +259,6 @@ expect_caught 'db-rule-dropdb-fires-2:' 'the wipe binary counts only after a spa
 
 expect_caught 'db-rule-script-db-wipe-fires-6:' 'a wipe script counts only after a space, not after a colon' \
   "$db" 'guard_rule script-db-wipe deny "db:(' 'guard_rule script-db-wipe deny "(^|[[:space:]])db:('
-
-expect_caught 'db-rule-drop-expansion-reversed-fires-1:' 'a verb counts only straight after the expansion' \
-  "$db" '"${guard_expansion}(.*[^[:alnum:]_-])?drop"' '"${guard_expansion}drop"'
 
 expect_caught 'sensitive-rule-name-ssh-fires-6:' 'a name counts only after a space or a slash, not after a colon' \
   "$guard" "guard_name_start='(^|[^[:alnum:]_-])'" "guard_name_start='(^|[^[:alnum:]_:-])'"
