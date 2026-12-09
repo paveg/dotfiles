@@ -523,6 +523,106 @@ check work-deny-work "a work-only deny rule is missing on the work side" \
 check work-deny-not-personal "a work-only deny rule reached the personal side" \
   jq -e --argjson w "$work_only" '. as $s | $w - $s.permissions.deny == $w' "$work_dir/personal/.claude/settings.json"
 
+# Deny rules name a command, not a word (ADR 0016). A model of how Claude Code
+# matches a Bash deny rule, as measured with 2.1.330 (verification.md): the
+# rule is tried on each subcommand, split outside quotes at ; && || | & and
+# newlines and taken from $(…), backticks and control-flow bodies, with no
+# heredoc body, behind any assignments and the wrappers timeout, time, nice,
+# nohup, stdbuf, command, builtin, noglob and xargs, and with the program's
+# path dropped; and on the whole command text, which is how a rule with a
+# leading `*` reached heredoc bodies in recorded sessions. Text is not a
+# subcommand: a quoted argument, a heredoc body, a path.
+deny_model() { # <rules-json> <commands-json>   prints one 1 (denied) or 0 per command
+  python3 -I -c '
+import json, re, shlex, sys
+rules = [r[5:-1] for r in json.loads(sys.argv[1]) if r.startswith("Bash(") and r.endswith(")")]
+def rx(rule):
+    rule = rule[:-2] + " *" if rule.endswith(":*") else rule
+    if rule.endswith(" *") and rule.count("*") == 1:
+        return re.compile("^" + re.escape(rule[:-2]) + "( .*)?$", re.S)
+    return re.compile("^" + ".*".join(re.escape(p) for p in rule.split("*")) + "$", re.S)
+res = [rx(r) for r in rules]
+WRAP = {"timeout", "time", "nice", "nohup", "stdbuf", "command", "builtin", "noglob", "xargs"}
+KEYS = {"do", "then", "else", "elif", "if", "while", "until", "{", "!"}
+def body_free(text):
+    out, lines, i = [], text.split("\n"), 0
+    while i < len(lines):
+        out.append(lines[i])
+        tags = re.findall(r"<<-?\s*[\x27\"]?([A-Za-z_]\w*)", lines[i])
+        i += 1
+        for tag in tags:
+            while i < len(lines) and lines[i].strip() != tag:
+                i += 1
+            i += 1
+    return "\n".join(out)
+def subcommands(text):
+    text = body_free(text)
+    inner = re.findall(r"\$\(([^()]*)\)", text) + re.findall(r"`([^`]*)`", text)
+    lex = shlex.shlex(text.replace("$(", " ; ").replace("`", " ; "), posix=True, punctuation_chars=";&|()\n")
+    lex.whitespace, lex.whitespace_split = " \t", True
+    subs, cur = [], []
+    for t in lex:
+        if t and set(t) <= set(";&|()\n"):
+            subs, cur = subs + [cur] if cur else subs, []
+        else:
+            cur.append(t)
+    subs += [cur] if cur else []
+    for s in inner:
+        subs += subcommands(s)
+    return subs
+def words(sub):
+    w = list(sub)
+    while w and (w[0] in KEYS or re.match(r"^[A-Za-z_]\w*=", w[0])):
+        w.pop(0)
+    while w and w[0] in WRAP:
+        first = w.pop(0)
+        while w and w[0].startswith("-"):
+            w.pop(0)
+        if first == "timeout" and w:
+            w.pop(0)
+    if w:
+        w[0] = w[0].rsplit("/", 1)[-1]
+    return " ".join(w)
+for c in json.loads(sys.argv[2]):
+    texts = [c] + [words(s) for s in subcommands(c)]
+    print(1 if any(r.match(t) for t in texts for r in res) else 0)
+' "$1" "$2"
+}
+# What the probe measured, for the model to reproduce with the rule Bash(zzqx *).
+deny_probe_denied='["echo a; zzqx b", "echo $(zzqx b)", "/tmp/nowhere/zzqx b", "echo x | xargs zzqx b",
+  "FOO=1 zzqx b", "for i in 1; do zzqx b; done", "timeout 5 zzqx b"]'
+deny_probe_passed='["echo \"a; zzqx b\"", "cat <<'\''EOF'\''\nzzqx b\nEOF", "echo \"line1\nzzqx b\"",
+  "git grep -n foo -- dir/zzqx tail", "echo '\''zzqx b'\''", "bash -c \"zzqx b\""]'
+check deny-model-probe "the deny model does not reproduce what the probe measured" \
+  test "$(deny_model '["Bash(zzqx *)"]' "$deny_probe_denied" | tr -d '\n')$(deny_model '["Bash(zzqx *)"]' "$deny_probe_passed" | tr -d '\n')" = 1111111000000
+work_deny=$(jq -c '.permissions.deny' "$work_dir/work/.claude/settings.json")
+# The work profile's rules stop the command however it is run, and nothing
+# that only names it: a search, a message, a note, a path.
+deny_runs='["kubectl delete pod web-1", "cd /tmp && kubectl delete pod web-1", "FOO=1 terraform apply",
+  "timeout 60 helm uninstall web", "echo \"$(kubectl delete ns tmp)\"", "/usr/local/bin/terraform destroy",
+  "for n in a b; do kubectl delete ns $n; done", "printf x | xargs kubectl delete pod"]'
+deny_mentions='["git grep -n '\''kubectl delete'\'' -- docs", "gh pr comment 1 --body \"run terraform apply after review\"",
+  "cat > notes.md <<'\''EOF'\''\nrun terraform destroy only after review\nEOF", "rg -n '\''helm uninstall'\'' .",
+  "echo '\''kubectl delete is denied here'\''", "grep -rn \"terraform destroy\" notes/"]'
+check deny-work-runs "a work deny rule lets a run of its command through" \
+  test "$(deny_model "$work_deny" "$deny_runs" | tr -d '\n')" = 11111111
+check deny-work-mentions "a work deny rule denies a command that only names its command" \
+  test "$(deny_model "$work_deny" "$deny_mentions" | tr -d '\n')" = 000000
+check deny-leading-wildcard-overmatches "a leading wildcard no longer reaches a mention, so the warning has no cause" \
+  test "$(deny_model "$(jq -c 'map(if startswith("Bash(") then "Bash(*" + .[5:] else . end)' <<<"$work_deny")" "$deny_mentions" | tr -d '\n')" = 111111
+check deny-work-no-warning "the example work profile prints a leading-wildcard warning" \
+  bash -c '! grep -q "starts with a wildcard" "$1"' _ "$work_dir/work.err"
+mkdir -p "$work_dir/wildcard/.config/dots-work/claude"
+jq '.permissions.deny += ["Bash(*zzqx *)", "Bash(*zzqx\n*)"]' "$work_example/claude/settings.work.json" \
+  >"$work_dir/wildcard/.config/dots-work/claude/settings.work.json"
+generate wildcard work "$work_dir/wildcard"
+check deny-wildcard-warns "a leading-wildcard deny rule is not named in a warning" \
+  grep -q 'the deny rule "Bash(\*zzqx \*)" starts with a wildcard' "$work_dir/wildcard.err"
+check deny-wildcard-one-line "a deny rule with a newline gets other than one warning" \
+  test "$(grep -c 'starts with a wildcard' "$work_dir/wildcard.err")" = 2
+check deny-wildcard-still-writes "a leading-wildcard deny rule stopped the switch" \
+  jq -e '.permissions.deny | index("Bash(*zzqx *)")' "$work_dir/wildcard/.claude/settings.json"
+
 # Permission tiers for unattended runs (ADR 0013). A Bash rule is read as the
 # command text with `*` standing for any text, spaces included; a trailing ` *`
 # that is the rule's only wildcard also matches the bare command, and a

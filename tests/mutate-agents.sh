@@ -71,6 +71,10 @@ mutate_baseline 'the files as committed' "$repo_dir/tests/agents.sh"
 
 expect_caught "common-deny-work $(overrides empty)" 'a profile array replaces the common one' "$generator" \
   'then $a + $b | dedupe' 'then $b'
+expect_caught deny-wildcard-warns 'a deny rule that starts with a wildcard gets no warning' "$generator" \
+  'select(startswith("Bash(*"))' 'select(startswith("Bash(**"))'
+expect_caught_jq 'deny-work-mentions deny-work-no-warning' 'the example work profile names a CLI anywhere, with a leading wildcard' \
+  profiles/work.example/claude/settings.work.json '.permissions.deny |= map(sub("^Bash\\("; "Bash(*"))'
 expect_caught merge-dedupe 'arrays are concatenated with repeats kept' "$generator" \
   '$a + $b | dedupe' '$a + $b'
 expect_caught merge-appends 'arrays are de-duplicated by sorting' "$generator" \

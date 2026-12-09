@@ -55,6 +55,17 @@ for layer in "${layers[@]}"; do
   fi
 done
 
+# A Bash deny rule that starts with a wildcard matches its words anywhere in a
+# command, so it also denies reads, searches and messages that only mention
+# them (docs/adr/0016-deny-rules-name-commands.md). The switch still runs; the
+# warning names the layer to fix.
+for layer in "${layers[@]}"; do
+  jq -r '.permissions? | objects | .deny | arrays | .[] | strings | select(startswith("Bash(*")) | tojson' "$layer" |
+    while IFS= read -r rule; do
+      echo "claude-settings: warning: $layer: the deny rule $rule starts with a wildcard, so it also matches its words in paths, search terms and message bodies; name the command instead, such as Bash(<command> *) (docs/adr/0016-deny-rules-name-commands.md)" >&2
+    done
+done
+
 # Objects merge key by key. Arrays concatenate with repeats dropped in
 # first-seen order: jq's `*` would replace them, and `unique` would sort them.
 # The root-written drop-in takes its deny list from layers the user can edit,
