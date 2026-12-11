@@ -59,12 +59,10 @@ guard_pass() {
 # longer word. A slash, a tilde, a brace or a quote's old position all qualify.
 guard_name_start='(^|[^[:alnum:]_-])'
 
-# Anything a shell expands and a matcher cannot. Quotes, backslashes and
-# newlines are gone by the time a pattern runs, but one of these can still hold
-# a protected name apart or build one at run time.
-# SC2034: a guard without shape rules leaves it unused.
-# shellcheck disable=SC2034
-guard_expansion='[$`*?[{]'
+# A guard's ask rules apply only when this ERE matches a line of the command,
+# lowercased with nothing else changed, so a shape rule can require a program
+# the shape reaches. Empty: ask rules always apply.
+guard_ask_gate=''
 
 # The rule table, in three parallel arrays. A `deny` rule is an exact pattern: a
 # literal command or name the guard exists for. An `ask` rule is a shape
@@ -132,9 +130,12 @@ guard_normalize() { # <command> <what a backslash and its newline become> <what 
 # more for an error, and only 1 counts as no match. This runs inside $(…), where
 # errexit is suspended without inherit_errexit, so an unexpected failure aborts
 # instead of reading as "no match": it must not print a decision itself.
-guard_classify() { # <normalized-command>
+guard_classify() { # <normalized-command> <open|closed: the ask gate>
   local scan=$1 tier index rc
   for tier in deny ask; do
+    if [[ $tier == ask && $2 != open ]]; then
+      continue
+    fi
     for index in "${!guard_rule_ids[@]}"; do
       if [[ ${guard_rule_tiers[index]} != "$tier" ]]; then
         continue
@@ -173,7 +174,19 @@ guard_rank() { # <verdict>
 # command is read both ways, and the stricter verdict stands.
 guard_decide() { # <command>
   local -a pair_becomes=('' ' ') readings=(0 1)
-  local reading scan verdict strictest=''
+  local reading scan verdict strictest='' gate=open rc
+  if [[ -n $guard_ask_gate ]]; then
+    rc=0
+    grep -qE -e "$guard_ask_gate" <<<"${1,,}" 2>/dev/null || rc=$?
+    case $rc in
+    0) ;;
+    1) gate=closed ;;
+    *)
+      printf 'error ask-gate grep-exit-%s' "$rc"
+      return 0
+      ;;
+    esac
+  fi
   # With no newline the two readings are the same text.
   if [[ $1 != *$'\n'* ]]; then
     readings=(0)
@@ -181,7 +194,7 @@ guard_decide() { # <command>
   for reading in "${readings[@]}"; do
     scan=$(guard_normalize "$1" "${pair_becomes[reading]}" ' ')
     scan=$(guard_drop_exempt_tokens "$scan")
-    verdict=$(guard_classify "$scan")
+    verdict=$(guard_classify "$scan" "$gate")
     if (($(guard_rank "$verdict") > $(guard_rank "$strictest"))); then
       strictest=$verdict
     fi

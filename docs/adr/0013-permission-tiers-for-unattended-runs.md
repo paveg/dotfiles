@@ -1,6 +1,6 @@
 # ADR 0013: Permission tiers for unattended runs
 
-- Status: Accepted
+- Status: Accepted. Amended by [ADR 0015](0015-read-only-search-of-local-working-copies.md): `autoMode.environment` and `autoMode.allow` each add an entry for read-only search of local working copies.
 - Date: 2026-11-28
 
 ## Context

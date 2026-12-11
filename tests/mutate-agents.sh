@@ -71,6 +71,10 @@ mutate_baseline 'the files as committed' "$repo_dir/tests/agents.sh"
 
 expect_caught "common-deny-work $(overrides empty)" 'a profile array replaces the common one' "$generator" \
   'then $a + $b | dedupe' 'then $b'
+expect_caught deny-wildcard-warns 'a deny rule that starts with a wildcard gets no warning' "$generator" \
+  'select(startswith("Bash(*"))' 'select(startswith("Bash(**"))'
+expect_caught_jq 'deny-work-mentions deny-work-no-warning' 'the example work profile names a CLI anywhere, with a leading wildcard' \
+  profiles/work.example/claude/settings.work.json '.permissions.deny |= map(sub("^Bash\\("; "Bash(*"))'
 expect_caught merge-dedupe 'arrays are concatenated with repeats kept' "$generator" \
   '$a + $b | dedupe' '$a + $b'
 expect_caught merge-appends 'arrays are de-duplicated by sorting' "$generator" \
@@ -120,6 +124,18 @@ expect_caught 'valid-json-personal valid-json-work dropin-json-personal dropin-j
 expect_caught 'work-deny-work no-profile-warns no-telemetry-work' 'the work profile is read from the wrong place' "$generator" \
   'work) profile_json=$home/.config/dots-work/claude/settings.work.json ;;' \
   'work) profile_json=$personal_json ;;'
+expect_caught 'connectors-off-work connectors-off-no-profile' 'the work side leaves out the base layer' "$generator" \
+  'if [[ $profile == work ]]; then' 'if false; then'
+expect_caught connectors-on-personal 'the personal side gets the work base layer' "$generator" \
+  'if [[ $profile == work ]]; then' 'if true; then'
+expect_caught connectors-off-kept 'the work profile can undo the base layer' "$generator" \
+  '  layers+=("$work_base_json")' '  layers=("$work_base_json" "${layers[@]}")'
+expect_caught_jq 'connectors-off-work connectors-off-no-profile' 'the base layer leaves the claude.ai connectors on' \
+  home/.claude/settings.work-base.json 'del(.disableClaudeAiConnectors)'
+expect_caught_jq feedback-off-work 'the base layer leaves product feedback on' \
+  home/.claude/settings.work-base.json 'del(.["env"].DISABLE_TELEMETRY)'
+expect_caught_jq feedback-on-personal 'the personal profile carries a work feedback switch' \
+  home/.claude/settings.personal.json '.["env"].DISABLE_BUG_COMMAND = "1"'
 expect_caught no-profile-runs 'a missing work profile stops the switch' "$generator" \
   'if [[ -f $profile_json ]]; then' 'if true; then'
 expect_caught 'regular-file-linked linked-target-untouched' 'the file is written through a link' "$generator" \

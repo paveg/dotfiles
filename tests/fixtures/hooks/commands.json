@@ -211,32 +211,6 @@
           "echo truncate;"
         ]
       },
-      "drop-expansion": {
-        "tier": "ask",
-        "fixtures": [
-          "pgcli -c \"DROP${IFS}DATABASE app_dev\"",
-          "echo /drop/`x`",
-          "echo /drop/[x]"
-        ],
-        "near_miss": [
-          "echo mydrop*"
-        ],
-        "boundary": [
-          "echo /drop/$x"
-        ]
-      },
-      "drop-expansion-reversed": {
-        "tier": "ask",
-        "fixtures": [
-          "echo {DROP,DATABASE} app_dev"
-        ],
-        "near_miss": [
-          "echo $x mydrop"
-        ],
-        "boundary": [
-          "echo $x/drop"
-        ]
-      },
       "client-construct": {
         "tier": "ask",
         "fixtures": [
@@ -248,14 +222,44 @@
           "drizzle-kit studio {a,b}",
           "pg_restore --list dump.tar",
           "pnpm run db:migrate -- --verbose",
-          "mysql -e 'DROP # c\nDATABASE app'"
+          "mysql -e 'DROP # c\nDATABASE app'",
+          "pgcli -c \"DROP${IFS}DATABASE app_dev\"",
+          "psql -d app_dev <<EOF\nDROP $X app_dev\nEOF",
+          "bash -c \"psql -d app_dev -c \\\"$SQL\\\"\"",
+          "sh -c 'mysql -e \"$SQL\"'",
+          "docker compose exec db psql -c \"$SQL\"",
+          "APP_ENV=dev psql -c \"$SQL\"",
+          "for f in a b; do psql -f \"$f\"; done",
+          "if true; then psql -c \"$SQL\"; fi",
+          "while read -r q; do mysql -e \"$q\"; done",
+          "\\psql -c \"$SQL\"",
+          "PG=psql; $PG -c \"$SQL\"",
+          "ssh db1 psql -c \"$SQL\"",
+          "direnv exec . psql -c \"$SQL\"",
+          "nix develop -c psql -c \"$SQL\"",
+          "docker compose -f compose.yml exec -T db psql -U app -c \"$SQL\"",
+          "mysqlsh --sql -e \"$SQL\"",
+          "echo don\\'t; psql -c \"$SQL\"; echo \\'x\\'",
+          "echo \"<<true\"\npsql -c \"$SQL\"\ntrue",
+          "ssh db1 'psql -c \"$SQL\"'",
+          "if psql -d app_dev -c \"$SQL\"; then echo ok; fi",
+          "until psql -c \"$SQL\"; do sleep 1; done",
+          "if sqlite3 app.db \"$SQL\"; then :; fi",
+          "2>/dev/null psql -c \"$SQL\""
         ],
         "near_miss": [
           "psql -d app_dev",
-          "echo mypsql $SQL"
+          "echo mypsql $SQL",
+          "gh api \"repos/o/r/contents/database/mysql/conn.go?ref=$REF\"",
+          "grep -nE '16TB|mysql' notes/*.md",
+          "cat > notes.md <<'EOF'\nthe MySQL job ran $COUNT times\nEOF",
+          "git commit -m \"ci: bump the mysql image to $VERSION\"",
+          "docker pull cimg/mysql:8.0 && echo $?"
         ],
         "boundary": [
-          "/usr/bin/psql -c \"$SQL\""
+          "/usr/bin/psql -c \"$SQL\"",
+          "cd /tmp;psql -c \"$SQL\"",
+          "(psql -c \"$SQL\")"
         ]
       },
       "client-construct-reversed": {
@@ -269,10 +273,14 @@
           "echo [x] | prisma validate",
           "echo {a,b} | drizzle-kit studio",
           "echo -- | pg_restore -d app",
-          "echo $x && pnpm run db:migrate"
+          "echo $x && pnpm run db:migrate",
+          "echo {DROP,DATABASE} app_dev | psql",
+          "echo {DROP,TABLE} users | duckdb app.db",
+          "echo {DROP,TABLE} users | sqlcmd -S host"
         ],
         "near_miss": [
-          "echo $SQL | mypsql"
+          "echo $SQL | mypsql",
+          "cat notes/*.md | grep -E 'cache|mysql'"
         ],
         "boundary": [
           "echo $SQL|/usr/bin/psql"
@@ -330,10 +338,21 @@
       "read-only-query": "psql -d app_dev -c 'select count(*) from users'",
       "star-in-query": "psql -c 'select * from users'",
       "migrate-verbose-flag": "pnpm run db:migrate -- --verbose",
-      "drop-word-in-glob-search": "rg -n 'drop' src/*.ts",
-      "mysql-hash-comment": "mysql -e 'DROP # c\nDATABASE app'"
+      "mysql-hash-comment": "mysql -e 'DROP # c\nDATABASE app'",
+      "client-after-double-dash": "kubectl exec -it pg-0 -n data -- psql -c \"$SQL\"",
+      "client-behind-runner-dash": "mise exec -- psql -c \"$SQL\"",
+      "client-found-by-which": "$(which psql) -c \"$SQL\"",
+      "apostrophe-in-comment": "# don't touch prod\npsql -c \"$SQL\" # it's staging",
+      "runner-with-double-dash": "npm exec -- prisma db execute --file \"$F\"",
+      "client-in-case-branch": "case $APP_ENV in dev) psql -c \"$SQL\";; esac",
+      "client-after-substitution-assignment": "PGPASSWORD=$(cat pass.txt) psql -h localhost -c \"$SQL\""
     },
     "pass": {
+      "drop-word-in-glob-search": "rg -n 'drop' src/*.ts",
+      "drop-word-in-script": "python3 - <<'EOF'\ns = open(p).read().replace(\"drop\", f\"{x}\")\nEOF",
+      "drop-word-in-test-append": "cat >> cmd/run_test.go <<'EOF'\n// the step should drop $COUNT stale rows from the fake\nEOF",
+      "client-in-api-path": "gh api \"repos/o/r/contents/database/mysql/conn.go?ref=$REF\" --jq .content",
+      "client-in-image-name": "docker pull cimg/mysql:8.0 && echo $?",
       "search-word": "rg -n 'create table' src/",
       "migration-path": "cat migrations/0003_add_users.sql",
       "generate-migration": "pnpm drizzle-kit generate",
@@ -778,7 +797,12 @@
     ],
     [
       "rg -n 'drop' src/*.ts",
-      "ask",
+      "silent",
+      "silent"
+    ],
+    [
+      "gh api \"repos/o/r/contents/database/mysql/conn.go?ref=$REF\" --jq .content",
+      "silent",
       "silent"
     ],
     [
