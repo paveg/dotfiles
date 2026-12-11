@@ -1,6 +1,6 @@
 # Generate ~/.claude/settings.json and, on macOS, the managed-settings drop-in
 # (docs/design.md "Generated settings.json"). nix/agents.nix prepends the store
-# paths this reads: common_json, personal_json, hooks_json (the hooks built
+# paths this reads: common_json, personal_json, work_base_json, hooks_json (the hooks built
 # here), guard_hooks_json (the guards alone) and orca_json (the copy of Orca's
 # entries); herdr's one entry is built here from the home directory. The file a target already holds is read only to list what changes:
 # what it carries, Orca's entries included, never reaches the output.
@@ -44,6 +44,11 @@ fi
 local_json=$home/.config/dotfiles/claude/settings.local.json
 if [[ $profile == personal && -f $local_json ]]; then
   layers+=("$local_json")
+fi
+# The work keys this public repository can carry, such as turning off the
+# claude.ai connectors. Last, so the work file cannot turn them back.
+if [[ $profile == work ]]; then
+  layers+=("$work_base_json")
 fi
 
 # jq blames a parse error on the file it is reading when the error surfaces,

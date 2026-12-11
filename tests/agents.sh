@@ -522,6 +522,17 @@ check work-deny-work "a work-only deny rule is missing on the work side" \
   jq -e --argjson w "$work_only" '. as $s | $w - $s.permissions.deny == []' "$work_dir/work/.claude/settings.json"
 check work-deny-not-personal "a work-only deny rule reached the personal side" \
   jq -e --argjson w "$work_only" '. as $s | $w - $s.permissions.deny == $w' "$work_dir/personal/.claude/settings.json"
+check connectors-off-work "the work side loads the claude.ai connectors" \
+  jq -e '.disableClaudeAiConnectors == true' "$work_dir/work/.claude/settings.json"
+check connectors-on-personal "the personal side turns the claude.ai connectors off" \
+  jq -e 'has("disableClaudeAiConnectors") | not' "$work_dir/personal/.claude/settings.json"
+# What goes back to Anthropic to improve the product stays off on the work
+# side; the audit telemetry is a separate switch and is left alone.
+no_feedback='["DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "DISABLE_BUG_COMMAND", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"]'
+check feedback-off-work "the work side sends product feedback to Anthropic" \
+  jq -e --argjson k "$no_feedback" '.["env"] as $e | all($k[]; $e[.] == "1")' "$work_dir/work/.claude/settings.json"
+check feedback-on-personal "the personal side gets the work side's feedback switches" \
+  jq -e --argjson k "$no_feedback" '(.["env"] // {}) as $e | [$k[] as $n | $e | has($n)] | any | not' "$work_dir/personal/.claude/settings.json"
 
 # Deny rules name a command, not a word (ADR 0016). A model of how Claude Code
 # matches a Bash deny rule, as measured with 2.1.330 (verification.md): the
@@ -924,11 +935,13 @@ check no-profile-warns "no warning names the missing work profile" grep -q 'sett
 check_settings no-profile "$work_dir/no-profile/.claude/settings.json"
 check no-telemetry-no-profile "the work side without its profile carries a telemetry variable" \
   jq -e "$no_telemetry_work" "$work_dir/no-profile/.claude/settings.json"
+check connectors-off-no-profile "the work side without its profile loads the claude.ai connectors" \
+  jq -e '.disableClaudeAiConnectors == true' "$work_dir/no-profile/.claude/settings.json"
 
 # A work profile that repeats a common rule and adds keys of its own.
 mkdir -p "$work_dir/merge/.config/dots-work/claude"
 jq -n --slurpfile c "$common" \
-  '{permissions: {deny: [$c[0].permissions.deny[0], "Bash(merge-probe *)"], ask: ["Bash(ask-probe *)"]}, env: {MERGE_PROBE: "1"}}' \
+  '{permissions: {deny: [$c[0].permissions.deny[0], "Bash(merge-probe *)"], ask: ["Bash(ask-probe *)"]}, env: {MERGE_PROBE: "1"}, disableClaudeAiConnectors: false}' \
   >"$work_dir/merge/.config/dots-work/claude/settings.work.json"
 generate merge work "$work_dir/merge"
 merged=$work_dir/merge/.claude/settings.json
@@ -938,6 +951,8 @@ check merge-appends "the profile's own rule does not follow the common rules" \
   jq -e --slurpfile c "$common" '.permissions.deny == $c[0].permissions.deny + ["Bash(merge-probe *)"]' "$merged"
 check merge-deep "keys only the profile has did not survive the merge" \
   jq -e '.permissions.ask == ["Bash(ask-probe *)"] and .env.MERGE_PROBE == "1"' "$merged"
+check connectors-off-kept "the work profile turned the claude.ai connectors back on" \
+  jq -e '.disableClaudeAiConnectors == true' "$merged"
 
 # After Orca has merged its entries (and its theme sync its theme key), a
 # switch overwrites the file and keeps Orca's entries, once each.

@@ -103,6 +103,7 @@ let
     text = ''
       common_json=${../home/.claude/settings.common.json}
       personal_json=${../home/.claude/settings.personal.json}
+      work_base_json=${../home/.claude/settings.work-base.json}
       hooks_json=${pkgs.writeText "claude-hooks.json" (builtins.toJSON settingsHooks)}
       guard_hooks_json=${pkgs.writeText "claude-guard-hooks.json" (builtins.toJSON guardHooks)}
       # Orca's entries as Orca writes them, kept here rather than carried over
