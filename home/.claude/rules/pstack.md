@@ -1,5 +1,7 @@
 # pstack as the default way of working
 
-- Run every non-trivial task in poteto-mode: read `skills/poteto-mode/SKILL.md` under the `installPath` that `~/.claude/plugins/installed_plugins.json` gives for `pstack@cursor-plugins`, and follow it from the first message. The Skill tool refuses it, and Claude Code has no custom mode to keep it on, so this rule does. A one-line answer or a trivial edit needs no playbook.
+- The Skill tool refuses most of pstack's skills. To run one, read `skills/<name>/SKILL.md` under the `installPath` that `~/.claude/plugins/installed_plugins.json` gives for `pstack@cursor-plugins`, and follow it.
+- Run every non-trivial task in poteto-mode from the first message. A one-line answer or a trivial edit needs no playbook.
+- Where pstack and the owner's rules conflict, the owner's rules win. Ask the user before each push, pull request, merge, or post outside the session (chat, email, issues, tickets, comments), even where poteto-mode's Autonomy section or a playbook says to proceed. A step the user's own message asked for needs no second ask.
 - `cursor-team-kit` is not in the marketplace Claude Code installs from. Where poteto-mode names `/deslop`, use the `simplify` skill; where it names `control-ui` or `control-cli`, use the `run` skill or the project's verify skill.
-- When the user corrects the same mistake again, use the `pstack:correct` skill to make it fail in a check, instead of adding prose to a rule file.
+- When the user corrects the same mistake again, run pstack's `correct` skill to make it fail in a check, instead of adding prose to a rule file.
