@@ -72,18 +72,23 @@
       "Root through sudo: running `sudo`, or `just switch` or `dots-switch`, which run `sudo darwin-rebuild switch`. A switch and the root-owned managed settings are a person's to change, and on personal-mac one Touch ID tap on the dialog the command raises would hand it root."
     ]
   },
+  "env": {
+    "FORCE_AUTOUPDATE_PLUGINS": "1"
+  },
   "extraKnownMarketplaces": {
     "cursor-plugins": {
       "source": {
         "source": "github",
         "repo": "cursor/plugins"
-      }
+      },
+      "autoUpdate": true
     },
     "dotfiles": {
       "source": {
         "source": "github",
         "repo": "paveg/dotfiles"
-      }
+      },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {

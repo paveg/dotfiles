@@ -1,0 +1,96 @@
+// Renovate's config for this repository (ADR 0017). It runs self-hosted, from
+// .github/workflows/renovate.yml, as a GitHub App made for it alone.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // No preset: every behaviour is written here, so nothing changes when a
+  // preset upstream does.
+  // npm is on for the diagram renderer's packages, and only for security
+  // fixes: see the last package rule.
+  enabledManagers: ['github-actions', 'mise', 'nix', 'npm'],
+  timezone: 'Asia/Tokyo',
+  dependencyDashboard: {
+    enabled: false,
+  },
+  // A release waits a week before any branch proposes it, so a compromised
+  // release has time to be found and pulled. 'strict' skips a release still
+  // inside that week rather than proposing it early.
+  minimumReleaseAge: '7 days',
+  internalChecksFilter: 'strict',
+  // GitHub's own auto-merge: a pull request merges only once the ruleset's
+  // required check, ci-passed, has passed.
+  platformAutomerge: true,
+  // No hourly cap: the workflow runs once a day, and its one run inside the
+  // lock maintenance window would otherwise skip that pull request whenever
+  // two other updates came first (measured on a test forge).
+  prHourlyLimit: 0,
+  // The nix manager is off by default. It is on here for flake.lock alone,
+  // through the weekly lock maintenance below.
+  nix: {
+    enabled: true,
+  },
+  // One pull request a week that runs `nix flake update` (design.md P4: the
+  // lock is updated explicitly). It never merges by itself: a lock update
+  // rebuilds every host, Claude Code included (ADR 0011).
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['before 6am on monday'],
+    automerge: false,
+  },
+  // A patch gets a pull request of its own even when a newer minor release
+  // exists, so it can merge by itself while the minor waits for a person.
+  separateMinorPatch: true,
+  // A fix for one of GitHub's Dependabot alerts on this repository gets a pull
+  // request at once, past the release age and any rule that turns the package
+  // off, as Renovate does for every alert; here it always waits for a person.
+  // Renovate reads the alerts with the App's Dependabot alerts permission
+  // (read), and can fix only a package it extracts: a direct dependency, not
+  // one a lock file pulls in for another package.
+  vulnerabilityAlerts: {
+    enabled: true,
+    automerge: false,
+  },
+  packageRules: [
+    {
+      // A lock maintenance update has no release date, so the release age
+      // would leave a pending renovate/stability-days check on its pull
+      // request (measured on a test forge). A person merges it anyway.
+      matchUpdateTypes: ['lockFileMaintenance'],
+      minimumReleaseAge: null,
+    },
+    {
+      // A patch release merges once ci-passed passes. Minor and major
+      // releases open a pull request for a person to merge.
+      matchUpdateTypes: ['patch'],
+      automerge: true,
+    },
+    {
+      // Except in the workflow that holds the App's private key: a change
+      // there, the Renovate image included, waits for a person.
+      matchFileNames: ['.github/workflows/renovate.yml'],
+      automerge: false,
+    },
+    {
+      // The github-actions manager reads the Renovate image from the
+      // workflow's renovate-image input, version and digest. The workflow
+      // pulls it from ghcr.io, but Renovate looks it up on Docker Hub, the
+      // only registry whose tags carry a date: without one, the release age
+      // above holds every version back (measured). Both registries hold the
+      // same image under the same digest (checked for 45.16.1 and 45.31.0),
+      // and a digest that differed would make the pull fail, not pull
+      // something else.
+      matchManagers: ['github-actions'],
+      matchDepNames: ['ghcr.io/renovatebot/renovate'],
+      overridePackageName: 'renovate/renovate',
+    },
+    {
+      // The diagram renderer's packages (nix/excalidraw-renderer) get no
+      // version or lock maintenance pull requests, only the security fixes
+      // above, which Dependabot's security updates opened before. Any change
+      // to pnpm-lock.yaml also needs the fetch hash in
+      // nix/excalidraw-renderer.nix, so such a pull request fails CI until a
+      // person updates it.
+      matchManagers: ['npm'],
+      enabled: false,
+    },
+  ],
+}

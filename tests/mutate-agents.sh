@@ -208,6 +208,17 @@ expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not 
   home/.claude/settings.common.json 'del(.enabledPlugins)'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'the pstack marketplace points elsewhere' \
   home/.claude/settings.common.json '.extraKnownMarketplaces["cursor-plugins"].source.repo = "cursor/other"'
+expect_caught_jq 'plugin-auto-update-personal plugin-auto-update-work plugin-auto-update-no-profile' \
+  'pstack does not update itself' \
+  home/.claude/settings.common.json 'del(.extraKnownMarketplaces["cursor-plugins"].autoUpdate)'
+expect_caught_jq 'plugin-auto-update-personal plugin-auto-update-work plugin-auto-update-no-profile' \
+  "this repository's plugins do not update themselves" \
+  home/.claude/settings.common.json '.extraKnownMarketplaces.dotfiles.autoUpdate = false'
+expect_caught_jq 'plugin-auto-update-personal plugin-auto-update-work plugin-auto-update-no-profile' \
+  'the plugin update stays off under DISABLE_AUTOUPDATER' \
+  home/.claude/settings.common.json 'del(.env.FORCE_AUTOUPDATE_PLUGINS)'
+expect_caught_jq unifi-auto-update 'the UniFi plugin does not update itself' \
+  home/.claude/settings.personal.json 'del(.extraKnownMarketplaces["unifi-plugins"].autoUpdate)'
 expect_caught_jq unifi-personal 'the UniFi plugin is not enabled on the personal side' \
   home/.claude/settings.personal.json 'del(.enabledPlugins)'
 expect_caught_jq unifi-personal 'the UniFi marketplace points elsewhere' \

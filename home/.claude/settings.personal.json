@@ -12,7 +12,8 @@
       "source": {
         "source": "github",
         "repo": "sirkirby/unifi-mcp"
-      }
+      },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {
