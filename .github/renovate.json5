@@ -4,7 +4,7 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   // No preset: every behaviour is written here, so nothing changes when a
   // preset upstream does.
-  enabledManagers: ['github-actions', 'mise', 'nix', 'custom.regex'],
+  enabledManagers: ['github-actions', 'mise', 'nix'],
   timezone: 'Asia/Tokyo',
   dependencyDashboard: {
     enabled: false,
@@ -51,16 +51,24 @@
       matchUpdateTypes: ['patch'],
       automerge: true,
     },
-  ],
-  customManagers: [
     {
-      // The Renovate version that the workflow runs, so Renovate updates
-      // itself like any other pin.
-      customType: 'regex',
-      managerFilePatterns: ['/^\\.github/workflows/renovate\\.yml$/'],
-      matchStrings: [
-        'renovate-version: (?<currentValue>\\S+) # renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)',
-      ],
+      // Except in the workflow that holds the App's private key: a change
+      // there, the Renovate image included, waits for a person.
+      matchFileNames: ['.github/workflows/renovate.yml'],
+      automerge: false,
+    },
+    {
+      // The github-actions manager reads the Renovate image from the
+      // workflow's renovate-image input, version and digest. The workflow
+      // pulls it from ghcr.io, but Renovate looks it up on Docker Hub, the
+      // only registry whose tags carry a date: without one, the release age
+      // above holds every version back (measured). Both registries hold the
+      // same image under the same digest (checked for 45.16.1 and 45.31.0),
+      // and a digest that differed would make the pull fail, not pull
+      // something else.
+      matchManagers: ['github-actions'],
+      matchDepNames: ['ghcr.io/renovatebot/renovate'],
+      overridePackageName: 'renovate/renovate',
     },
   ],
 }

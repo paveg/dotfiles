@@ -6,9 +6,9 @@ name: renovate
 # installed only on this repository: a pull request opened with the default
 # GITHUB_TOKEN would trigger no CI, and the App's commits through GitHub's API
 # are signed, which the ruleset on main requires. The App's client ID is the
-# repository variable RENOVATE_APP_CLIENT_ID and its private key the secret
-# RENOVATE_APP_PRIVATE_KEY. It stays outside ci.yml, so ci-passed never waits
-# on it.
+# repository variable RENOVATE_APP_CLIENT_ID, and its private key the secret
+# RENOVATE_APP_PRIVATE_KEY of the renovate environment. It stays outside
+# ci.yml, so ci-passed never waits on it.
 on:
   # Daily at 04:47 JST, off the hour, which GitHub delays and may drop.
   schedule:
@@ -26,6 +26,10 @@ jobs:
   renovate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The App's private key is a secret of this environment, which only main
+    # may use: a workflow on any other branch, such as one Renovate itself
+    # pushes, cannot read it.
+    environment: renovate
     steps:
       - name: Mint a token for the Renovate App
         id: app-token
@@ -44,7 +48,10 @@ jobs:
         uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
         with:
           token: ${{ steps.app-token.outputs.token }}
-          renovate-version: 45.31.0 # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate
+          # By digest as well as version: the container gets the App's token,
+          # and a tag can be pushed again. Docker pulls the digest and refuses
+          # an image that does not match it.
+          renovate-image: ghcr.io/renovatebot/renovate:45.16.1@sha256:78168e37a90aeb8f20fae8ac236b65fedcbbed22f939219989d05254f9098b4f
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           # The config file is in the repository; no onboarding pull request,
