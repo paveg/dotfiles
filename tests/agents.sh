@@ -465,6 +465,13 @@ check_settings() { # <side> <settings-file>
   check "pstack-$side" "pstack@cursor-plugins is not enabled from the cursor/plugins marketplace" \
     jq -e '.enabledPlugins["pstack@cursor-plugins"] == true
       and .extraKnownMarketplaces["cursor-plugins"].source == {source: "github", repo: "cursor/plugins"}' "$file"
+  # Plugins update themselves (ADR 0017). nixpkgs' claude sets
+  # DISABLE_AUTOUPDATER, which turns the plugin update off too unless
+  # FORCE_AUTOUPDATE_PLUGINS is set.
+  check "plugin-auto-update-$side" "cursor-plugins or dotfiles lacks autoUpdate, or FORCE_AUTOUPDATE_PLUGINS is not 1" \
+    jq -e '.env.FORCE_AUTOUPDATE_PLUGINS == "1"
+      and .extraKnownMarketplaces["cursor-plugins"].autoUpdate == true
+      and .extraKnownMarketplaces.dotfiles.autoUpdate == true' "$file"
 }
 
 # The harness compares against these files, so they must hold what they claim.
@@ -840,6 +847,8 @@ unifi_plugin='.enabledPlugins["unifi-network@unifi-plugins"] == true
   and .extraKnownMarketplaces["unifi-plugins"].source == {source: "github", repo: "sirkirby/unifi-mcp"}'
 check unifi-personal "the personal side does not enable unifi-network from sirkirby/unifi-mcp" \
   jq -e "$unifi_plugin" "$work_dir/personal/.claude/settings.json"
+check unifi-auto-update "the UniFi marketplace lacks autoUpdate on the personal side" \
+  jq -e '.extraKnownMarketplaces["unifi-plugins"].autoUpdate == true' "$work_dir/personal/.claude/settings.json"
 check unifi-not-work "the work side names the UniFi plugin or its marketplace" \
   jq -e '(.enabledPlugins // {} | has("unifi-network@unifi-plugins") | not)
     and (.extraKnownMarketplaces // {} | has("unifi-plugins") | not)' "$work_dir/work/.claude/settings.json"

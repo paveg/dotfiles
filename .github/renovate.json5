@@ -1,0 +1,66 @@
+// Renovate's config for this repository (ADR 0017). It runs self-hosted, from
+// .github/workflows/renovate.yml, as a GitHub App made for it alone.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // No preset: every behaviour is written here, so nothing changes when a
+  // preset upstream does.
+  enabledManagers: ['github-actions', 'mise', 'nix', 'custom.regex'],
+  timezone: 'Asia/Tokyo',
+  dependencyDashboard: {
+    enabled: false,
+  },
+  // A release waits a week before any branch proposes it, so a compromised
+  // release has time to be found and pulled. 'strict' skips a release still
+  // inside that week rather than proposing it early.
+  minimumReleaseAge: '7 days',
+  internalChecksFilter: 'strict',
+  // GitHub's own auto-merge: a pull request merges only once the ruleset's
+  // required check, ci-passed, has passed.
+  platformAutomerge: true,
+  // No hourly cap: the workflow runs once a day, and its one run inside the
+  // lock maintenance window would otherwise skip that pull request whenever
+  // two other updates came first (measured on a test forge).
+  prHourlyLimit: 0,
+  // The nix manager is off by default. It is on here for flake.lock alone,
+  // through the weekly lock maintenance below.
+  nix: {
+    enabled: true,
+  },
+  // One pull request a week that runs `nix flake update` (design.md P4: the
+  // lock is updated explicitly). It never merges by itself: a lock update
+  // rebuilds every host, Claude Code included (ADR 0011).
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['before 6am on monday'],
+    automerge: false,
+  },
+  // A patch gets a pull request of its own even when a newer minor release
+  // exists, so it can merge by itself while the minor waits for a person.
+  separateMinorPatch: true,
+  packageRules: [
+    {
+      // A lock maintenance update has no release date, so the release age
+      // would leave a pending renovate/stability-days check on its pull
+      // request (measured on a test forge). A person merges it anyway.
+      matchUpdateTypes: ['lockFileMaintenance'],
+      minimumReleaseAge: null,
+    },
+    {
+      // A patch release merges once ci-passed passes. Minor and major
+      // releases open a pull request for a person to merge.
+      matchUpdateTypes: ['patch'],
+      automerge: true,
+    },
+  ],
+  customManagers: [
+    {
+      // The Renovate version that the workflow runs, so Renovate updates
+      // itself like any other pin.
+      customType: 'regex',
+      managerFilePatterns: ['/^\\.github/workflows/renovate\\.yml$/'],
+      matchStrings: [
+        'renovate-version: (?<currentValue>\\S+) # renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)',
+      ],
+    },
+  ],
+}
