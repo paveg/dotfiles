@@ -4,7 +4,9 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   // No preset: every behaviour is written here, so nothing changes when a
   // preset upstream does.
-  enabledManagers: ['github-actions', 'mise', 'nix'],
+  // npm is on for the diagram renderer's packages, and only for security
+  // fixes: see the last package rule.
+  enabledManagers: ['github-actions', 'mise', 'nix', 'npm'],
   timezone: 'Asia/Tokyo',
   dependencyDashboard: {
     enabled: false,
@@ -37,6 +39,16 @@
   // A patch gets a pull request of its own even when a newer minor release
   // exists, so it can merge by itself while the minor waits for a person.
   separateMinorPatch: true,
+  // A fix for one of GitHub's Dependabot alerts on this repository gets a pull
+  // request at once, past the release age and any rule that turns the package
+  // off, as Renovate does for every alert; here it always waits for a person.
+  // Renovate reads the alerts with the App's Dependabot alerts permission
+  // (read), and can fix only a package it extracts: a direct dependency, not
+  // one a lock file pulls in for another package.
+  vulnerabilityAlerts: {
+    enabled: true,
+    automerge: false,
+  },
   packageRules: [
     {
       // A lock maintenance update has no release date, so the release age
@@ -69,6 +81,16 @@
       matchManagers: ['github-actions'],
       matchDepNames: ['ghcr.io/renovatebot/renovate'],
       overridePackageName: 'renovate/renovate',
+    },
+    {
+      // The diagram renderer's packages (nix/excalidraw-renderer) get no
+      // version or lock maintenance pull requests, only the security fixes
+      // above, which Dependabot's security updates opened before. Any change
+      // to pnpm-lock.yaml also needs the fetch hash in
+      // nix/excalidraw-renderer.nix, so such a pull request fails CI until a
+      // person updates it.
+      matchManagers: ['npm'],
+      enabled: false,
     },
   ],
 }
