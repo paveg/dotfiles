@@ -89,6 +89,9 @@ digit-space	目安は 50〜60 字だ。
 !digit-space	次の6点を比べる。
 !digit-space	1. 手順を読む。
 !digit-space	応答は200msから40msに縮んだ。
+!digit-space	Q3 の KR2 を確かめる。
+!digit-space	KR12 の値を見る。
+digit-space	応答は 200ms から 40ms に縮んだ。
 by-passive	Lambda により、ユーザーに代わってこれが管理されます。
 by-passive	ポリシーは AWS によって作成されます。
 !by-passive	設定の誤りにより、起動に失敗した。
