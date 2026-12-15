@@ -42,8 +42,6 @@ setopt INTERACTIVE_COMMENTS AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS NO_BEEP HIST_IG
 # key bound before this line would land there.
 bindkey -e
 
-mkdir -p $XDG_CACHE_HOME/zsh
-
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
 zstyle ':completion:*' use-cache on

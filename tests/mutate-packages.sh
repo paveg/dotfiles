@@ -479,7 +479,7 @@ if runs per-host; then
       nix/packages.nix $'  ]\n  ++ host.packages pkgs;\n' $'  ];\n'
   else
     expect_caught package-names "$host gets peco too" \
-      "hosts/$host.nix" 'packages = pkgs: [ ];' 'packages = pkgs: [ pkgs.peco ];'
+      "hosts/$host.nix" 'packages = pkgs: [' 'packages = pkgs: [ pkgs.peco'
 
     expect_caught package-names 'peco moves into the list every host gets' \
       nix/packages.nix $'    atuin\n  ]\n' $'    atuin\n    peco\n  ]\n'

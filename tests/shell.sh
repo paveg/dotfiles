@@ -949,7 +949,7 @@ gen_run generated-completions-again
 is generated-completion-kept "1 1" "$(gen_count deno) $(gen_count pnpm)"
 # Older than a week, but newer than its command.
 touch -t 201901010000 "$gen_bin/deno"
-touch -t 202001010000 "$gen_dir/_deno"
+touch -c -t 202001010000 "$gen_dir/_deno"
 gen_run generated-completions-old
 is generated-completion-remade-when-old 2 "$(gen_count deno)"
 # Fresh, but older than its command.
