@@ -158,7 +158,8 @@ SH
 if [ "$1" = group ]; then cat "$case_dir/docker-group"; exit; fi
 echo "$2:x:1000:1000::$HOME:$(cat "$case_dir/login-shell")"
 SH
-  stub usermod <<<'[ "$1" != -aG ] || sed -i "s/\$/,$3/" "$case_dir/docker-group"'
+  # BSD sed has no -i without a suffix, so the line is rewritten by hand.
+  stub usermod <<<'[ "$1" != -aG ] || echo "$(cat "$case_dir/docker-group"),$3" >"$case_dir/docker-group"'
   stub chsh <<<'[ "$1" != -s ] || echo "$2" >"$case_dir/login-shell"'
   # debianutils' add-shell, which only a case that puts it in its root has.
   stub add-shell <<<'grep -qxF "$1" "$case_dir/root/etc/shells" || echo "$1" >>"$case_dir/root/etc/shells"'
