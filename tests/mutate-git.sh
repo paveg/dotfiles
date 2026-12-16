@@ -131,6 +131,8 @@ expect_caught ignore-os-editor-files-.DS_Store 'the global ignore leaves .DS_Sto
   home/.config/git/ignore $'.DS_Store\n' ''
 expect_caught ignore-os-editor-files-file~ 'the global ignore leaves editor backups in git status' \
   home/.config/git/ignore $'*~\n' ''
+expect_caught ignore-os-editor-files-xcuserdata/file 'the global ignore leaves Xcode user state in git status' \
+  home/.config/git/ignore $'xcuserdata/\n' ''
 expect_caught default-rebase.autoStash 'a rebase stops on a dirty tree' \
   "$config" '  autoStash = true' '  autoStash = false'
 expect_caught default-pull.ff 'a pull may make a merge commit of its own' \

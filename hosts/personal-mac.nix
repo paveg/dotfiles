@@ -6,6 +6,8 @@
   packages = pkgs: [
     pkgs.talosctl
     pkgs.yq
+    # Generates Xcode projects from YAML, for the Xcode masApps installs.
+    pkgs.xcodegen
   ];
   # Homebrew casks for this Mac alone, on top of those in nix/darwin.nix.
   casks = [

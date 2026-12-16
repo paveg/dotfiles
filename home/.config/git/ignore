@@ -4,3 +4,5 @@
 ._*
 *.swp
 *~
+# Xcode's per-user state inside a project.
+xcuserdata/

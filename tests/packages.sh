@@ -65,8 +65,8 @@ if [[ $host == work-mac ]]; then
   packages+=(peco eksctl aws-sso-util)
 fi
 if [[ $host == personal-mac ]]; then
-  commands+=(talosctl yq)
-  packages+=(talosctl yq)
+  commands+=(talosctl yq xcodegen)
+  packages+=(talosctl yq xcodegen)
 fi
 # What nix/agents-home.nix adds for a Mac, where the common excalidraw-diagram
 # skill is linked (docs/design.md "Diagram renderer").
