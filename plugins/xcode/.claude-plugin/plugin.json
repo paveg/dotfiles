@@ -1,0 +1,15 @@
+{
+  "name": "xcode",
+  "version": "0.1.0",
+  "description": "Xcode's own MCP server (xcrun mcpbridge): build, test, previews and the simulator from Claude Code",
+  "author": {
+    "name": "paveg"
+  },
+  "license": "MIT",
+  "mcpServers": {
+    "xcode": {
+      "command": "xcrun",
+      "args": ["mcpbridge"]
+    }
+  }
+}

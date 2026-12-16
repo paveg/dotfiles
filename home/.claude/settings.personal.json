@@ -18,7 +18,8 @@
   },
   "enabledPlugins": {
     "unifi-network@unifi-plugins": true,
-    "homelab-obs@dotfiles": true
+    "homelab-obs@dotfiles": true,
+    "xcode@dotfiles": true
   },
   "permissions": {
     "deny": [

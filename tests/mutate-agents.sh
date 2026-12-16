@@ -225,7 +225,7 @@ expect_caught_jq unifi-personal 'the UniFi marketplace points elsewhere' \
   home/.claude/settings.personal.json '.extraKnownMarketplaces["unifi-plugins"].source.repo = "someone/unifi-mcp"'
 expect_caught_jq unifi-not-work 'the UniFi plugin moves to the common settings' \
   home/.claude/settings.common.json '.enabledPlugins["unifi-network@unifi-plugins"] = true'
-expect_caught_jq 'homelab-obs-personal japanese-writing-personal japanese-writing-work' 'the dotfiles marketplace points elsewhere' \
+expect_caught_jq 'homelab-obs-personal japanese-writing-personal japanese-writing-work xcode-personal' 'the dotfiles marketplace points elsewhere' \
   home/.claude/settings.common.json '.extraKnownMarketplaces["dotfiles"].source.repo = "someone/dotfiles"'
 expect_caught_jq 'japanese-writing-personal japanese-writing-work' 'japanese-writing is not enabled in the common settings' \
   home/.claude/settings.common.json 'del(.enabledPlugins["japanese-writing@dotfiles"])'
@@ -247,6 +247,14 @@ expect_caught_jq homelab-obs-pinned 'the Loki URL gets a tracked default' \
   plugins/homelab-obs/.claude-plugin/plugin.json '.userConfig.loki_url.default = "http://loki.invalid:3100"'
 expect_caught_jq homelab-obs-pinned 'a third server is added' \
   plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.grafana = {command: "mcp-grafana"}'
+expect_caught_jq xcode-personal 'xcode is not enabled on the personal side' \
+  home/.claude/settings.personal.json 'del(.enabledPlugins["xcode@dotfiles"])'
+expect_caught_jq xcode-not-work 'xcode moves to the common settings' \
+  home/.claude/settings.common.json '.enabledPlugins["xcode@dotfiles"] = true'
+expect_caught_jq xcode-listed 'the marketplace drops xcode' \
+  .claude-plugin/marketplace.json '.plugins |= map(select(.name != "xcode"))'
+expect_caught_jq xcode-server 'the xcode server is swapped for a third-party one' \
+  plugins/xcode/.claude-plugin/plugin.json '.mcpServers.xcode = {command: "npx", args: ["-y", "xcodebuildmcp@latest", "mcp"]}'
 expect_caught_jq no-ipv4-settings 'an obs-01 address is committed to the plugin' \
   plugins/homelab-obs/.claude-plugin/plugin.json '.mcpServers.loki.env.LOKI_URL = "http://10.0.0.60:3100"'
 expect_caught_jq no-tracked-plugin-configs 'the UniFi options are committed to the personal settings' \
