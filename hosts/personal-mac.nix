@@ -8,6 +8,9 @@
     pkgs.yq
     # Generates Xcode projects from YAML, for the Xcode masApps installs.
     pkgs.xcodegen
+    # Docker without Docker Desktop: the CLI, and colima for the engine's Linux VM.
+    pkgs.colima
+    pkgs.docker-client
   ];
   # Homebrew casks for this Mac alone, on top of those in nix/darwin.nix.
   casks = [

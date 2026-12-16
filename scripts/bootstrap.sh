@@ -20,7 +20,8 @@
 #        every PATH change, so a stub always wins over the real command.
 #        DOTFILES_TEST_ROOT, set only by tests, stands for / in the paths the
 #        script probes the machine with, the Nix profile, systemd's directory,
-#        zsh, add-shell and /etc/shells, so the test machine's own decide nothing.
+#        zsh, add-shell, /etc/shells and docker, so the test machine's own decide
+#        nothing.
 # Runs on macOS's bash 3.2. Everything is in functions and main runs on the
 # last line, so a download cut short runs nothing.
 set -Eeuo pipefail
@@ -170,9 +171,28 @@ login_shell() {
   fi
 }
 
+# wsl only: the Docker engine runs as root under systemd, which a standalone
+# home-manager cannot set up, so it comes from apt, whose docker.io starts it.
+# Membership of the docker group lets the account use it without sudo, from
+# the next login.
+docker_engine() {
+  local user
+  user=$(id -un)
+  if [[ ! -x $test_root/usr/bin/docker ]]; then
+    sudo apt-get update
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes docker.io docker-compose-v2
+  fi
+  if ! getent group docker | cut -d: -f4 | tr , '\n' | grep -qxF "$user"; then
+    sudo usermod -aG docker "$user"
+  fi
+}
+
 StepFirstSwitch() {
   switch
-  if [[ $host == wsl ]]; then login_shell; fi
+  if [[ $host == wsl ]]; then
+    login_shell
+    docker_engine
+  fi
 }
 
 signed_in() {

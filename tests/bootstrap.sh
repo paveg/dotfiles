@@ -37,7 +37,10 @@
 #   that lacks it, with add-shell where the machine has it, without running
 #   into a last line that has no newline, and makes it the account's shell
 #   when another is, each through sudo, and a rerun does none of them; a Mac
-#   does none of them.
+#   does none of them;
+# - wsl installs docker.io and docker-compose-v2 with apt when docker is
+#   missing and adds the account to the docker group when it is not in it,
+#   each through sudo, and a rerun does neither; a Mac does neither.
 # Usage: tests/bootstrap.sh [script [spec]]   (mutant copies may be given)
 # SC2016: the stub lines and the perl launcher are source for another shell or
 #         for perl, expanded when they run. SC2088: the ~ in the expected calls
@@ -146,17 +149,31 @@ SH
   chmod +x "$case_dir/root/usr/bin/zsh"
   printf '%s\n' /bin/sh /bin/bash /usr/bin/zsh >"$case_dir/root/etc/shells"
   echo /usr/bin/zsh >"$case_dir/login-shell"
-  stub getent <<<'echo "$2:x:1000:1000::$HOME:$(cat "$case_dir/login-shell")"'
+  # Docker in place as well: its CLI, and the account in the docker group,
+  # which getent reads and usermod writes in the case's docker-group file.
+  printf '#!/bin/sh\n' >"$case_dir/root/usr/bin/docker"
+  chmod +x "$case_dir/root/usr/bin/docker"
+  echo "docker:x:999:root,$(id -un)" >"$case_dir/docker-group"
+  stub getent <<'SH'
+if [ "$1" = group ]; then cat "$case_dir/docker-group"; exit; fi
+echo "$2:x:1000:1000::$HOME:$(cat "$case_dir/login-shell")"
+SH
+  # BSD sed has no -i without a suffix, so the line is rewritten by hand.
+  stub usermod <<<'[ "$1" != -aG ] || echo "$(cat "$case_dir/docker-group"),$3" >"$case_dir/docker-group"'
   stub chsh <<<'[ "$1" != -s ] || echo "$2" >"$case_dir/login-shell"'
   # debianutils' add-shell, which only a case that puts it in its root has.
   stub add-shell <<<'grep -qxF "$1" "$case_dir/root/etc/shells" || echo "$1" >>"$case_dir/root/etc/shells"'
   stub apt-get <<'SH'
-if [ "$1" = install ]; then
+if [ "$1 $3" = 'install zsh' ]; then
   printf '#!/bin/sh\n' >"$case_dir/root/usr/bin/zsh"
   chmod +x "$case_dir/root/usr/bin/zsh"
   for shell in /bin/zsh /usr/bin/zsh; do
     grep -qxF "$shell" "$case_dir/root/etc/shells" 2>/dev/null || echo "$shell" >>"$case_dir/root/etc/shells"
   done
+fi
+if [ "$1 $3" = 'install docker.io' ]; then
+  printf '#!/bin/sh\n' >"$case_dir/root/usr/bin/docker"
+  chmod +x "$case_dir/root/usr/bin/docker"
 fi
 SH
   stub ghq <<'SH'
@@ -338,14 +355,16 @@ model_steps() {
 
 # The log of a complete run: each step as it is entered, then the commands it
 # runs, with the case's DOTFILES_REF fetched when it has one. On wsl the first
-# switch is followed by <login shell>, the commands that set zsh up, by default
-# only the probe of a machine where it is in place.
-expected_log() { # <host> [<login shell>]
+# switch is followed by <login shell>, the commands that set zsh up, and
+# <docker>, the commands that set Docker up, by default only the probes of a
+# machine where each is in place.
+expected_log() { # <host> [<login shell> [<docker>]]
   local co='~/repos/github.com/paveg/dotfiles' switch login=
   if [[ $1 == wsl ]]; then
     switch="$co nix eval --raw --file hosts/wsl.nix user
 $co nix run --inputs-from . home-manager -- switch --flake .#ryota@wsl"
-    login=${2:-$co getent passwd $user}
+    login="${2:-$co getent passwd $user}
+${3:-$co getent group docker}"
   else
     switch="$co sudo nix run --inputs-from . nix-darwin -- switch --flake .#$1
 $co nix run --inputs-from . nix-darwin -- switch --flake .#$1"
@@ -597,6 +616,40 @@ do_human_steps wsl
 echo /bin/bash >"$case_dir/login-shell"
 expect_login_shell wsl-makes-zsh-the-login-shell "$probe
 $chsh"
+
+# wsl's Docker. <want> is what the first run sets Docker up with; then docker
+# is installed and the account is in the docker group, and a rerun runs only
+# the probe.
+docker_state() {
+  local docker=no-docker
+  [[ ! -x $case_dir/root/usr/bin/docker ]] || docker=docker
+  echo "$docker $(cut -d: -f4 "$case_dir/docker-group" | tr , '\n' | grep -cxF "$user")"
+}
+expect_docker() { # <name> <want>
+  run wsl
+  is "$1" "0 $(expected_log wsl "$probe" "$2") docker 1" "$status $(cat "$log") $(docker_state)"
+  run wsl
+  is "$1-then-not-on-a-rerun" "0 $(expected_log wsl) docker 1" "$status $(cat "$log") $(docker_state)"
+}
+group_probe="$co getent group docker"
+usermod="$co sudo usermod -aG docker $user
+$co usermod -aG docker $user"
+new_case wsl-without-docker wsl
+do_human_steps wsl
+rm "$case_dir/root/usr/bin/docker"
+echo 'docker:x:999:' >"$case_dir/docker-group"
+expect_docker wsl-installs-docker-with-apt "$co sudo apt-get update
+$co apt-get update
+$co sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes docker.io docker-compose-v2
+$co apt-get install --yes docker.io docker-compose-v2
+$group_probe
+$usermod"
+# A name that only contains the account's is not membership.
+new_case wsl-outside-the-docker-group wsl
+do_human_steps wsl
+echo "docker:x:999:root,$user-old" >"$case_dir/docker-group"
+expect_docker wsl-adds-the-account-to-the-docker-group "$group_probe
+$usermod"
 
 for host in personal-mac work-mac wsl; do
   # A checkout that is already there, with a local file, and on work-mac the
