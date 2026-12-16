@@ -293,6 +293,9 @@ if [[ $host != wsl ]]; then
     expect_caught "no-entry-$h-discord" \
       "a cask hosts/personal-mac.nix adds has no entry in nix/licenses.nix" \
       nix/licenses.nix $'      discord = unfree;\n' ''
+    expect_caught "no-entry-$h-Xcode" \
+      "a Mac App Store app hosts/personal-mac.nix adds has no entry in nix/licenses.nix" \
+      nix/licenses.nix $'      Xcode = unfree;\n' ''
   else
     expect_caught "no-entry-$h-slack" \
       "a cask hosts/$host.nix adds has no entry in nix/licenses.nix" \

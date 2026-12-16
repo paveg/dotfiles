@@ -202,7 +202,7 @@ if git_at "$home" "$personal_repo" check-ignore -q .claude/worktrees/agent/file;
 else
   fail ignore-claude-worktrees "the global ignore does not cover .claude/worktrees/"
 fi
-for ignored in dir/.DS_Store dir/._file dir/file.swp dir/file~; do
+for ignored in dir/.DS_Store dir/._file dir/file.swp dir/file~ dir/xcuserdata/file; do
   if git_at "$home" "$personal_repo" check-ignore -q "$ignored"; then
     ok "ignore-os-editor-files-${ignored#dir/}"
   else

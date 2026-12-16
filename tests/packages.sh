@@ -65,8 +65,8 @@ if [[ $host == work-mac ]]; then
   packages+=(peco eksctl aws-sso-util)
 fi
 if [[ $host == personal-mac ]]; then
-  commands+=(talosctl yq)
-  packages+=(talosctl yq)
+  commands+=(talosctl yq xcodegen)
+  packages+=(talosctl yq xcodegen)
 fi
 # What nix/agents-home.nix adds for a Mac, where the common excalidraw-diagram
 # skill is linked (docs/design.md "Diagram renderer").
@@ -140,6 +140,7 @@ if [[ $host == personal-mac ]]; then
     'cask "logi-options+", trusted: true'
     'cask "spotify", trusted: true'
     'cask "todoist-app", trusted: true'
+    'mas "Xcode", id: 497799835'
   )
 else
   brewfile_lines+=(

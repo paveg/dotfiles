@@ -280,6 +280,7 @@ let
     // lib.optionalAttrs isDarwin {
       cask = map (cask: cask.name or cask) system.homebrew.casks;
       brew = map (brew: brew.name or brew) system.homebrew.brews;
+      mas = lib.attrNames system.homebrew.masApps;
     };
   # Brewfile lines given as raw text install what the lists above do not name.
   brewfileInstalls = builtins.filter (

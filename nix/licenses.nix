@@ -62,6 +62,8 @@ in
       "logi-options+" = unfree;
       spotify = unfree;
       todoist-app = unfree;
+      # The Mac App Store app hosts/personal-mac.nix adds; nixpkgs' darwin.xcode is unfree.
+      Xcode = unfree;
     };
     # Formula licences are nixpkgs' meta.license for the same package.
     work-mac = casks // {
