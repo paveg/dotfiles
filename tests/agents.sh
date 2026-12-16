@@ -888,6 +888,21 @@ obs_servers='.mcpServers as $m
   and all(.userConfig[]; has("default") | not)'
 check homelab-obs-pinned "a homelab-obs server floats, or its URL is not the local file's" \
   jq -e "$obs_servers" "$repo_dir/plugins/homelab-obs/.claude-plugin/plugin.json"
+# The xcode plugin runs Xcode's own MCP server. Only the personal Mac has
+# Xcode, and the work side has no use for it, so only the personal side enables it.
+check xcode-personal "the personal side does not enable xcode from paveg/dotfiles" \
+  jq -e '.enabledPlugins["xcode@dotfiles"] == true
+    and .extraKnownMarketplaces["dotfiles"].source == {source: "github", repo: "paveg/dotfiles"}' \
+  "$work_dir/personal/.claude/settings.json"
+check xcode-not-work "the work side enables the xcode plugin" \
+  jq -e '.enabledPlugins // {} | has("xcode@dotfiles") | not' "$work_dir/work/.claude/settings.json"
+check xcode-listed "the dotfiles marketplace does not list plugins/xcode" \
+  jq -e 'any(.plugins[]; .name == "xcode" and .source == "./plugins/xcode")' \
+  "$repo_dir/.claude-plugin/marketplace.json"
+# Xcode ships the server; the plugin only starts it, so it runs nothing else.
+check xcode-server "the xcode plugin runs something other than xcrun mcpbridge" \
+  jq -e '.mcpServers == {xcode: {command: "xcrun", args: ["mcpbridge"]}}' \
+  "$repo_dir/plugins/xcode/.claude-plugin/plugin.json"
 
 # Plugin options name hosts, accounts and secret stores, so no tracked layer
 # carries them; they belong in the untracked settings.local.json.
