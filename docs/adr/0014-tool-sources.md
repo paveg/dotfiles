@@ -1,6 +1,6 @@
 # ADR 0014: Nix for tools, Homebrew casks for macOS apps
 
-- Status: Accepted. Revises P8 in design.md, and amends ADR 0012.
+- Status: Accepted. Revises P8 in design.md, and amends ADR 0012. Amended by [ADR 0018](0018-mac-app-store-apps.md): a macOS GUI app with no cask comes from the Mac App Store before nixpkgs.
 - Date: 2026-11-28
 
 ## Context

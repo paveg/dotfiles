@@ -140,6 +140,7 @@ if [[ $host == personal-mac ]]; then
     'cask "logi-options+", trusted: true'
     'cask "spotify", trusted: true'
     'cask "todoist-app", trusted: true'
+    'mas "Xcode", id: 497799835'
   )
 else
   brewfile_lines+=(

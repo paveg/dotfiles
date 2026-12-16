@@ -17,6 +17,10 @@
     "spotify"
     "todoist-app"
   ];
+  # Mac App Store apps for this Mac alone, by name and App Store id.
+  masApps = {
+    Xcode = 497799835;
+  };
   # The unattended host, reached over Tailscale (ADR 0010).
   tailscale = true;
   # sudo asks for Touch ID first (nix/darwin.nix).
