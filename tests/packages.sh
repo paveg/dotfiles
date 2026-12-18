@@ -61,8 +61,8 @@ packages=(
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
 if [[ $host == work-mac ]]; then
-  commands+=(peco eksctl aws-sso-util)
-  packages+=(peco eksctl aws-sso-util)
+  commands+=(peco eksctl aws-sso-util colima docker kind)
+  packages+=(peco eksctl aws-sso-util colima docker kind)
 fi
 if [[ $host == personal-mac ]]; then
   commands+=(talosctl yq xcodegen colima docker)
