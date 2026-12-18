@@ -6,3 +6,5 @@
 *~
 # Xcode's per-user state inside a project.
 xcuserdata/
+
+**/.claude/settings.local.json
