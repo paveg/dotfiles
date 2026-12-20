@@ -60,6 +60,16 @@ export ATUIN_HOME=$XDG_DATA_HOME/atuin
 # this is set.
 export ATUIN_CONFIG_DIR=$XDG_CONFIG_HOME/atuin
 
+# The UniFi gateway takes a password only (nix/ssh_config); ucg-askpass reads it
+# from 1Password. Here, not in .zshrc, so `zsh -c 'ssh ucg <cmd>'` gets it too.
+ssh() {
+  if [[ ${1-} == ucg ]]; then
+    SSH_ASKPASS=$HOME/.local/bin/ucg-askpass SSH_ASKPASS_REQUIRE=force command ssh "$@"
+  else
+    command ssh "$@"
+  fi
+}
+
 if [[ -r $HOME/.config/dots-work/env/static.env ]]; then
   source $HOME/.config/dots-work/env/static.env
 fi
