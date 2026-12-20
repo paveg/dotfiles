@@ -15,6 +15,7 @@ cp -R .config state
 cat >op <<'OP'
 #!/usr/bin/env bash
 echo "op $*" >>calls
+[[ $PATH == "$EXPECTED_PATH" ]] || exit 1
 [[ $# == 2 && $1 == read && $2 == op://Dotfiles/github-public-repo/credential ]] || exit 1
 [[ ! ${GH_TOKEN+x} && ! ${GITHUB_TOKEN+x} ]] || exit 1
 echo fake-private-value >&2
@@ -28,6 +29,7 @@ OP
 cat >gh <<'GH'
 #!/usr/bin/env bash
 echo "gh $*" >>calls
+[[ $PATH == "$EXPECTED_PATH" ]] || exit 1
 [[ $# == 6 && $* == 'api --hostname github.com user --jq .login' ]] || exit 1
 [[ $GH_TOKEN == fake-private-value && ! ${GITHUB_TOKEN+x} && ! ${GH_REPO+x} && ! ${GH_HOST+x} && ! ${GH_DEBUG+x} ]] || exit 1
 echo "$GH_TOKEN" >&2
@@ -47,7 +49,7 @@ check() {
   local mode=$1 expected=$2 count=$3 status=0
   shift 3
   : >calls
-  env -i HOME="$HOME" PATH="$PATH" GH_TOKEN=wrong GITHUB_TOKEN=other GH_DEBUG=api \
+  env -i HOME="$HOME" PATH="$PATH" EXPECTED_PATH="$original_path" GH_TOKEN=wrong GITHUB_TOKEN=other GH_DEBUG=api \
     GH_HOST=other.example GH_REPO=another/repo MODE="$mode" bash command "$@" >out 2>err || status=$?
   if grep -qF fake-private-value out err calls; then exit 1; fi
   [[ $status == "$expected" && $(wc -l <calls) -eq $count ]]

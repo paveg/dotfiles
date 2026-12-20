@@ -32,6 +32,7 @@ in
 
   gh-user = pkgs.writeShellApplication {
     name = "gh-user";
+    meta.license = pkgs.gh.meta.license;
     text = ''
       gh=${pkgs.lib.getExe pkgs.gh}
       op=${if pkgs.stdenv.hostPlatform.isDarwin then "/usr/local/bin/op" else "op.exe"}

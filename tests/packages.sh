@@ -75,8 +75,8 @@ if [[ $host == *-mac ]]; then
   packages+=(excalidraw-render)
 fi
 if [[ $host != work-mac ]]; then
-  commands+=(openscad print3d-render print3d-check)
-  packages+=(print3d-tools)
+  commands+=(gh-user openscad print3d-render print3d-check)
+  packages+=(gh-user print3d-tools)
 fi
 # $ZDOTDIR/.zshrc sources share/<plugin>/<plugin>.zsh from the profiles on PATH.
 plugins=(zsh-autosuggestions zsh-syntax-highlighting)
