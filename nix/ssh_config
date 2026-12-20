@@ -8,5 +8,12 @@ Host pve
   HostKeyAlias pve
   StrictHostKeyChecking yes
 
+Host ucg
+  HostName 192.168.10.1
+  User root
+  PubkeyAuthentication no
+  PreferredAuthentications keyboard-interactive,password
+  IdentityAgent none
+
 Host *
   IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"

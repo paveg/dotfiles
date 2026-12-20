@@ -49,14 +49,14 @@ expect_caught 'identity-agent-any-host pve-identity-agent' 'only GitHub goes thr
   $'Host *\n' $'Host github.com\n'
 
 expect_caught pve-identity-agent 'pve turns the agent off, and its value comes first' \
-  '  User root' $'  User root\n  IdentityAgent none'
+  $'  User root\n  IdentityFile' $'  User root\n  IdentityAgent none\n  IdentityFile'
 
 expect_caught 'github-hostname github-no-host-key-alias github-not-forced-root' \
   'the pve block also matches github.com' \
   'Host pve' 'Host pve github.com'
 
 expect_caught pve-hostname 'pve resolves to another address' '192.168.10.5' '192.168.10.6'
-expect_caught pve-user 'pve logs in as the local user' $'  User root\n' ''
+expect_caught pve-user 'pve logs in as the local user' $'  User root\n  IdentityFile' '  IdentityFile'
 expect_caught pve-identity-file 'pve offers ssh'"'"'s default key files' $'  IdentityFile ~/.ssh/pve_ed25519.pub\n' ''
 expect_caught pve-identities-only 'pve may be offered every key the agent holds' \
   'IdentitiesOnly yes' 'IdentitiesOnly no'
@@ -65,5 +65,13 @@ expect_caught pve-host-key-alias 'the host key is pinned under the address, whic
   $'  HostKeyAlias pve\n' ''
 expect_caught pve-strict-host-key-checking 'an unknown host key is offered for acceptance' \
   'StrictHostKeyChecking yes' 'StrictHostKeyChecking ask'
+
+expect_caught ucg-hostname 'ucg resolves to another address' '192.168.10.1' '192.168.10.2'
+expect_caught ucg-user 'ucg logs in as the local user' $'  User root\n  PubkeyAuthentication' '  PubkeyAuthentication'
+expect_caught ucg-pubkey-authentication 'ucg is offered keys before the password' \
+  $'  PubkeyAuthentication no\n' ''
+expect_caught ucg-preferred-authentications 'ucg tries publickey first' \
+  'PreferredAuthentications keyboard-interactive,password' 'PreferredAuthentications publickey,keyboard-interactive,password'
+expect_caught ucg-identity-agent 'ucg asks the 1Password agent' $'  IdentityAgent none\n' ''
 
 mutate_finish

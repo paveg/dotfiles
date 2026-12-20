@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check <config> (default nix/ssh_config), which nix/home.nix installs as
 # ~/.ssh/config on macOS, with no Nix switch: ssh to GitHub goes through the
-# 1Password agent's socket, and pve gets its own block. On wsl git hands ssh to Windows instead, which
+# 1Password agent's socket, and pve and ucg get their own blocks. On wsl git hands ssh to Windows instead, which
 # tests/git.sh checks. OpenSSH expands ~ from the passwd entry, not $HOME, so
 # a temporary HOME cannot stand in for the real one: the file is passed with
 # -F, which also keeps /etc/ssh/ssh_config out, and the socket is expected
@@ -65,6 +65,15 @@ is pve-identities-only yes "$(resolved pve identitiesonly)"
 is pve-forward-agent no "$(resolved pve forwardagent)"
 is pve-host-key-alias pve "$(resolved pve hostkeyalias)"
 is pve-strict-host-key-checking true "$(resolved pve stricthostkeychecking)"
+
+# The UniFi gateway takes a password only: no key is offered and the
+# 1Password agent is not asked, so password auth is reached before the
+# gateway's MaxAuthTries runs out.
+is ucg-hostname 192.168.10.1 "$(resolved ucg hostname)"
+is ucg-user root "$(resolved ucg user)"
+is ucg-pubkey-authentication false "$(resolved ucg pubkeyauthentication)"
+is ucg-preferred-authentications keyboard-interactive,password "$(resolved ucg preferredauthentications)"
+is ucg-identity-agent none "$(resolved ucg identityagent)"
 
 echo "summary: $checks checks, $failures failed ($("$ssh_bin" -V 2>&1), config $config)"
 if ((failures > 0)); then exit 1; fi
