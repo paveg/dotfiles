@@ -245,9 +245,9 @@ expect_caught 'wsl-runs-the-expected-commands wsl-installs-zsh-with-apt-then-not
   'zsh is installed on every run' $S 'if [[ ! -x $test_root$zsh_path ]]; then' 'if true; then'
 expect_caught wsl-installs-zsh-with-apt 'apt installs zsh from stale package lists' $S \
   '    sudo apt-get update
-' ''
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes zsh' '    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes zsh'
 expect_caught wsl-installs-zsh-with-apt 'apt installs zsh without sudo' $S \
-  '    sudo env DEBIAN_FRONTEND=noninteractive apt-get' '    env DEBIAN_FRONTEND=noninteractive apt-get'
+  '    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes zsh' '    env DEBIAN_FRONTEND=noninteractive apt-get install --yes zsh'
 expect_caught wsl-adds-zsh-to-etc-shells 'zsh is not added to /etc/shells' $S \
   'if ! grep -qxF "$zsh_path" "$shells" 2>/dev/null; then' 'if false; then'
 expect_caught 'wsl-runs-the-expected-commands wsl-installs-zsh-with-apt wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
@@ -271,9 +271,34 @@ expect_caught wsl-makes-zsh-the-login-shell 'chsh runs without sudo' $S \
 expect_caught 'wsl-runs-the-expected-commands wsl-makes-zsh-the-login-shell-then-not-on-a-rerun' \
   'the account field read is the home, not the shell' $S 'cut -d: -f7' 'cut -d: -f6'
 expect_caught 'wsl-installs-zsh-with-apt wsl-makes-zsh-the-login-shell' 'wsl never sets the login shell' $S \
-  '  if [[ $host == wsl ]]; then login_shell; fi' ''
-expect_caught "$(each "$macs" runs-the-expected-commands)" 'every host sets up the login shell' $S \
-  '  if [[ $host == wsl ]]; then login_shell; fi' '  login_shell'
+  '    login_shell
+' ''
+expect_caught "$(each "$macs" runs-the-expected-commands)" 'every host sets up wsl'"'"'s shell and Docker' $S \
+  '  if [[ $host == wsl ]]; then
+    login_shell' '  if true; then
+    login_shell'
+expect_caught 'wsl-installs-docker-with-apt wsl-adds-the-account-to-the-docker-group' 'wsl never sets up Docker' $S \
+  '    docker_engine
+' ''
+expect_caught 'wsl-installs-docker-with-apt' 'a missing docker is not installed' $S \
+  'if [[ ! -x $test_root/usr/bin/docker ]]; then' 'if false; then'
+expect_caught 'wsl-runs-the-expected-commands wsl-installs-docker-with-apt-then-not-on-a-rerun' \
+  'docker is installed on every run' $S 'if [[ ! -x $test_root/usr/bin/docker ]]; then' 'if true; then'
+expect_caught wsl-installs-docker-with-apt 'apt installs docker from stale package lists' $S \
+  '    sudo apt-get update
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes docker.io' '    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes docker.io'
+expect_caught wsl-installs-docker-with-apt 'apt installs docker without sudo' $S \
+  '    sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes docker.io' '    env DEBIAN_FRONTEND=noninteractive apt-get install --yes docker.io'
+expect_caught wsl-installs-docker-with-apt 'compose is not installed' $S \
+  'docker.io docker-compose-v2' 'docker.io'
+expect_caught 'wsl-installs-docker-with-apt wsl-adds-the-account-to-the-docker-group' \
+  'the account is not added to the docker group' $S '    sudo usermod -aG docker "$user"' '    :'
+expect_caught wsl-adds-the-account-to-the-docker-group 'usermod runs without sudo' $S \
+  '    sudo usermod -aG docker "$user"' '    usermod -aG docker "$user"'
+expect_caught 'wsl-runs-the-expected-commands wsl-installs-docker-with-apt-then-not-on-a-rerun' \
+  'usermod runs on every run' $S 'if ! getent group docker | cut -d: -f4 | tr , '"'"'\n'"'"' | grep -qxF "$user"; then' 'if true; then'
+expect_caught wsl-adds-the-account-to-the-docker-group 'a name that contains the account'"'"'s counts as membership' $S \
+  'grep -qxF "$user"' 'grep -qF "$user"'
 expect_caught 'a-checkout-without-lefthook-config-gets-no-hooks a-checkout-without-lefthook-config-is-kept' \
   'lefthook install runs without a lefthook.yml' $S 'if [[ -f lefthook.yml ]]; then' 'if true; then'
 expect_caught "$(each "$all" runs-the-expected-commands)" 'the git hooks are not installed' $S \

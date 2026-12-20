@@ -4,6 +4,7 @@
 - Date: 2026-11-28
 - Amended: 2026-11-29, mise holds a global `python` default, because Apple's `/usr/bin/python3` is only an installer stub on a Mac without the Command Line Tools
 - Amended: 2026-12-06, mise also holds a global `bun` default (`core:bun` in mise's registry)
+- Amended: 2026-12-13, Renovate bumps the mise defaults ([ADR 0017](0017-updates-arrive-by-themselves.md))
 
 ## Context
 
@@ -57,7 +58,7 @@ Two points are **Unverified**:
 ## Consequences
 
 - One manager per language. A project pins its versions in a `mise.toml` (or `.tool-versions`); the language's own version files are ignored. mise reads a plain version from an untrusted `mise.toml` or `.tool-versions`, and refuses a `path:` value or an `[env]` table there until `mise trust`. A `ref:` value, which builds the tool from a git ref of its upstream source, is read from an untrusted file too (all measured).
-- The mise defaults go stale until someone edits them. Nothing bumps them: `.github/dependabot.yml` covers only `github-actions`.
+- The mise defaults go stale until someone edits them. Renovate bumps them ([ADR 0017](0017-updates-arrive-by-themselves.md)).
 - Measured on `aarch64-darwin` with the locked mise in an empty data directory: `mise install` installed all five defaults. Ruby came from a precompiled `jdx/ruby` tarball whose GitHub artifact attestations mise verified, so no compiler toolchain was needed. mise's docs say precompiled Ruby exists for glibc Linux too. `wsl` is not measured.
 - Before a toolchain is installed, `mise ls` shows each default as `(missing)`, and `rustup show` says "no toolchain installed and no default toolchain set" (both measured on the built `personal-mac` profile). The profile's `cargo`, `rustc`, `lean`, and `lake` are the managers' proxies, which need a toolchain first. Until then a command falls through to whatever else is on PATH: on macOS `ruby` answers Apple's `/usr/bin/ruby` 2.6.10 (measured on a throwaway HOME with the built profile). The bootstrap does not run `mise install` yet; PAV-53 adds it.
 - On macOS, `command -v python3` with the profile first on PATH answered `/usr/bin/python3`, Apple's own (measured on the built `personal-mac` profile, which has no `python*` executable). On a Mac without the Command Line Tools that file is a stub that only offers to install them, which the mise `python` default replaces.

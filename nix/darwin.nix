@@ -91,6 +91,7 @@ in
   ]
   ++ host.casks;
   homebrew.brews = host.brews or [ ];
+  homebrew.masApps = host.masApps or { };
 
   # $ZDOTDIR/.zshrc runs the one compinit, after it has put each profile's
   # completions on fpath, and sets its own prompt.

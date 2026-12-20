@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check, by evaluation alone, that everything a host installs may be used on
 # the work machine: home.packages, and on macOS the system packages, fonts, and
-# Homebrew casks and formulae, plus the Windows-side installs that design.md
+# Homebrew casks, formulae, and Mac App Store apps, plus the Windows-side installs that design.md
 # names for wsl. Prints a table of each item, its licence, and the verdict.
 # A check fails on a licence with an NC (non-commercial) id or a full name that
 # says non-commercial, allowed by name or not; on an unfree or

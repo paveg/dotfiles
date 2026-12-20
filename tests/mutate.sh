@@ -369,11 +369,11 @@ expect_caught interactive-option-histignoredups 'HIST_IGNORE_DUPS is left off' \
 
 expect_caught 'completion-dump-created caller-cache-holds-completion-dump' \
   'the completion cache directory is not created, so compinit writes no dump' \
-  .config/zsh/.zshrc 'mkdir -p $XDG_CACHE_HOME/zsh' ''
+  .config/zsh/.zshrc 'mkdir -p $dots_completion_dir' ''
 
 expect_caught 'caller-cache-holds-completion-dump caller-cache-home-cache-untouched' \
   'the completion cache directory ignores XDG_CACHE_HOME' \
-  .config/zsh/.zshrc 'mkdir -p $XDG_CACHE_HOME/zsh' 'mkdir -p $HOME/.cache/zsh'
+  .config/zsh/.zshrc 'mkdir -p $dots_completion_dir' 'mkdir -p $HOME/.cache/zsh/completions'
 
 expect_caught home-tree-adds-only-cache 'the completion dump lands outside the cache directory' \
   .config/zsh/.zshrc 'compinit -i -d $XDG_CACHE_HOME/zsh/zcompdump' 'compinit -i'

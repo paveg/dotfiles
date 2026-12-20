@@ -61,12 +61,12 @@ packages=(
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
 if [[ $host == work-mac ]]; then
-  commands+=(peco eksctl aws-sso-util)
-  packages+=(peco eksctl aws-sso-util)
+  commands+=(peco eksctl aws-sso-util colima docker kind)
+  packages+=(peco eksctl aws-sso-util colima docker kind)
 fi
 if [[ $host == personal-mac ]]; then
-  commands+=(talosctl yq)
-  packages+=(talosctl yq)
+  commands+=(talosctl yq xcodegen colima docker codex agy ffmpeg)
+  packages+=(talosctl yq xcodegen colima docker codex antigravity-cli ffmpeg)
 fi
 # What nix/agents-home.nix adds for a Mac, where the common excalidraw-diagram
 # skill is linked (docs/design.md "Diagram renderer").
@@ -146,6 +146,7 @@ if [[ $host == personal-mac ]]; then
     'cask "logi-options+", trusted: true'
     'cask "spotify", trusted: true'
     'cask "todoist-app", trusted: true'
+    'mas "Xcode", id: 497799835'
   )
 else
   brewfile_lines+=(

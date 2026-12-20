@@ -465,6 +465,13 @@ check_settings() { # <side> <settings-file>
   check "pstack-$side" "pstack@cursor-plugins is not enabled from the cursor/plugins marketplace" \
     jq -e '.enabledPlugins["pstack@cursor-plugins"] == true
       and .extraKnownMarketplaces["cursor-plugins"].source == {source: "github", repo: "cursor/plugins"}' "$file"
+  # Plugins update themselves (ADR 0017). nixpkgs' claude sets
+  # DISABLE_AUTOUPDATER, which turns the plugin update off too unless
+  # FORCE_AUTOUPDATE_PLUGINS is set.
+  check "plugin-auto-update-$side" "cursor-plugins or dotfiles lacks autoUpdate, or FORCE_AUTOUPDATE_PLUGINS is not 1" \
+    jq -e '.env.FORCE_AUTOUPDATE_PLUGINS == "1"
+      and .extraKnownMarketplaces["cursor-plugins"].autoUpdate == true
+      and .extraKnownMarketplaces.dotfiles.autoUpdate == true' "$file"
 }
 
 # The harness compares against these files, so they must hold what they claim.
@@ -840,6 +847,8 @@ unifi_plugin='.enabledPlugins["unifi-network@unifi-plugins"] == true
   and .extraKnownMarketplaces["unifi-plugins"].source == {source: "github", repo: "sirkirby/unifi-mcp"}'
 check unifi-personal "the personal side does not enable unifi-network from sirkirby/unifi-mcp" \
   jq -e "$unifi_plugin" "$work_dir/personal/.claude/settings.json"
+check unifi-auto-update "the UniFi marketplace lacks autoUpdate on the personal side" \
+  jq -e '.extraKnownMarketplaces["unifi-plugins"].autoUpdate == true' "$work_dir/personal/.claude/settings.json"
 check unifi-not-work "the work side names the UniFi plugin or its marketplace" \
   jq -e '(.enabledPlugins // {} | has("unifi-network@unifi-plugins") | not)
     and (.extraKnownMarketplaces // {} | has("unifi-plugins") | not)' "$work_dir/work/.claude/settings.json"
@@ -879,6 +888,21 @@ obs_servers='.mcpServers as $m
   and all(.userConfig[]; has("default") | not)'
 check homelab-obs-pinned "a homelab-obs server floats, or its URL is not the local file's" \
   jq -e "$obs_servers" "$repo_dir/plugins/homelab-obs/.claude-plugin/plugin.json"
+# The xcode plugin runs Xcode's own MCP server. Only the personal Mac has
+# Xcode, and the work side has no use for it, so only the personal side enables it.
+check xcode-personal "the personal side does not enable xcode from paveg/dotfiles" \
+  jq -e '.enabledPlugins["xcode@dotfiles"] == true
+    and .extraKnownMarketplaces["dotfiles"].source == {source: "github", repo: "paveg/dotfiles"}' \
+  "$work_dir/personal/.claude/settings.json"
+check xcode-not-work "the work side enables the xcode plugin" \
+  jq -e '.enabledPlugins // {} | has("xcode@dotfiles") | not' "$work_dir/work/.claude/settings.json"
+check xcode-listed "the dotfiles marketplace does not list plugins/xcode" \
+  jq -e 'any(.plugins[]; .name == "xcode" and .source == "./plugins/xcode")' \
+  "$repo_dir/.claude-plugin/marketplace.json"
+# Xcode ships the server; the plugin only starts it, so it runs nothing else.
+check xcode-server "the xcode plugin runs something other than xcrun mcpbridge" \
+  jq -e '.mcpServers == {xcode: {command: "xcrun", args: ["mcpbridge"]}}' \
+  "$repo_dir/plugins/xcode/.claude-plugin/plugin.json"
 
 # Plugin options name hosts, accounts and secret stores, so no tracked layer
 # carries them; they belong in the untracked settings.local.json.
