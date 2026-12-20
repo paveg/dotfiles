@@ -16,7 +16,7 @@ let
   op = if isDarwin then "/usr/local/bin/op" else "op.exe";
 in
 {
-  home.packages = [ builds.gh ];
+  home.packages = [ builds.gh ] ++ lib.optional personal builds.gh-user;
 
   home.activation.ghtknConfig = lib.mkIf personal (
     lib.hm.dag.entryAfter [ "writeBoundary" ] ''

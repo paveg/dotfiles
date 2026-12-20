@@ -3,8 +3,6 @@ let
   inherit (pkgs) lib;
   openscad = pkgs.openscad-unstable;
   isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
-  # On macOS the package names its binary openscad-unstable (its postInstall).
-  bin = if isDarwin then "openscad-unstable" else "openscad";
 
   gridfinity = pkgs.openscadPackages.buildOpenSCADPackage {
     pname = "gridfinity-rebuilt-openscad";
@@ -44,7 +42,7 @@ let
   '';
 
   openscadWrapped = pkgs.runCommand "openscad-print3d-wrapper" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
-    makeWrapper ${openscad}/bin/${bin} $out/bin/openscad \
+    makeWrapper ${openscad}/bin/openscad $out/bin/openscad \
       ${softwareGl} --set OPENSCADPATH ${lib.makeSearchPath "share/openscad/libraries" libraries}
   '';
 

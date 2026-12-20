@@ -27,7 +27,7 @@ expect_caught() { # <check>... <description> <file> <old> <new>
   mutant "$2" run_mutant "$1" "$3" "$4" "$5"
 }
 
-mutate_inputs "${copied[@]}" tests/ghtkn.sh tests/mutate-ghtkn.sh tests/lib/
+mutate_inputs "${copied[@]}" tests/ghtkn.sh tests/gh-user.sh tests/mutate-ghtkn.sh tests/lib/
 mutate_baseline 'the files as committed' "$repo_dir/tests/ghtkn.sh"
 
 wrapper=nix/gh.sh

@@ -30,6 +30,16 @@ in
         ln -s ${pkgs.gh}/share/zsh/site-functions/_gh $out/share/zsh/site-functions/_gh
       '';
 
+  gh-user = pkgs.writeShellApplication {
+    name = "gh-user";
+    meta.license = pkgs.gh.meta.license;
+    text = ''
+      gh=${pkgs.lib.getExe pkgs.gh}
+      op=${if pkgs.stdenv.hostPlatform.isDarwin then "/usr/local/bin/op" else "op.exe"}
+    ''
+    + builtins.readFile ./gh-user.sh;
+  };
+
   # No op in runtimeInputs: the caller names it (nix/vaults.nix).
   ghtkn-render = pkgs.writeShellApplication {
     name = "ghtkn-render";
