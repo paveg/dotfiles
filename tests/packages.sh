@@ -65,8 +65,8 @@ if [[ $host == work-mac ]]; then
   packages+=(peco eksctl aws-sso-util colima docker kind)
 fi
 if [[ $host == personal-mac ]]; then
-  commands+=(talosctl yq xcodegen colima docker codex agy)
-  packages+=(talosctl yq xcodegen colima docker codex antigravity-cli)
+  commands+=(talosctl yq xcodegen colima docker codex agy ffmpeg)
+  packages+=(talosctl yq xcodegen colima docker codex antigravity-cli ffmpeg)
 fi
 # What nix/agents-home.nix adds for a Mac, where the common excalidraw-diagram
 # skill is linked (docs/design.md "Diagram renderer").
