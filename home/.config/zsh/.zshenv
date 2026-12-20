@@ -64,7 +64,7 @@ export ATUIN_CONFIG_DIR=$XDG_CONFIG_HOME/atuin
 # from 1Password. Here, not in .zshrc, so `zsh -c 'ssh ucg <cmd>'` gets it too.
 ssh() {
   if [[ ${1-} == ucg ]]; then
-    SSH_ASKPASS=$HOME/.local/bin/ucg-askpass SSH_ASKPASS_REQUIRE=force command ssh "$@"
+    SSH_ASKPASS=ucg-askpass SSH_ASKPASS_REQUIRE=force command ssh "$@"
   else
     command ssh "$@"
   fi

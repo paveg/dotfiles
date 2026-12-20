@@ -87,11 +87,13 @@ askpass=home/.local/bin/ucg-askpass
 expect_caught_in "$askpass" ucg-askpass-password-prompt 'ucg-askpass reads another item' \
   'UCG Fiber SSH/password' 'UCG Fiber SSH/username'
 expect_caught_in "$askpass" ucg-askpass-ignores-other-prompts 'ucg-askpass answers every prompt with the password' \
-  "*'password:'*)" '*)'
+  '*assword*)' '*)'
+expect_caught_in "$askpass" ucg-askpass-capital-prompt 'ucg-askpass misses the keyboard-interactive Password: prompt' \
+  '*assword*)' "*'password:'*)"
 
 zshenv=home/.config/zsh/.zshenv
 expect_caught_in "$zshenv" ucg-wrapper-sets-askpass 'ssh ucg runs without the askpass' \
-  'SSH_ASKPASS=$HOME/.local/bin/ucg-askpass SSH_ASKPASS_REQUIRE=force command ssh' 'command ssh'
+  'SSH_ASKPASS=ucg-askpass SSH_ASKPASS_REQUIRE=force command ssh' 'command ssh'
 expect_caught_in "$zshenv" ucg-wrapper-sets-askpass 'ssh asks on the terminal when it has one' \
   'SSH_ASKPASS_REQUIRE=force' 'SSH_ASKPASS_REQUIRE=prefer'
 expect_caught_in "$zshenv" ucg-wrapper-other-host-untouched 'every host gets the ucg password' \

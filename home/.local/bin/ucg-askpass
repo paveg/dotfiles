@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# SSH_ASKPASS for host ucg, which the ssh function in .config/zsh/.zshenv sets
-# with SSH_ASKPASS_REQUIRE=force: hands ssh the gateway's password from
-# 1Password on stdout, and nothing else. Any other prompt, such as an unknown
-# host key, gets no answer, so ssh asks on the terminal or fails.
+# SSH_ASKPASS for host ucg: hands ssh the gateway's password from 1Password on
+# stdout, and nothing else. zsh's ssh function (.config/zsh/.zshenv) sets it
+# for `ssh ucg`; another caller runs
+#   SSH_ASKPASS=ucg-askpass SSH_ASKPASS_REQUIRE=force ssh ucg <cmd>
+# A prompt with "assword" in it (password: or Password:) gets the password;
+# any other, such as an unknown host key, gets none, so ssh stops there.
 # /usr/local/bin, where op lives on macOS, goes last: launchd's PATH lacks it.
 set -euo pipefail
 case ${1-} in
-*'password:'*) PATH=$PATH:/usr/local/bin exec op read 'op://Dotfiles/UCG Fiber SSH/password' ;;
+*assword*) PATH=$PATH:/usr/local/bin exec op read 'op://Dotfiles/UCG Fiber SSH/password' ;;
 *) exit 1 ;;
 esac

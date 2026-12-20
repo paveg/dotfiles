@@ -104,6 +104,8 @@ askpass_run() { # <prompt>: stdout|exit status|op's calls
 
 is ucg-askpass-password-prompt 'stub-password|0|op read op://Dotfiles/UCG Fiber SSH/password' \
   "$(askpass_run "root@192.168.10.1's password: ")"
+is ucg-askpass-capital-prompt 'stub-password|0|op read op://Dotfiles/UCG Fiber SSH/password' \
+  "$(askpass_run 'Password: ')"
 is ucg-askpass-ignores-other-prompts '|1|' \
   "$(askpass_run 'Are you sure you want to continue connecting (yes/no/[fingerprint])? ')"
 
@@ -115,7 +117,7 @@ wrapped() { # <arg>...: what the ssh function hands ssh
 }
 
 is ucg-wrapper-sets-askpass \
-  "askpass=$work_dir/.local/bin/ucg-askpass require=force args=ucg conntrack -L" \
+  "askpass=ucg-askpass require=force args=ucg conntrack -L" \
   "$(wrapped ucg conntrack -L)"
 is ucg-wrapper-other-host-untouched 'askpass= require= args=pve uptime' "$(wrapped pve uptime)"
 
