@@ -1,7 +1,3 @@
-// tests/print3d.sh: the fit functions, with calibrated values assigned after
-// the include. A 40 x 30 x 12 block: a socket for a printed 8 mm pin (slide)
-// at 10,8 and a hole for a bought 6 mm part (press) at 30,8, both vertical;
-// a horizontal 5 mm hole along x at y = 22, z = 6.
 include <print3d/print3d.scad>
 p3d_fit_slide = 0.25;
 p3d_pin_comp = 0.03;
@@ -9,8 +5,9 @@ p3d_pin_comp = 0.03;
 $fa = p3d_fa;
 $fs = p3d_fs;
 
-// The values, so a broken function stops the render.
 function near(a, b) = abs(a - b) < 1e-9;
+assert(near(p3d_socket(8, "snug"), 8.2));
+assert(near(p3d_socket(8, "loose"), 8.5));
 assert(near(p3d_fit("slide"), 0.25));
 assert(near(p3d_socket(8, "slide"), 8.25));
 assert(near(p3d_hole_for(6, "press"), 6 + 0.1 + 0.03));

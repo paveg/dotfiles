@@ -7,7 +7,7 @@ The defaults in `openscad/print3d.scad` are typical for a 0.4 mm nozzle; a given
 ```sh
 mkdir -p ~/print3d/calibration && cd ~/print3d/calibration
 cp ~/.claude/skills/print3d/openscad/calibration.scad .
-print3d-render --expect 114,80,14 calibration.scad      # part = "all", one plate
+print3d-render --expect 114,80,14 calibration.scad
 ```
 
 Hand over `out/calibration.3mf`. Ask the person to print it with the filament and the Bambu Studio process they use for real parts (0.2 mm layers, 4 walls), flat on the bed as it comes, no supports, with X-Y hole and contour compensation at 0. About 26 cm3 of plastic; Bambu Studio shows the time, likely 40-60 minutes.
@@ -44,7 +44,7 @@ Ask for these with calipers, in one message:
 
 ## Record them
 
-Write `~/.local/share/print3d/calibration.json` (create the directory), one entry per material, keeping the raw readings so a value can be recomputed:
+Write `~/.local/share/print3d/calibration.json` (create the directory), one entry per filament, keeping the raw readings so a value can be recomputed:
 
 ```json
 {

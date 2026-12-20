@@ -29,16 +29,9 @@ Defaults for a 0.4 mm nozzle and 0.2 mm layers. The numbers that depend on the p
 - Minimum feature: 0.8 mm wide (two lines), 0.4 mm high (two layers).
 - Text: embossed or engraved 0.6 mm or more, 5 mm high or more, and only when the person asks for it.
 
-## Screws (what `print3d.scad` knows)
+## Screws
 
-| | Clearance | Pilot (machine screw into plastic) | Heat-set insert hole | Nut AF x thickness | Socket head d x h |
-|---|---|---|---|---|---|
-| M2 | 2.4 | 1.7 | 3.2 | 4.0 x 1.6 | 3.8 x 2.0 |
-| M2.5 | 2.9 | 2.2 | 3.6 | 5.0 x 2.0 | 4.5 x 2.5 |
-| M3 | 3.4 | 2.6 | 4.0 | 5.5 x 2.4 | 5.5 x 3.0 |
-| M4 | 4.5 | 3.4 | 5.6 | 7.0 x 3.2 | 7.0 x 4.0 |
-| M5 | 5.5 | 4.3 | 6.4 | 8.0 x 4.7 | 8.5 x 5.0 |
-| M6 | 6.6 | 5.1 | 8.0 | 10.0 x 5.2 | 10.0 x 6.0 |
+See `p3d_screws` in `openscad/print3d.scad` for M2 through M6 dimensions in mm.
 
 Sizes are of the hole or the part; the library adds the compensation, except for insert holes, which are drawn at the size the insert's maker gives (the values above are common ones; ask which inserts the person has). Tapping screws (タッピングビス) into plastic: pilot about 0.8 x the screw's diameter, through `p3d_hole()`.
 

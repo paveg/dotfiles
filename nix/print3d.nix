@@ -1,13 +1,3 @@
-# The tools behind the personal print3d skill (docs/design.md "3D print
-# modelling"): openscad, print3d-render and print3d-check in one package.
-#
-# openscad is nixpkgs' development snapshot, which has the Manifold backend,
-# wrapped with BOSL2, Gridfinity Rebuilt and the skill's own print3d.scad on
-# its library path. Only bin/ reaches the output: on macOS the package keeps
-# OpenSCAD.app under Applications/, which home-manager would copy into
-# ~/Applications/Home Manager Apps against ADR 0014, so the wrapper runs the
-# binary inside the store's bundle instead. On Linux the wrapper defaults to
-# Mesa's software renderer, so PNG export needs no GPU or display.
 { pkgs }:
 let
   inherit (pkgs) lib;
@@ -16,8 +6,6 @@ let
   # On macOS the package names its binary openscad-unstable (its postInstall).
   bin = if isDarwin then "openscad-unstable" else "openscad";
 
-  # Gridfinity Rebuilt: the community's parametric Gridfinity bins and
-  # baseplates, MIT.
   gridfinity = pkgs.openscadPackages.buildOpenSCADPackage {
     pname = "gridfinity-rebuilt-openscad";
     version = "2.0.0";
@@ -33,7 +21,6 @@ let
     meta.license = lib.licenses.mit;
   };
 
-  # The skill's library, from the checkout, as include <print3d/print3d.scad>.
   print3dScad = pkgs.openscadPackages.buildOpenSCADPackage {
     pname = "print3d";
     version = "1";
@@ -41,7 +28,6 @@ let
     installTargets = [ "*.scad" ];
   };
 
-  # The two from outside this repository, whose licences the package carries.
   thirdParty = [
     pkgs.openscadPackages.bosl2
     gridfinity

@@ -45,9 +45,6 @@ in
 
   # The excalidraw-diagram skill's renderer drives the installed Google Chrome,
   # which only the Macs have (docs/design.md "Diagram renderer").
-  # The print3d skill's OpenSCAD and its render and check tools come with the
-  # skill, which the personal profile links (docs/design.md "3D print
-  # modelling").
   home.packages =
     lib.optional (skills ? excalidraw-diagram && pkgs.stdenv.hostPlatform.isDarwin) (
       import ./excalidraw-renderer.nix { inherit pkgs; }

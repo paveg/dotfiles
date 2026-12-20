@@ -1,14 +1,3 @@
-# print3d-render: render an OpenSCAD model the way the print3d skill checks it.
-# Writes <name>.stl and <name>.3mf, five orthographic views as PNG (iso,
-# front, top, right, and bottom: the face on the bed), and for each section an
-# SVG and a PNG of the cut; then runs print3d-check on the STL, the 3MF and
-# each section. A warning from OpenSCAD (an undefined variable, a failed
-# assert) fails the render, and so does an assignment to a p3d_ name that
-# print3d.scad does not define (a misspelt calibration value), since either
-# means a dimension is not what was meant; a failed render leaves no file.
-# Exits 1 when a check fails, 2 on bad arguments or a model that does not
-# render cleanly. Runs under writeShellApplication (set -euo pipefail).
-
 usage() {
   cat <<'EOF'
 Usage: print3d-render [-o DIR] [--expect X,Y,Z] [--tol MM]

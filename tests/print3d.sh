@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# The print3d skill's tools (docs/design.md "3D print modelling"), given the
-# built package's bin directory. Checks:
-# - print3d-check measures a closed mesh, and fails one that is open, inside
-#   out, larger than the bed, or not the size --expect asks for; it reads a 3MF
-#   and applies its build transform; it exits 2 on a file it cannot read;
-# - print3d-render renders the calibration coupons at their drawn size, with
-#   every hole in the section at its nominal diameter, to STL, 3MF and PNG;
-# - print3d.scad draws each kind of hole at its size plus the compensation,
-#   and each fit at its gap, with calibrated values assigned after the include
-#   taking effect, and stops a part larger than the bed or a screw it does
-#   not know; a hole in the wrong place fails the section check;
-# - a model that renders with an OpenSCAD warning, or assigns a p3d_ name the
-#   library does not define, fails the render and leaves no file;
-# - a section measures a hole by its narrowest width whatever its shape or
-#   turn (an undersized oval or square fails, a square socket, a turned slot
-#   and a turned nut trap pass), places it by the largest circle that fits (a
-#   teardrop's axis), and measures an open slot with --gap;
-# - two parts of one file keep their own files with --name;
-# - BOSL2 and Gridfinity Rebuilt are on the library path.
 # Usage: tests/print3d.sh <bin-dir>   (nix build .#print3d, then its bin/)
 # Env: PRINT3D_CHECK, the checker command (default: <bin-dir>/print3d-check);
 #      PRINT3D_RENDER, the render command (default: <bin-dir>/print3d-render);
@@ -156,7 +137,8 @@ expect_run library-too-big 2 'does not fit the bed' "${render[@]}" --no-png -o "
 printf 'include <print3d/print3d.scad>\ndifference() { cube(10); p3d_screw_hole("M7", 10); }\n' >"$work_dir/unknown.scad"
 expect_run library-unknown-screw 2 "unknown screw 'M7'" "${render[@]}" --no-png -o "$work_dir/unknown" "$work_dir/unknown.scad"
 
-# The two libraries from outside.
+printf 'include <print3d/print3d.scad>\ncube([10, 10, p3d_socket(5, "slip")]);\n' >"$work_dir/unknown-fit.scad"
+expect_run library-unknown-fit 2 "unknown kind 'slip'" "${render[@]}" --no-png -o "$work_dir/unknown-fit" "$work_dir/unknown-fit.scad"
 expect_run bosl2 0 '^ok: size' "${render[@]}" --no-png -o "$work_dir/bosl2" --expect 30,20,10 "$work_dir/bosl2.scad"
 # A Gridfinity unit is 42 mm, less 0.5 between bins.
 expect_run gridfinity 0 '^size: 83\.500 x 41\.500 x ' "${render[@]}" --no-png -o "$work_dir/bin" "$work_dir/bin.scad"

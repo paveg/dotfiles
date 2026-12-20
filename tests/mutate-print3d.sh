@@ -110,6 +110,8 @@ library_caught library-holes-high 'the nut trap goes deeper than the nut' \
   'function p3d_nut_depth(name) = p3d_screw(name)[5] + 0.2;' 'function p3d_nut_depth(name) = 8;'
 library_caught library-too-big 'a part larger than the bed renders' \
   'assert(size[0] <= p3d_bed[0] && size[1] <= p3d_bed[1] && size[2] <= p3d_bed[2],' 'assert(true,'
+library_caught library-unknown-fit 'an unknown fit silently uses a loose gap' \
+  ': assert(false, str("p3d_fit:' ': true ? p3d_fit_loose : assert(false, str("p3d_fit:'
 library_caught library-unknown-screw 'an unknown screw renders' \
   'assert(len(rows) == 1,' 'assert(true,'
 

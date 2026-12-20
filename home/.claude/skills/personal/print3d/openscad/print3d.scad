@@ -1,18 +1,3 @@
-// print3d.scad: dimensions for FDM parts that print at the size they are drawn.
-//
-//   include <print3d/print3d.scad>
-//   p3d_hole_comp = 0.16;   // the calibrated values, after the include:
-//   p3d_fit_slide = 0.25;   // OpenSCAD keeps the last assignment
-//
-// Every p3d_* number below is a default for a 0.4 mm nozzle on a Bambu Lab
-// A1 mini with Bambu Studio's X-Y hole and contour compensation at 0. The
-// print3d skill copies the calibrated values for the material over them
-// (references/calibration.md). Lengths are in millimetres. A diameter is a
-// diameter, never a radius.
-
-// Printer and slicer.
-p3d_nozzle = 0.4;
-p3d_layer = 0.2;
 p3d_bed = [180, 180, 180];
 
 // Added to the drawn diameter of a vertical hole so that it prints at its
