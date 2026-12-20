@@ -14,6 +14,8 @@
     # Coding agents besides Claude Code: OpenAI's codex and Google's agy.
     pkgs.codex
     pkgs.antigravity-cli
+    # Trims and captions app demo videos.
+    pkgs.ffmpeg
   ];
   # Homebrew casks for this Mac alone, on top of those in nix/darwin.nix.
   casks = [
