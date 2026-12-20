@@ -74,6 +74,10 @@ if [[ $host == *-mac ]]; then
   commands+=(excalidraw-render)
   packages+=(excalidraw-render)
 fi
+if [[ $host != work-mac ]]; then
+  commands+=(openscad print3d-render print3d-check)
+  packages+=(print3d-tools)
+fi
 # $ZDOTDIR/.zshrc sources share/<plugin>/<plugin>.zsh from the profiles on PATH.
 plugins=(zsh-autosuggestions zsh-syntax-highlighting)
 # home-manager puts these in home.packages itself, so the set under test is
