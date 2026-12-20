@@ -566,4 +566,5 @@ done < <(tail -n +2 "$repo_dir/home/.config/ghtkn/gh-app.personal")
 is template-has-owner-apps "" "$undefined"
 
 echo "summary: $checks checks, $failures failed (repo $repo_dir)"
-((failures == 0))
+((failures == 0)) || exit 1
+"$harness_dir/tests/gh-user.sh" "$repo_dir"
