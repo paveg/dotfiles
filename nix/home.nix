@@ -37,6 +37,8 @@ in
   home.file.".config/ghostty/config" = lib.mkIf isDarwin { source = link ".config/ghostty/config"; };
   # One link per file, so ~/.local/bin stays a real directory.
   home.file.".local/bin/herdr-url-open".source = link ".local/bin/herdr-url-open";
+  # The password helper for ssh ucg, which only macOS's ssh config names.
+  home.file.".local/bin/ucg-askpass" = lib.mkIf isDarwin { source = link ".local/bin/ucg-askpass"; };
   # One link per file, so ~/.config/zsh stays a real directory and .zshrc.local stays out of the checkout.
   xdg.configFile =
     lib.genAttrs [
