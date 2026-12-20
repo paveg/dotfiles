@@ -137,6 +137,7 @@ brewfile_lines=(
 # What hosts/<host>.nix adds to that list for that host alone.
 if [[ $host == personal-mac ]]; then
   brewfile_lines+=(
+    'cask "bambu-studio", trusted: true'
     'cask "claude", trusted: true'
     'cask "discord", trusted: true'
     'cask "google-drive", trusted: true'

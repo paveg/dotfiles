@@ -55,6 +55,10 @@ in
     # The casks hosts/personal-mac.nix adds.
     personal-mac = casks // {
       inherit moonbit;
+      bambu-studio = [
+        agpl3Plus
+        unfree
+      ];
       claude = unfree;
       discord = unfree;
       google-drive = unfree;

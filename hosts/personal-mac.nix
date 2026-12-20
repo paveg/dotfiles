@@ -19,6 +19,8 @@
   ];
   # Homebrew casks for this Mac alone, on top of those in nix/darwin.nix.
   casks = [
+    # Slices and sends prints to the A1 mini over LAN.
+    "bambu-studio"
     "claude"
     "discord"
     "google-drive"
