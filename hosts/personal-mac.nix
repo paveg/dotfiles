@@ -11,6 +11,9 @@
     # Docker without Docker Desktop: the CLI, and colima for the engine's Linux VM.
     pkgs.colima
     pkgs.docker-client
+    # Coding agents besides Claude Code: OpenAI's codex and Google's agy.
+    pkgs.codex
+    pkgs.antigravity-cli
   ];
   # Homebrew casks for this Mac alone, on top of those in nix/darwin.nix.
   casks = [
