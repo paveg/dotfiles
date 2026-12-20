@@ -123,6 +123,38 @@ def transform(p, matrix):
     )
 
 
+def connected(tris):
+    faces = {}
+    for i, tri in enumerate(tris):
+        for edge in zip(tri, tri[1:] + tri[:1]):
+            faces[edge] = i
+    seen = set()
+    pending = [0]
+    while pending:
+        i = pending.pop()
+        if i in seen:
+            continue
+        seen.add(i)
+        tri = tris[i]
+        for a, b in zip(tri, tri[1:] + tri[:1]):
+            if (b, a) in faces:
+                pending.append(faces[b, a])
+    return len(seen) == len(tris)
+
+
+def contact_area(tris):
+    return sum(abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2
+               for a, b, c in tris if a[2] == b[2] == c[2] == 0)
+
+
+def bore_clear(tris, x, y, diameter):
+    for tri in tris:
+        projection = [p[:2] for p in tri]
+        if inside((x, y), projection) or edge_distance((x, y), projection) < diameter / 2 - 1e-5:
+            return False
+    return diameter > 0
+
+
 def check_mesh(path, tris, args, report):
     print(f"file: {path}")
     print(f"triangles: {len(tris)}")
@@ -158,6 +190,14 @@ def check_mesh(path, tris, args, report):
     report.check("volume", volume > 0, "positive" if volume > 0 else "%.3f mm3: inside out or empty" % volume)
     if degenerate:
         print(f"note: {degenerate} triangles with two corners on one point, left out")
+
+    if args.single:
+        report.check("connected", connected(tris), "one edge-connected shell required")
+    if args.flat:
+        area = contact_area(tris)
+        report.check("flat", lo[2] == 0 and area > 0, f"{area:.2f} mm2 at Z=0, min Z {lo[2]:g}")
+    if args.bore:
+        report.check("bore", bore_clear(tris, *args.bore), "clear along Z at %g %g, diameter %g" % tuple(args.bore))
 
     bed = args.bed
     fits = all(s <= b + 1e-6 for s, b in zip(size, bed))
@@ -346,6 +386,9 @@ def triple(text):
 def main():
     parser = argparse.ArgumentParser(prog="print3d-check", description=__doc__.split("\n")[0])
     parser.add_argument("file", help="an .stl, .3mf, or an OpenSCAD section .svg")
+    parser.add_argument("--single", action="store_true", help="mesh: require one edge-connected shell")
+    parser.add_argument("--flat", action="store_true", help="mesh: require a planar base at Z=0")
+    parser.add_argument("--bore", type=triple, metavar="X,Y,D", help="mesh: require a clear vertical cylinder")
     parser.add_argument("--expect", type=triple, metavar="X,Y,Z", help="the size the model must have, in mm")
     parser.add_argument("--hole", type=triple, action="append", metavar="X,Y,D", help="section: the hole around X,Y has narrowest width D (a round hole's diameter, a slot's width) and its centre (of the largest circle that fits) at X,Y (repeatable)")
     parser.add_argument("--gap", type=gap, action="append", metavar="A,B,h|v,W", help="section: the free width W across the gap at A,B, measured horizontally (h) or vertically (v); for open slots and clips (repeatable)")
@@ -358,6 +401,8 @@ def main():
     lower = args.file.lower()
     try:
         if lower.endswith(".svg"):
+            if args.single or args.flat or args.bore:
+                parser.error("--single, --flat and --bore require a mesh")
             check_section(args.file, args, report)
         elif args.hole or args.gap:
             print(f"print3d-check: {args.file}: --hole and --gap apply to a section .svg (print3d-render --section)", file=sys.stderr)

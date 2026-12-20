@@ -64,7 +64,16 @@ library_caught() { # <check>... <description> <old> <new>
   mutant "$2" run_library "$1" "$3" "$4"
 }
 
-mutate_inputs nix/print3d nix/print3d.nix home/.claude/skills/personal/print3d/openscad tests/print3d.sh tests/fixtures/print3d tests/mutate-print3d.sh tests/lib/
+run_dog() {
+  local dir=$1 out
+  cp "$repo_dir/home/.claude/skills/personal/figure3d/dog.scad" "$dir/"
+  mutate_apply "$dir/dog.scad" "$3" "$4" || return
+  out=$(FIGURE3D_MODEL=$dir/dog.scad "$repo_dir/tests/print3d.sh" "$bin" 2>&1) || true
+  mutate_has_summary "$out" || return
+  mutate_checks_failed "$out" "dog-$2-stl" "dog-$2-3mf"
+}
+
+mutate_inputs home/.claude/skills/personal/figure3d nix/print3d nix/print3d.nix home/.claude/skills/personal/print3d/openscad tests/print3d.sh tests/fixtures/print3d tests/mutate-print3d.sh tests/lib/
 mutate_baseline 'the tools as committed' "$repo_dir/tests/print3d.sh" "$bin"
 
 check_caught check-open 'an open mesh passes' \
@@ -152,5 +161,11 @@ render_caught name-base '--name is ignored' \
   'name=${name:-$(basename "$model" .scad)}' 'name=$(basename "$model" .scad)'
 render_caught wrote-calibration-bottom.png 'no view of the bed face' \
   ' right:90,0,90 bottom:180,0,0; do' ' right:90,0,90; do'
+
+mutant 'detached ear' run_dog solid '        hull() {
+            oval(ear_x' '        translate([side == 1 ? 12 : 0, 0, 0]) hull() {
+            oval(ear_x'
+mutant 'blocked bore above the section' run_dog bore 'h = 22' 'h = 3'
+mutant 'wrong span' run_dog span 'span = 50;' 'span = 52;'
 
 mutate_finish

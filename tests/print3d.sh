@@ -180,5 +180,16 @@ expect_run name-lid 0 '^size: 40\.000 x 30\.000 x 3\.000' "${check[@]}" "$work_d
 
 expect_run render-no-model 2 'no model file' "${render[@]}" "$work_dir/missing.scad"
 
+dog=${FIGURE3D_MODEL:-$repo_dir/home/.claude/skills/personal/figure3d/dog.scad}
+expect_run dog-render 0 '^ok: closed' "${render[@]}" --no-png -o "$work_dir/dog" --section 1.5 "$dog"
+expect_run dog-loop 0 '^ok: hole-position' "${check[@]}" --hole 0,46,4 "$work_dir/dog/dog-section-z1.5.svg"
+for ext in stl 3mf; do
+  mesh=$work_dir/dog/dog.$ext
+  expect_run "dog-solid-$ext" 0 '^ok: connected' "${check[@]}" --single --flat "$mesh"
+  expect_run "dog-bore-$ext" 0 '^ok: bore' "${check[@]}" --bore 0,46,4 "$mesh"
+  expect_run "dog-span-$ext" 0 '^ok: size' "${check[@]}" --expect 40,50,11 "$mesh"
+done
+expect_run raised-base 1 '^FAIL: flat' "${check[@]}" --flat "$work_dir/t.3mf"
+
 echo "summary: $checks checks, $failures failed"
 ((failures == 0))
