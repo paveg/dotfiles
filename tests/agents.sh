@@ -1304,11 +1304,11 @@ agent_links() {
 }
 
 expected_links() {
-  local root=$1 profile=$2 entry dir
+  local root=$1 profile=$2 claude_entry entry dir
   printf '%s .claude/rules/verification.md\n' .codex/AGENTS.md .gemini/config/AGENTS.md
-  for entry in CLAUDE.md agents references rules statusline.sh; do
-    if [[ -e $root/.claude/$entry ]]; then
-      printf '.claude/%s .claude/%s\n' "$entry" "$entry"
+  for claude_entry in CLAUDE.md agents references rules statusline.sh; do
+    if [[ -e $root/.claude/$claude_entry ]]; then
+      printf '.claude/%s .claude/%s\n' "$claude_entry" "$claude_entry"
     fi
   done
   for dir in "$root/.claude/skills/common"/* "$root/.claude/skills/$profile"/*; do

@@ -634,7 +634,7 @@ is completion-cache-in-xdg-cache ./.cache/zsh/zcompcache/_dots_probe_cache \
 stray=
 for entry in $(cd "$home" && ls -A); do
   case $entry in
-  .zshenv | .config | .cache | .nix-profile | .claude | .local) ;;
+  .zshenv | .config | .cache | .nix-profile | .claude | .local | agents) ;;
   *) stray="$stray $entry" ;;
   esac
 done
