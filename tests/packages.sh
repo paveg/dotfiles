@@ -787,24 +787,19 @@ is claude-without-prefix "$("$claude_real" --version 2>&1)" \
 echo 'echo via-prefix' >"$claude_home/.config/dots-work/claude-exec-prefix"
 is claude-runs-prefix "via-prefix $claude_real --version" \
   "$(HOME=$claude_home "$profile/bin/claude" --version 2>&1)"
-# The prefix sees what claude would get from a caller that set two GIT_CONFIG_*
-# entries: on personal-mac both, then agent.gitconfig in the next slot.
-printf '#!/bin/sh\nenv | grep ^GIT_CONFIG_ | sort | tr "\\n" " "\n' >"$claude_home/git-env"
+# The prefix runs git as claude would, for a caller that set eleven entries.
+# Through the launcher git reads every entry real git reads at that count,
+# then the include on personal-mac; git reads the count in base 10, leading
+# zeros too. A count the include cannot follow stops the launch.
+printf '#!/bin/sh\n%q config --get-all probe.slot | tr "\\n" " "\n%q config --get include.path\n' \
+  "$profile/bin/git" "$profile/bin/git" >"$claude_home/git-env"
 chmod +x "$claude_home/git-env"
 echo "$claude_home/git-env" >"$claude_home/.config/dots-work/claude-exec-prefix"
-caller_entries='GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_KEY_1=core.abbrev GIT_CONFIG_VALUE_0=caller GIT_CONFIG_VALUE_1=9 '
-agent_entries=$caller_entries
-if [[ $host == personal-mac ]]; then
-  agent_entries='GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_KEY_1=core.abbrev GIT_CONFIG_KEY_2=include.path GIT_CONFIG_VALUE_0=caller GIT_CONFIG_VALUE_1=9 GIT_CONFIG_VALUE_2=~/.config/git/agent.gitconfig '
-fi
-# shellcheck disable=SC2086 # one assignment per word
-is claude-agent-git-env "$agent_entries" "$(env -i HOME="$claude_home" PATH=/usr/bin:/bin $caller_entries \
-  "$profile/bin/claude" 2>&1)"
-# A count with a leading 0, which git reads as octal, gets the same next slot.
-zero_entries=${agent_entries/GIT_CONFIG_COUNT=2 /GIT_CONFIG_COUNT=02 }
-# shellcheck disable=SC2086 # one assignment per word
-is claude-agent-git-env-leading-zero "$zero_entries" "$(env -i HOME="$claude_home" PATH=/usr/bin:/bin \
-  ${caller_entries/GIT_CONFIG_COUNT=2 /GIT_CONFIG_COUNT=02 } "$profile/bin/claude" 2>&1)"
+slots=()
+for i in {0..10}; do slots+=("GIT_CONFIG_KEY_$i=probe.slot" "GIT_CONFIG_VALUE_$i=$i"); done
+include=
+[[ $host == personal-mac ]] && include='~/.config/git/agent.gitconfig'
+probes=(claude "$profile/bin/claude")
 # codex runs the same launcher, with codex as real: a copy whose real is the
 # probe shows what codex would get.
 if [[ $host == personal-mac ]]; then
@@ -812,15 +807,24 @@ if [[ $host == personal-mac ]]; then
   if [[ $(sed -n 's/^real=//p' "$codex_script") == /nix/store/*-codex-*/bin/codex ]]; then
     sed "s|^real=.*|real=$claude_home/git-env|" "$codex_script" >"$work_dir/codex-probe"
     chmod +x "$work_dir/codex-probe"
-    for count in 2 02; do
-      # shellcheck disable=SC2086 # one assignment per word
-      is "codex-agent-git-env-$count" "$agent_entries" "$(env -i PATH=/usr/bin:/bin \
-        ${caller_entries/GIT_CONFIG_COUNT=2 /GIT_CONFIG_COUNT=$count } "$work_dir/codex-probe" 2>&1)"
-    done
+    probes+=(codex "$work_dir/codex-probe")
   else
-    fail codex-agent-git-env-2 "$profile/bin/codex does not run the agent launcher: $codex_script"
+    fail codex-agent-git-env "$profile/bin/codex does not run the agent launcher: $codex_script"
   fi
 fi
+for ((p = 0; p < ${#probes[@]}; p += 2)); do
+  for count in 2 02 08 010; do
+    caller=(env -i HOME="$claude_home" PATH=/usr/bin:/bin "${slots[@]}" "GIT_CONFIG_COUNT=$count")
+    is "${probes[p]}-agent-git-env-$count" "$("${caller[@]}" "$claude_home/git-env" 2>&1)$include" \
+      "$("${caller[@]}" "${probes[p + 1]}" 2>&1)"
+  done
+  if [[ $host == personal-mac ]]; then
+    # The probe's own git fails here too, so only the launcher's refusal counts.
+    is "${probes[p]}-agent-refuses-full-count" \
+      'agent-git-env: GIT_CONFIG_COUNT is not a count the include fits after 1' \
+      "$(env -i HOME="$claude_home" PATH=/usr/bin:/bin GIT_CONFIG_COUNT=2147483647 "${probes[p + 1]}" 2>&1) $?"
+  fi
+done
 
 # On personal hosts the switch runs the render step tests/ghtkn.sh checks, on
 # the committed template, into the file ghtkn reads, with the op the host
@@ -896,17 +900,27 @@ if [[ -n $home_files ]]; then
       >"$work_dir/handle-fixture/agent-signing/handle"
     if closure=$("${nix_bin[@]}" path-info -r "$home_files" 2>"$work_dir/path-info.err") && [[ -n $closure ]] &&
       [[ -n $(handle_material "$work_dir/handle-fixture") ]]; then
-      launchers="$(readlink -f "$profile/bin/claude") $(readlink -f "$profile/bin/codex")"
+      launchers=()
+      for cli in claude codex; do
+        launcher=$(readlink -f "$profile/bin/$cli" 2>>"$work_dir/readlink.err")
+        grep -q '^real=/nix/store/' "$launcher" 2>/dev/null && launchers+=("$launcher")
+      done
+      # Only grep's 1 is clean: 2 is a file it could not read.
       # shellcheck disable=SC2086 # one store path per word
-      held=$(handle_material $closure $launchers)
-      if [[ -z $held ]]; then
+      held=$(handle_material $closure "${launchers[@]}")
+      status=$?
+      if ((${#launchers[@]} != 2)); then
+        fail agent-signer-no-handle-in-store "found ${#launchers[@]} of the 2 launchers"
+      elif ((status == 1)); then
         ok agent-signer-no-handle-in-store
       else
-        fail agent-signer-no-handle-in-store "$(tr '\n' ' ' <<<"$held")"
+        fail agent-signer-no-handle-in-store "grep exited $status: $(tr '\n' ' ' <<<"$held")"
       fi
     else
       fail agent-signer-no-handle-in-store "the scan cannot run: $(tr '\n' ' ' <"$work_dir/path-info.err")"
     fi
+    handle_material "$work_dir/handle-fixture/missing" >/dev/null
+    is agent-signer-scan-fails-on-missing-file 2 $?
   fi
   for dir in "${real_dirs[@]}"; do
     if [[ -d $home_files/$dir && ! -L $home_files/$dir ]]; then

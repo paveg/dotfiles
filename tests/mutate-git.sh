@@ -208,11 +208,18 @@ expect_caught "$agent_selects $agent_commit" \
 expect_caught 'agent-env-keeps-caller-entries-dotfiles agent-env-keeps-caller-entries-app' \
   'the launcher writes slot 0 over the caller'"'"'s entries' nix/agent-git-env.sh 'n=${GIT_CONFIG_COUNT:-0}' 'n=0'
 
-expect_caught agent-env-leading-zero-count 'the launcher indexes a leading-zero count as written' \
-  nix/agent-git-env.sh 'n=$((n))' ':'
+expect_caught 'agent-env-count-02 agent-env-count-08 agent-env-count-010' \
+  'the launcher indexes the count as written' nix/agent-git-env.sh 'n=$((10#$n))' ':'
 
-expect_caught agent-env-refuses-bad-count 'the launcher runs the CLI with a count git cannot read' \
-  nix/agent-git-env.sh 'if [[ ! $n =~ ^(0[0-7]*|[1-9][0-9]*)$ ]]; then' 'if false; then'
+expect_caught 'agent-env-count-08 agent-env-count-010' 'the launcher reads a leading 0 as octal' \
+  nix/agent-git-env.sh 'n=$((10#$n))' 'n=$((n))'
+
+expect_caught agent-env-refuses-count-2147483647 'the launcher appends past the last slot git reads' \
+  nix/agent-git-env.sh ' || ((10#$n >= 2147483647))' ''
+
+expect_caught 'agent-env-refuses-count-2147483647 agent-env-refuses-count-99999999999' \
+  'the launcher runs the CLI with any count' \
+  nix/agent-git-env.sh 'if [[ ! $n =~ ^[0-9]{1,10}$ ]] || ((10#$n >= 2147483647)); then' 'if false; then'
 
 expect_caught "$agent_selects $agent_commit" 'the launcher fills a slot but does not count it' \
   nix/agent-git-env.sh '"GIT_CONFIG_COUNT=$((n + 1))"' '"GIT_CONFIG_COUNT=$n"'

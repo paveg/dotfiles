@@ -288,17 +288,28 @@ for repo in "$personal_repo" "$work_repo"; do
   is "agent-env-keeps-caller-entries-${repo##*/}" 'caller 9' \
     "$(git_at "$home" "$repo" config --get user.name 2>&1) $(git_at "$home" "$repo" config --get core.abbrev 2>&1)"
 done
-# A count with a leading 0, which git reads as octal, gets the next slot too;
-# one git cannot read stops the CLI before it runs.
-agent_env[0]=GIT_CONFIG_COUNT=02
-is agent-env-leading-zero-count "$home/.config/git/agent-signing/id_ecdsa_sk_rk_agent-signing caller 9" \
-  "$(git_at "$home" "$personal_repo" config --type=path --get user.signingkey 2>&1) $(git_at "$home" "$personal_repo" config --get user.name 2>&1) $(git_at "$home" "$personal_repo" config --get core.abbrev 2>&1)"
-agent_env[0]=GIT_CONFIG_COUNT=2x
-if git_at "$home" "$personal_repo" --version >/dev/null 2>&1; then
-  fail agent-env-refuses-bad-count "the launcher ran git with GIT_CONFIG_COUNT=2x"
-else
-  ok agent-env-refuses-bad-count
-fi
+# git reads the count in base 10, leading zeros too. With eleven probe.slot
+# entries set, git through the launcher reads every entry real git reads at
+# that count, then the include. A count the include cannot follow stops the
+# CLI before it runs.
+handle=$home/.config/git/agent-signing/id_ecdsa_sk_rk_agent-signing
+slots=()
+for i in {0..10}; do slots+=("GIT_CONFIG_KEY_$i=probe.slot" "GIT_CONFIG_VALUE_$i=$i"); done
+for count in 02 08 010; do
+  agent_env=("${slots[@]}" "GIT_CONFIG_COUNT=$count")
+  want=$(git_run='' git_at "$home" "$personal_repo" config --get-all probe.slot 2>&1 | tr '\n' ' ')
+  got=$(git_at "$home" "$personal_repo" config --get-all probe.slot 2>&1 | tr '\n' ' ')
+  is "agent-env-count-$count" "$want$handle" \
+    "$got$(git_at "$home" "$personal_repo" config --type=path --get user.signingkey 2>&1)"
+done
+for count in 2x 2147483647 99999999999; do
+  agent_env=("GIT_CONFIG_COUNT=$count")
+  if git_at "$home" "$personal_repo" --version >/dev/null 2>&1; then
+    fail "agent-env-refuses-count-$count" "the launcher ran git with GIT_CONFIG_COUNT=$count"
+  else
+    ok "agent-env-refuses-count-$count"
+  fi
+done
 
 # The signer, in a home whose 1Password signer is false so that no commit here
 # reaches a real 1Password. An ed25519 key at the handle's path stands in for
