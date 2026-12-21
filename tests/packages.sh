@@ -171,6 +171,17 @@ sleep_want=''
 # Only personal-mac has a Touch ID sensor in reach, so only its sudo asks for it.
 touch_id_want='pam_reattach=0 pam_tid=0'
 [[ $host == personal-mac ]] && touch_id_want='pam_reattach=1 pam_tid=1'
+# Agents sign with a Secure Enclave key on personal-mac alone (ADR 0005): its
+# agent.gitconfig link, its signer pinned to hosts/personal-mac.nix's key, and
+# the step that gives Codex the agent environment (tests/agents.sh checks
+# Claude Code's).
+agent_signing_want=absent
+if [[ $host == personal-mac ]]; then
+  linked_files+=(.config/git/agent.gitconfig)
+  agent_signing_want=present
+else
+  not_linked+=(.config/git/agent.gitconfig .local/bin/agent-ssh-sign)
+fi
 # <link>:<file under home/>, where the file that is linked depends on the OS.
 platform=darwin
 [[ $host == wsl ]] && platform=wsl
@@ -822,7 +833,20 @@ else
   fi
 fi
 
+agent_signing_got=$("${nix_bin[@]}" --option eval-cache false eval --raw "path:$repo_dir#$root_attr" \
+  --apply "c: if ($hm_expr).home.activation ? codexEnv then \"present\" else \"absent\"" 2>&1)
+is activation-agent-signing "$agent_signing_want" "$agent_signing_got"
+
 if [[ -n $home_files ]]; then
+  if [[ $host == personal-mac ]]; then
+    signer=$(readlink "$home_files/.local/bin/agent-ssh-sign" 2>>"$work_dir/readlink.err")
+    pinned=$("${nix_bin[@]}" eval --raw --file "$repo_dir/hosts/personal-mac.nix" agentSigningKey 2>&1)
+    if [[ $signer == /nix/store/* ]] && grep -qxF "fingerprint=$pinned" "$signer"; then
+      ok agent-signer-pinned
+    else
+      fail agent-signer-pinned "'$signer' does not pin '$pinned'"
+    fi
+  fi
   for dir in "${real_dirs[@]}"; do
     if [[ -d $home_files/$dir && ! -L $home_files/$dir ]]; then
       ok "real-dir-$dir"

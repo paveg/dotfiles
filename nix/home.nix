@@ -39,6 +39,10 @@ in
   home.file.".local/bin/herdr-url-open".source = link ".local/bin/herdr-url-open";
   # The password helper for ssh ucg, which only macOS's ssh config names.
   home.file.".local/bin/ucg-askpass" = lib.mkIf isDarwin { source = link ".local/bin/ucg-askpass"; };
+  # The signer agent.gitconfig names, on a host with an agent signing key (ADR 0005).
+  home.file.".local/bin/agent-ssh-sign" = lib.mkIf (host ? agentSigningKey) {
+    source = lib.getExe (import ./agent-signing.nix { inherit pkgs; fingerprint = host.agentSigningKey; });
+  };
   # One link per file, so ~/.config/zsh stays a real directory and .zshrc.local stays out of the checkout.
   xdg.configFile =
     lib.genAttrs [
@@ -58,5 +62,8 @@ in
     // {
       # The 1Password signer, and on wsl the ssh command, under the one name the git config includes.
       "git/platform.gitconfig".source = link ".config/git/${platform}.gitconfig";
+    }
+    // lib.optionalAttrs (host ? agentSigningKey) {
+      "git/agent.gitconfig".source = link ".config/git/agent.gitconfig";
     };
 }

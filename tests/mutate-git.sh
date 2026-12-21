@@ -13,13 +13,16 @@ repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=tests/lib/mutate.sh
 source "$repo_dir/tests/lib/mutate.sh"
 
-# <file> is relative to a copy holding home/ and profile/ (the work profile).
+# <file> is relative to a copy holding home/, profile/ (the work profile) and
+# nix/agent-ssh-sign.sh.
 run_mutant() { # <dir> <check>... <file> <old> <new>
   local dir=$1 checks=$2 file=$3 old=$4 new=$5 out
   cp -R "$repo_dir/home" "$dir/home"
   cp -R "$repo_dir/profiles/work.example" "$dir/profile"
+  mkdir -p "$dir/nix"
+  cp "$repo_dir/nix/agent-ssh-sign.sh" "$dir/nix/"
   mutate_apply "$dir/$file" "$old" "$new" || return
-  out=$("$repo_dir/tests/git.sh" "$dir/home" "$dir/profile" 2>&1) || true
+  out=$(AGENT_SIGN_SH="$dir/nix/agent-ssh-sign.sh" "$repo_dir/tests/git.sh" "$dir/home" "$dir/profile" 2>&1) || true
   mutate_has_summary "$out" || return
   # shellcheck disable=SC2086 # one check name per word
   mutate_checks_failed "$out" $checks
@@ -59,7 +62,7 @@ if [[ -d $mutate_dir/fold ]]; then
     org-dir-other-case-reached-as-pattern-email-C-pwd'
 fi
 
-mutate_inputs home profiles/work.example tests/git.sh tests/mutate-git.sh tests/lib/
+mutate_inputs home profiles/work.example nix/agent-ssh-sign.sh tests/git.sh tests/mutate-git.sh tests/lib/
 mutate_baseline 'the files as committed' "$repo_dir/tests/git.sh"
 
 expect_caught "$(all_modes personal-repo-name personal-repo-email personal-worktree-in-org-dir-name \
@@ -196,5 +199,28 @@ expect_caught 'work-ghtkn-gh-app-defined work-ghtkn-push-app' 'gh-app names an a
 
 expect_caught work-ghtkn-push-app 'no app claims the work org, so pushes get the default app' \
   profile/ghtkn/ghtkn.yaml $'    git_owners:\n      - example-org\n' ''
+
+agent_commit='agent-commit-signed agent-signer-provider agent-commit-verifies'
+expect_caught "agent-signing-key-dotfiles agent-signing-program-dotfiles agent-signing-key-app
+  agent-signing-program-app $agent_commit" 'the agent environment includes no file' \
+  home/.claude/settings.agent-signing.json '~/.config/git/agent.gitconfig' '~/.config/git/agents.gitconfig'
+
+expect_caught "agent-signing-key-dotfiles agent-signing-key-app $agent_commit" \
+  'agent.gitconfig names a key that is not the handle' \
+  home/.config/git/agent.gitconfig 'id_ecdsa_sk_rk_agent-signing' 'id_ecdsa_sk'
+
+expect_caught "agent-signing-program-dotfiles agent-signing-program-app $agent_commit" \
+  'agent.gitconfig selects the key but leaves the 1Password signer' \
+  home/.config/git/agent.gitconfig $'[gpg "ssh"]\n  program = ~/.local/bin/agent-ssh-sign\n' ''
+
+expect_caught 'agent-signer-refuses-other-key agent-signer-refuses-missing-key' \
+  'the signer signs with any key' \
+  nix/agent-ssh-sign.sh 'if [[ $got != "$fingerprint" ]]; then' 'if false; then'
+
+expect_caught agent-signer-refuses-other-key 'the signer trusts the .pub beside the key' \
+  nix/agent-ssh-sign.sh '-y -f "$key" 2>/dev/null | "$ssh_keygen" -l -f -' '-l -f "$key"'
+
+expect_caught agent-signer-provider 'the signer runs ssh-keygen without the Secure Enclave provider' \
+  nix/agent-ssh-sign.sh 'SSH_SK_PROVIDER=/usr/lib/ssh-keychain.dylib exec' 'exec'
 
 mutate_finish

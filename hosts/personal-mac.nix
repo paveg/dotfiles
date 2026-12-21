@@ -35,6 +35,8 @@
   };
   # The unattended host, reached over Tailscale (ADR 0010).
   tailscale = true;
+  # Agents sign commits with this Secure Enclave key; people keep 1Password (ADR 0005).
+  agentSigningKey = "SHA256:tdNGJHLKAVYjwhLQdj+y6QFlvj0xPz19hxp4LkIiu+k";
   # sudo asks for Touch ID first (nix/darwin.nix).
   touchId = true;
 }

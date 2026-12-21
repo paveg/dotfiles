@@ -68,8 +68,14 @@ in
   # After opDocuments, so a wiped personal host merges the settings.local.json
   # that step restores in the same switch; work-mac has no such step.
   home.activation.claudeSettings = lib.hm.dag.entryAfter [ "writeBoundary" "opDocuments" ] ''
-    run ${lib.optionalString (host.profile == "personal") "env DOTFILES_OP=${opCli} "}${lib.getExe agents.claude-settings} settings ${host.profile} ${lib.escapeShellArg config.home.homeDirectory}${
+    run ${lib.optionalString (host.profile == "personal") "env DOTFILES_OP=${opCli} "}${lib.optionalString (host ? agentSigningKey) "env DOTFILES_AGENT_SIGNING_JSON=${../home/.claude/settings.agent-signing.json} "}${lib.getExe agents.claude-settings} settings ${host.profile} ${lib.escapeShellArg config.home.homeDirectory}${
       lib.optionalString (managedSettings != null) " ${lib.escapeShellArg managedSettings}"
     }
   '';
+
+  home.activation.codexEnv = lib.mkIf (host ? agentSigningKey) (
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      run ${agents.codex-env}/bin/codex-env ${../home/.claude/settings.agent-signing.json} ${lib.escapeShellArg "${config.home.homeDirectory}/.codex/config.toml"}
+    ''
+  );
 }

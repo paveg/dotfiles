@@ -411,4 +411,14 @@ expect_caught_jq orca-copy "the copy of Orca's entries loses one" nix/orca-hooks
 expect_caught_jq work-example-rules 'the work example adds no rule of its own' \
   profiles/work.example/claude/settings.work.json '.permissions.deny = []'
 
+expect_caught agent-signing-env 'the generator ignores the layer the activation names' "$generator" \
+  'if [[ -n ${DOTFILES_AGENT_SIGNING_JSON-} ]]; then' 'if false; then'
+expect_caught_jq agent-signing-env-off 'the personal profile carries the agent environment for every personal host' \
+  home/.claude/settings.personal.json '.["env"].GIT_CONFIG_COUNT = "1"'
+expect_caught 'activation-work-mac activation-wsl' 'every host gets the agent signing environment' \
+  nix/agents-home.nix '${lib.optionalString (host ? agentSigningKey) "env DOTFILES_AGENT_SIGNING_JSON=${../home/.claude/settings.agent-signing.json} "}' \
+  'env DOTFILES_AGENT_SIGNING_JSON=${../home/.claude/settings.agent-signing.json} '
+expect_caught activation-personal-mac 'personal-mac gets no agent signing environment' \
+  nix/agents-home.nix '${lib.optionalString (host ? agentSigningKey) "env DOTFILES_AGENT_SIGNING_JSON=${../home/.claude/settings.agent-signing.json} "}' ''
+
 mutate_finish

@@ -540,6 +540,16 @@ check feedback-off-work "the work side sends product feedback to Anthropic" \
   jq -e --argjson k "$no_feedback" '.["env"] as $e | all($k[]; $e[.] == "1")' "$work_dir/work/.claude/settings.json"
 check feedback-on-personal "the personal side gets the work side's feedback switches" \
   jq -e --argjson k "$no_feedback" '(.["env"] // {}) as $e | [$k[] as $n | $e | has($n)] | any | not' "$work_dir/personal/.claude/settings.json"
+# A host with an agent signing key gives agents the layer's environment, merged
+# with the profile's; any other host gives them none of it (ADR 0005).
+agent_layer=$repo_dir/home/.claude/settings.agent-signing.json
+DOTFILES_AGENT_SIGNING_JSON=$agent_layer "$gen" settings personal "$work_dir/agent-signing" >/dev/null 2>&1
+check agent-signing-env "the agent signing layer's environment is missing" \
+  jq -e --slurpfile l "$agent_layer" '.["env"] as $e | ($l[0]["env"] | to_entries | all(.value == $e[.key]))
+    and ($e | has("OTEL_SERVICE_NAME"))' "$work_dir/agent-signing/.claude/settings.json"
+check agent-signing-env-off "a host without the flag gets the agent signing environment" \
+  jq -e --slurpfile l "$agent_layer" '(.["env"] // {}) as $e | [$l[0]["env"] | keys[] | . as $k | $e | has($k)] | any | not' \
+  "$work_dir/personal/.claude/settings.json"
 
 # Deny rules name a command, not a word (ADR 0016). A model of how Claude Code
 # matches a Bash deny rule, as measured with 2.1.330 (verification.md): the
@@ -1220,6 +1230,7 @@ for entry in "${host_profiles[@]}"; do
     attr="darwinConfigurations.$host.config.home-manager.users.\"$user\".home.activation.claudeSettings.data"
     home=/Users/$user
     [[ $profile == personal ]] && op_env='env DOTFILES_OP=/usr/local/bin/op '
+    [[ $host == personal-mac ]] && op_env+='env DOTFILES_AGENT_SIGNING_JSON=/nix/store/[a-z0-9]+-settings\.agent-signing\.json '
     want="^ *run ${op_env}$gen_re settings $profile $home $dropin_path *\$"
   fi
   # Quoting aside: escapeShellArg quotes only what needs it.

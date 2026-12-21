@@ -497,7 +497,18 @@ if runs per-host; then
 
     expect_caught touch-id-sudo 'sudo inside tmux gets no Touch ID' \
       nix/darwin.nix 'reattach = host.touchId or false;' 'reattach = false;'
+
+    expect_caught agent-signer-pinned 'the signer pins a key other than the host'"'"'s' \
+      nix/agent-signing.nix 'fingerprint=${pkgs.lib.escapeShellArg fingerprint}' 'fingerprint=SHA256:x'
+
+    expect_caught activation-agent-signing 'Codex never gets the agent environment' \
+      nix/agents-home.nix 'home.activation.codexEnv = lib.mkIf (host ? agentSigningKey) (' \
+      'home.activation.codexEnv = lib.mkIf false ('
   elif [[ $host == work-mac ]]; then
+    expect_caught 'activation-agent-signing not-linked-.config/git/agent.gitconfig not-linked-.local/bin/agent-ssh-sign' \
+      'work-mac gets the agent signing key too' \
+      hosts/work-mac.nix 'profile = "work";' $'profile = "work";\n  agentSigningKey = "SHA256:x";'
+
     expect_caught tailscale 'work-mac runs Tailscale too' \
       nix/darwin.nix 'services.tailscale.enable = host.tailscale or false;' 'services.tailscale.enable = true;'
 

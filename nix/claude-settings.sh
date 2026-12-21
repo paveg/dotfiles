@@ -39,6 +39,9 @@ if [[ -f $profile_json ]]; then
 else
   echo "claude-settings: warning: $profile_json is missing, so settings.common.json is used alone" >&2
 fi
+if [[ -n ${DOTFILES_AGENT_SIGNING_JSON-} ]]; then
+  layers+=("$DOTFILES_AGENT_SIGNING_JSON")
+fi
 # Values a personal host keeps out of this public repository, such as the
 # telemetry collector's address. Optional, and never read on the work side.
 local_json=$home/.config/dotfiles/claude/settings.local.json

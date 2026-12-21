@@ -206,6 +206,11 @@ Checked against Nix 2.33.0 and nixpkgs 26.05pre.
 
 | Statement | Result | Evidence |
 |---|---|---|
+| `sc_auth` refuses to export a `p-256-ne` identity | Holds | Measured on `personal-mac` (macOS 27.3), 2026-12-22: `sc_auth export-ctk-identity -h <hash> -f $TMPDIR/x.p12 -p x` printed "is hardware bounded and cannot be exported", and no file was written |
+| A Secure Enclave key made with `sc_auth create-ctk-identity -t none` signs with the screen locked, without a prompt | Holds | Measured on `personal-mac` (OpenSSH_10.6p1), 2026-12-22: a detached probe ran every 30 s; 17 runs with `CGSSessionScreenIsLocked` true (01:06:55 to 01:15:00) each signed through `/usr/bin/ssh-keygen` with `SSH_SK_PROVIDER=/usr/lib/ssh-keychain.dylib`, made a signed commit, and passed `git verify-commit`. Display sleep was not told apart from the lock |
+| `ssh-keygen -y -f <handle> \| ssh-keygen -l -f -` gives the key's fingerprint from the handle alone, without the Secure Enclave | Holds | Measured on `personal-mac`: printed `SHA256:tdNG…` with no `.pub` present and no prompt |
+| `include.path` set through `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n` is followed, with `~` expanded in it and in the included `user.signingkey` and `gpg.ssh.program`; the scope is `command`, above every file and include, and `-c` beats it | Holds | Measured (git 2.56.1, `GIT_CONFIG_GLOBAL` in `$TMPDIR`): `git config --show-scope` printed `command`; a commit ran `~/prog` from the included file; `git -c user.name=cli` printed `cli` over the environment's value |
+| `includeIf "gitdir:<dir>/"` does not match a linked worktree under `<dir>` whose main checkout is elsewhere | Holds | Measured (git 2.56.1): a worktree at `<dir>/wt` had git directory `main/.git/worktrees/wt` and got the base identity; a repository created under `<dir>` matched |
 | With "require signed commits", unsigned commits on a pull request's head branch can block a squash merge, even though GitHub would sign the final squash commit | Holds | Source: github/docs `data/reusables/repositories/required-signed-commits.md` ("unsigned commits on the head branch can block a squash merge, even though GitHub would sign the final squash commit") |
 
 ## Orca

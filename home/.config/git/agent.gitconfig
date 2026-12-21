@@ -1,0 +1,4 @@
+[user]
+  signingkey = ~/.config/git/agent-signing/id_ecdsa_sk_rk_agent-signing
+[gpg "ssh"]
+  program = ~/.local/bin/agent-ssh-sign
