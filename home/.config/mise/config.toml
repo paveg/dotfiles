@@ -5,7 +5,7 @@ disable_backends = ["asdf"]
 
 # Global defaults (ADR 0012).
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 node = "26.13.1"
 pnpm = "12.23.0"
 deno = "2.9.8"
