@@ -4,6 +4,19 @@
 - Date: 2026-11-25
 - Amended: 2026-11-30, Codex is no longer wired: the `~/.codex/AGENTS.md` link is gone, and `~/.codex` is no longer a managed directory, so the Codex remarks below no longer apply. The `Read(~/.codex/auth.json)` deny rule stays, because the credential file is still on disk (ADR 0007)
 
+## Exception of 2026-12-21
+
+Claude Code reads portable skills under `~/.claude/skills/<name>`.
+Codex and Antigravity share `~/.agents/skills/<name>`.
+Home Manager links each portable skill separately so Orca and the agents
+retain their own entries and runtime directories. Common and profile
+skills stay private to Claude. The Codex auth deny rule still applies.
+
+Only `verification.md` supplies global instructions to Codex at
+`~/.codex/AGENTS.md` and Antigravity at `~/.gemini/config/AGENTS.md`.
+The other Claude rules, settings and hooks stay private to Claude.
+Orca owns its bot instructions.
+
 ## Context
 
 `~/.claude` mixes files we author (instructions, rules, hooks, skills) with runtime state that Claude Code writes (`projects/`, `history.jsonl`, `sessions/`, `plugins/`, `.credentials.json`, and more). Work and personal machines need different skills, plugins, marketplaces, environment variables, and MCP servers, and the work side includes company information that must not be public.

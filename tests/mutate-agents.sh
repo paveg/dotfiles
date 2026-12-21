@@ -388,6 +388,25 @@ expect_caught 'links-own-personal-mac links-own-work-mac links-own-wsl' 'an entr
   'lib.filter (entry: builtins.pathExists (claudeSource + "/${entry}"))' 'lib.filter (entry: true)'
 expect_caught links-clash 'a skill in common and a profile evaluates' nix/agents-home.nix \
   'lib.throwIf (clashes != [ ])' 'lib.throwIf false'
+expect_caught links-wsl 'drop portable skills from shared discovery' nix/agents-home.nix \
+  '// links ".agents" portable' ''
+expect_caught links-personal-mac 'export Claude common skills' nix/agents-home.nix \
+  'links ".agents" portable' 'links ".agents" (claude // portable)'
+expect_caught links-work-mac 'claim a runtime parent' nix/agents-home.nix \
+  '// links ".agents" portable' '// links ".agents" portable // { ".codex".source = linkHome "agents"; }'
+expect_caught links-wsl 'add a native skill alias' nix/agents-home.nix \
+  '// links ".agents" portable' '// links ".agents" portable // links ".gemini/config" portable'
+expect_caught links-portable-clash 'remove portable collision guard' nix/agents-home.nix \
+  'lib.throwIf (portableClashes != [ ])' 'lib.throwIf false'
+expect_caught links-own-work-mac 'redirect Codex to a private Claude rule' nix/agents-home.nix \
+  '(_: {
+            source = linkHome ".claude/rules/verification.md";' \
+  '(target: {
+            source = linkHome (if target == ".codex/AGENTS.md" then ".claude/rules/only-what-is-needed.md" else ".claude/rules/verification.md");'
+expect_caught links-own-personal-mac 'drop Codex global instructions' nix/agents-home.nix \
+  '".codex/AGENTS.md" ' ''
+expect_caught links-own-wsl 'drop Antigravity global instructions' nix/agents-home.nix \
+  ' ".gemini/config/AGENTS.md"' ''
 expect_caught_jq orca-copy "the copy of Orca's entries loses one" nix/orca-hooks.json 'del(.hooks.PostCompact)'
 expect_caught_jq work-example-rules 'the work example adds no rule of its own' \
   profiles/work.example/claude/settings.work.json '.permissions.deny = []'

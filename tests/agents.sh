@@ -1242,9 +1242,6 @@ for entry in "${host_profiles[@]}"; do
   fi
 done
 
-# Links. The repository holds only rules/ and a few skills of the linked
-# entries, so a copy gets placeholders instead of its skills: each ~/.claude
-# entry, and one skill per profile directory.
 links_repo=$work_dir/links-repo
 mkdir -p "$links_repo"
 for entry in flake.nix flake.lock hosts nix home profiles; do
@@ -1260,39 +1257,100 @@ for skill in common:shared-skill personal:personal-skill work:work-skill; do
   touch "$claude_src/skills/${skill%%:*}/${skill#*:}/SKILL.md"
 done
 
-link_names() { # <repo> <host>   the sorted ~/.claude names home.file holds
+portable=$links_repo/home/agents/skills
+mkdir -p "$portable/empty" "$portable/example"
+touch "$portable/example/SKILL.md"
+
+valid_skill() {
+  local file=$1/SKILL.md
+  awk -v name="${1##*/}" '
+    NR == 1 { if ($0 != "---") exit 1; next }
+    /^---$/ { exit !(named && described) }
+    $0 == "name: " name { named = 1 }
+    /^description: / && /[[:alnum:]]/ { described = substr($0, 14) ~ /[[:alnum:]]/ }
+    END { if ($0 != "---" || NR == 1) exit 1 }
+  ' "$file" &&
+    grep -Fq '](references/gate.md)' "$file" && [[ -s $1/references/gate.md ]]
+}
+check portable-skill "invalid metadata or gate link" valid_skill "$repo_dir/home/agents/skills/local-first-ci"
+mv "$portable/local-first-ci/references/gate.md" "$work_dir/gate.md"
+if valid_skill "$portable/local-first-ci"; then
+  fail portable-reference "accepted a missing gate guide"
+else
+  ok portable-reference
+fi
+
+check verification-rules "expected three bullets without imports" awk '
+  !/^- [^[:space:]]/ || /@|\]\(|<[^>]*>|import/ { exit 1 }
+  END { if (NR != 3) exit 1 }
+' "$repo_dir/home/.claude/rules/verification.md"
+
+agent_links() {
   local user attr
-  user=$("${nix_bin[@]}" eval --raw --file "$1/hosts/$2.nix" user 2>/dev/null)
+  user=$("${nix_bin[@]}" eval --raw --file "$1/hosts/$2.nix" user 2>/dev/null) || return 1
   if [[ $2 == wsl ]]; then
     attr="homeConfigurations.\"$user@wsl\".config.home.file"
   else
     attr="darwinConfigurations.$2.config.home-manager.users.\"$user\".home.file"
   fi
-  "${nix_bin[@]}" eval --json "path:$1#$attr" --apply builtins.attrNames 2>"$work_dir/eval.err" |
-    jq -r '[.[] | select(startswith(".claude/"))] | sort | join(" ")'
+  "${nix_bin[@]}" eval --json "path:$1#$attr" --apply '
+    files: builtins.mapAttrs (_: f: {
+      inherit (f) target force;
+      command = f.source.buildCommand or "";
+    }) (builtins.removeAttrs files (builtins.filter
+      (n: builtins.match "[.](claude|agents|codex|gemini)(/.*)?" files.${n}.target == null)
+      (builtins.attrNames files)))' 2>"$work_dir/eval.err" |
+    jq -r '.[] | [.target, .command, .force] | @tsv' | LC_ALL=C sort
 }
 
-entries='.claude/CLAUDE.md .claude/agents .claude/references .claude/rules .claude/statusline.sh'
+expected_links() {
+  local root=$1 profile=$2 claude_entry entry dir
+  printf '%s .claude/rules/verification.md\n' .codex/AGENTS.md .gemini/config/AGENTS.md
+  for claude_entry in CLAUDE.md agents references rules statusline.sh; do
+    if [[ -e $root/.claude/$claude_entry ]]; then
+      printf '.claude/%s .claude/%s\n' "$claude_entry" "$claude_entry"
+    fi
+  done
+  for dir in "$root/.claude/skills/common"/* "$root/.claude/skills/$profile"/*; do
+    [[ -d $dir ]] && printf '.claude/skills/%s %s\n' "${dir##*/}" "${dir#"$root/"}"
+  done
+  for dir in "$root/agents/skills"/*; do
+    [[ -f $dir/SKILL.md ]] || continue
+    for entry in .agents .claude; do
+      printf '%s/skills/%s agents/skills/%s\n' "$entry" "${dir##*/}" "${dir##*/}"
+    done
+  done
+}
+
+check_links() {
+  local repo=$1 host=$2 profile=$3 name=$4 user base want got
+  user=$("${nix_bin[@]}" eval --raw --file "$repo/hosts/$host.nix" user)
+  base=/Users/$user
+  [[ $host == wsl ]] && base=/home/$user
+  want=$(expected_links "$repo/home" "$profile" | LC_ALL=C sort |
+    awk -v home="$base/repos/github.com/paveg/dotfiles/home/" '{print $1 "\tln -s " home $2 " $out\tfalse"}')
+  if got=$(agent_links "$repo" "$host") && [[ $got == "$want" ]]; then
+    ok "$name"
+  else
+    fail "$name" "expected '$want', got '$got' $(tail -3 "$work_dir/eval.err")"
+  fi
+}
+
 for entry in "${host_profiles[@]}"; do
   host=${entry%%:*}
   profile=${entry#*:}
-  want=$(printf '%s\n' $entries .claude/skills/shared-skill ".claude/skills/$profile-skill" | LC_ALL=C sort | tr '\n' ' ')
-  got=$(link_names "$links_repo" "$host")
-  if [[ "$got " == "$want" ]]; then ok "links-$host"; else fail "links-$host" "want '$want', got '$got'"; fi
-  own=$(
-    echo .claude/rules
-    for dir in "$repo_dir/home/.claude/skills/common"/*/ "$repo_dir/home/.claude/skills/$profile"/*/; do
-      [[ -d $dir ]] && echo ".claude/skills/$(basename "$dir")"
-    done
-  )
-  own=$(LC_ALL=C sort <<<"$own" | tr '\n' ' ')
-  got=$(link_names "$repo_dir" "$host")
-  if [[ "$got " == "$own" ]]; then ok "links-own-$host"; else fail "links-own-$host" "the repository holds '$own', but home.file holds '$got'"; fi
+  check_links "$links_repo" "$host" "$profile" "links-$host"
+  check_links "$repo_dir" "$host" "$profile" "links-own-$host"
 done
 
-# A skill in common and in a profile is an evaluation error on that profile's hosts.
+mkdir -p "$claude_src/skills/work/example"
+if ! agent_links "$links_repo" work-mac && grep -q 'Portable skills overlap Claude skills: example' "$work_dir/eval.err"; then
+  ok links-portable-clash
+else
+  fail links-portable-clash "work and portable both provide example"
+fi
 mkdir -p "$claude_src/skills/personal/shared-skill"
-got=$(link_names "$links_repo" personal-mac)
+got=$(agent_links "$links_repo" personal-mac)
 if [[ -z $got ]] && grep -q 'shared-skill' "$work_dir/eval.err"; then
   ok links-clash
 else
