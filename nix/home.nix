@@ -41,7 +41,7 @@ in
   home.file.".local/bin/ucg-askpass" = lib.mkIf isDarwin { source = link ".local/bin/ucg-askpass"; };
   # The signer agent.gitconfig names, on a host with an agent signing key (ADR 0005).
   home.file.".local/bin/agent-ssh-sign" = lib.mkIf (host ? agentSigningKey) {
-    source = lib.getExe (import ./agent-signing.nix { inherit pkgs; fingerprint = host.agentSigningKey; });
+    source = lib.getExe (import ./agent-signing.nix { inherit pkgs; fingerprint = host.agentSigningKey; }).signer;
   };
   # One link per file, so ~/.config/zsh stays a real directory and .zshrc.local stays out of the checkout.
   xdg.configFile =

@@ -501,11 +501,16 @@ if runs per-host; then
     expect_caught agent-signer-pinned 'the signer pins a key other than the host'"'"'s' \
       nix/agent-signing.nix 'fingerprint=${pkgs.lib.escapeShellArg fingerprint}' 'fingerprint=SHA256:x'
 
-    expect_caught activation-agent-signing 'Codex never gets the agent environment' \
-      nix/agents-home.nix 'home.activation.codexEnv = lib.mkIf (host ? agentSigningKey) (' \
-      'home.activation.codexEnv = lib.mkIf false ('
+    expect_caught codex-agent-git-env 'codex runs without the agent launcher' \
+      nix/packages.nix $'    "codex"\n' ''
+
+    expect_caught 'claude-agent-git-env codex-agent-git-env' 'claude runs without the agent launcher' \
+      nix/packages.nix $'    "claude-code"\n' ''
+
+    expect_caught agent-signer-apple-keygen 'the signer runs whichever ssh-keygen PATH finds' \
+      nix/agent-signing.nix 'ssh_keygen=/usr/bin/ssh-keygen' 'ssh_keygen=ssh-keygen'
   elif [[ $host == work-mac ]]; then
-    expect_caught 'activation-agent-signing not-linked-.config/git/agent.gitconfig not-linked-.local/bin/agent-ssh-sign' \
+    expect_caught 'claude-agent-git-env not-linked-.config/git/agent.gitconfig not-linked-.local/bin/agent-ssh-sign' \
       'work-mac gets the agent signing key too' \
       hosts/work-mac.nix 'profile = "work";' $'profile = "work";\n  agentSigningKey = "SHA256:x";'
 

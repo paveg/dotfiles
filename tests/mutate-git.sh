@@ -14,15 +14,15 @@ repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 source "$repo_dir/tests/lib/mutate.sh"
 
 # <file> is relative to a copy holding home/, profile/ (the work profile) and
-# nix/agent-ssh-sign.sh.
+# nix/agent-ssh-sign.sh and nix/agent-git-env.sh.
 run_mutant() { # <dir> <check>... <file> <old> <new>
   local dir=$1 checks=$2 file=$3 old=$4 new=$5 out
   cp -R "$repo_dir/home" "$dir/home"
   cp -R "$repo_dir/profiles/work.example" "$dir/profile"
   mkdir -p "$dir/nix"
-  cp "$repo_dir/nix/agent-ssh-sign.sh" "$dir/nix/"
+  cp "$repo_dir/nix/agent-ssh-sign.sh" "$repo_dir/nix/agent-git-env.sh" "$dir/nix/"
   mutate_apply "$dir/$file" "$old" "$new" || return
-  out=$(AGENT_SIGN_SH="$dir/nix/agent-ssh-sign.sh" "$repo_dir/tests/git.sh" "$dir/home" "$dir/profile" 2>&1) || true
+  out=$(AGENT_SIGN_SH="$dir/nix/agent-ssh-sign.sh" AGENT_GIT_ENV_SH="$dir/nix/agent-git-env.sh" "$repo_dir/tests/git.sh" "$dir/home" "$dir/profile" 2>&1) || true
   mutate_has_summary "$out" || return
   # shellcheck disable=SC2086 # one check name per word
   mutate_checks_failed "$out" $checks
@@ -62,7 +62,7 @@ if [[ -d $mutate_dir/fold ]]; then
     org-dir-other-case-reached-as-pattern-email-C-pwd'
 fi
 
-mutate_inputs home profiles/work.example nix/agent-ssh-sign.sh tests/git.sh tests/mutate-git.sh tests/lib/
+mutate_inputs home profiles/work.example nix/agent-ssh-sign.sh nix/agent-git-env.sh tests/git.sh tests/mutate-git.sh tests/lib/
 mutate_baseline 'the files as committed' "$repo_dir/tests/git.sh"
 
 expect_caught "$(all_modes personal-repo-name personal-repo-email personal-worktree-in-org-dir-name \
@@ -200,10 +200,16 @@ expect_caught 'work-ghtkn-gh-app-defined work-ghtkn-push-app' 'gh-app names an a
 expect_caught work-ghtkn-push-app 'no app claims the work org, so pushes get the default app' \
   profile/ghtkn/ghtkn.yaml $'    git_owners:\n      - example-org\n' ''
 
-agent_commit='agent-commit-signed agent-signer-provider agent-commit-verifies'
-expect_caught "agent-signing-key-dotfiles agent-signing-program-dotfiles agent-signing-key-app
-  agent-signing-program-app $agent_commit" 'the agent environment includes no file' \
-  home/.claude/settings.agent-signing.json '~/.config/git/agent.gitconfig' '~/.config/git/agents.gitconfig'
+agent_commit='agent-commit-signed agent-signer-sign-env agent-commit-verifies'
+agent_selects='agent-signing-key-dotfiles agent-signing-program-dotfiles agent-signing-key-app agent-signing-program-app'
+expect_caught "$agent_selects $agent_commit" \
+  'the launcher includes no file' nix/agent-git-env.sh '"GIT_CONFIG_KEY_$n=include.path"' '"GIT_CONFIG_KEY_$n=include.pathx"'
+
+expect_caught 'agent-env-keeps-caller-entries-dotfiles agent-env-keeps-caller-entries-app' \
+  'the launcher writes slot 0 over the caller'"'"'s entries' nix/agent-git-env.sh 'n=${GIT_CONFIG_COUNT:-0}' 'n=0'
+
+expect_caught "$agent_selects $agent_commit" 'the launcher fills a slot but does not count it' \
+  nix/agent-git-env.sh '"GIT_CONFIG_COUNT=$((n + 1))"' '"GIT_CONFIG_COUNT=$n"'
 
 expect_caught "agent-signing-key-dotfiles agent-signing-key-app $agent_commit" \
   'agent.gitconfig names a key that is not the handle' \
@@ -215,12 +221,28 @@ expect_caught "agent-signing-program-dotfiles agent-signing-program-app $agent_c
 
 expect_caught 'agent-signer-refuses-other-key agent-signer-refuses-missing-key' \
   'the signer signs with any key' \
-  nix/agent-ssh-sign.sh 'if [[ $got != "$fingerprint" ]]; then' 'if false; then'
+  nix/agent-ssh-sign.sh '[[ $got == "$fingerprint" ]] || refuse' ': || refuse'
 
 expect_caught agent-signer-refuses-other-key 'the signer trusts the .pub beside the key' \
-  nix/agent-ssh-sign.sh '-y -f "$key" 2>/dev/null | "$ssh_keygen" -l -f -' '-l -f "$key"'
+  nix/agent-ssh-sign.sh '-y -f "$6" 2>/dev/null | "$ssh_keygen" -l -f -' '-l -f "$6"'
 
-expect_caught agent-signer-provider 'the signer runs ssh-keygen without the Secure Enclave provider' \
+expect_caught agent-signer-sign-env 'the signer runs ssh-keygen without the Secure Enclave provider' \
   nix/agent-ssh-sign.sh 'SSH_SK_PROVIDER=/usr/lib/ssh-keychain.dylib exec' 'exec'
+
+expect_caught 'agent-signer-refuses-compact-mode agent-signer-refuses-literal-key agent-signer-refuses-other-namespace
+  agent-signer-refuses-extra-option agent-signer-refuses-other-mode agent-signer-refuses-verify-without-time' \
+  'the signer passes any other form to ssh-keygen' \
+  nix/agent-ssh-sign.sh 'refuse "not a form git uses: ${1-} ${2-}"' 'exec "$ssh_keygen" "$@"'
+
+expect_caught 'agent-signer-sign-env agent-signer-verify-env agent-signer-check-env' \
+  'the signer keeps the caller'"'"'s ssh-agent' \
+  nix/agent-ssh-sign.sh 'unset SSH_AUTH_SOCK SSH_SK_PROVIDER' 'unset SSH_SK_PROVIDER'
+
+expect_caught 'agent-signer-verify-env agent-signer-check-env' \
+  'verification gets the caller'"'"'s provider' \
+  nix/agent-ssh-sign.sh 'unset SSH_AUTH_SOCK SSH_SK_PROVIDER' 'unset SSH_AUTH_SOCK'
+
+expect_caught agent-signer-refusal-names-no-path 'a refusal names the key'"'"'s path' \
+  nix/agent-ssh-sign.sh 'refuse "the key'"'"'s fingerprint is '"'"'$got'"'"', not $fingerprint"' 'refuse "$6 is not $fingerprint"'
 
 mutate_finish

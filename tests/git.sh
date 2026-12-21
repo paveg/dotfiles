@@ -14,11 +14,14 @@
 # Repositories are set up with no global config, so only the queries read the
 # files under test. git ships no switch for this, so the check without a work
 # profile has no mutant: git itself is what ignores the missing include.
-# Agents on a host with an agent signing key include agent.gitconfig through
-# the environment in .claude/settings.agent-signing.json, which selects that
-# key and the signer nix/agent-ssh-sign.sh; the signer refuses any other key.
+# Agent CLIs on a host with an agent signing key run through
+# nix/agent-git-env.sh, which includes agent.gitconfig in the next free
+# GIT_CONFIG_* slot; that selects the key and the signer nix/agent-ssh-sign.sh,
+# which runs only git's argument forms, refuses any other key, and keeps the
+# ssh-agent and the provider out of every call but signing.
 # Usage: tests/git.sh [home-dir] [work-profile-dir]
-# Env: GIT_BIN overrides the git to test; AGENT_SIGN_SH the signer script.
+# Env: GIT_BIN overrides the git to test; AGENT_SIGN_SH and AGENT_GIT_ENV_SH
+#      the signer and launcher scripts.
 set -uo pipefail
 
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -26,6 +29,7 @@ home_src=${1:-$repo_dir/home}
 profile_src=${2:-$repo_dir/profiles/work.example}
 git_bin=${GIT_BIN:-$(command -v git)}
 agent_sign_sh=${AGENT_SIGN_SH:-$repo_dir/nix/agent-ssh-sign.sh}
+agent_git_env_sh=${AGENT_GIT_ENV_SH:-$repo_dir/nix/agent-git-env.sh}
 # The org directory that profiles/work.example/ names, and the same name in
 # the other case that ghq keeps when the clone URL spells it that way.
 work_org=example-org
@@ -80,7 +84,7 @@ git_at() { # <home> <dir> <git-arg>...
   local home=$1 dir=$2
   shift 2
   (cd "$dir" && env -i HOME="$home" PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 \
-    ${with_pwd:+"PWD=$PWD"} ${agent_env[@]+"${agent_env[@]}"} "$git_bin" "$@")
+    ${with_pwd:+"PWD=$PWD"} ${agent_env[@]+"${agent_env[@]}"} "${git_run:-$git_bin}" "$@")
 }
 
 # Setup only: no global config at all, so creating a repository depends on
@@ -265,22 +269,31 @@ is signing-program-wsl op-ssh-sign-wsl.exe \
 is ssh-command-darwin "" "$(config_at "$home" "$personal_repo" core.sshCommand)"
 is ssh-command-wsl ssh.exe "$(config_at "$bare" "$bare/repos/github.com/$work_org/app" core.sshCommand)"
 
-# Agents: the environment selects the agent key and its signer together, in a
-# work repository too; without it the 1Password checks above hold.
-agent_env=()
-while IFS= read -r line; do agent_env+=("$line"); done < <(
-  jq -r '.["env"] | to_entries[] | "\(.key)=\(.value)"' "$home_src/.claude/settings.agent-signing.json" 2>/dev/null)
+# Agents: git run through the launcher, with two entries the caller set,
+# selects the agent key and its signer together, in a work repository too, and
+# keeps both entries; without the launcher the 1Password checks above hold.
+script() { # <out> <assignments> <script>
+  { printf '#!/usr/bin/env bash\nset -euo pipefail\n%s\n' "$2"; cat "$3"; } >"$1"
+  chmod +x "$1"
+}
+script "$work_dir/agent-git" "real=$(printf %q "$git_bin")" "$agent_git_env_sh"
+git_run=$work_dir/agent-git
+agent_env=(GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=caller
+  GIT_CONFIG_KEY_1=core.abbrev GIT_CONFIG_VALUE_1=9)
 for repo in "$personal_repo" "$work_repo"; do
   is "agent-signing-key-${repo##*/}" "$home/.config/git/agent-signing/id_ecdsa_sk_rk_agent-signing" \
     "$(git_at "$home" "$repo" config --type=path --get user.signingkey 2>&1)"
   is "agent-signing-program-${repo##*/}" "$home/.local/bin/agent-ssh-sign" \
     "$(git_at "$home" "$repo" config --type=path --get gpg.ssh.program 2>&1)"
+  is "agent-env-keeps-caller-entries-${repo##*/}" 'caller 9' \
+    "$(git_at "$home" "$repo" config --get user.name 2>&1) $(git_at "$home" "$repo" config --get core.abbrev 2>&1)"
 done
 
 # The signer, in a home whose 1Password signer is false so that no commit here
 # reaches a real 1Password. An ed25519 key at the handle's path stands in for
 # the Secure Enclave key, pinned by its fingerprint. A stub ssh-keygen logs
-# each signing call with the provider it got, then runs the real one.
+# every call with the provider and ssh-agent it got, then runs the real one.
+# The caller hands in an ssh-agent and a provider, which only signing may use.
 signing_home=$(new_home signing-host darwin)
 signing_repo=$signing_home/repo
 make_repo "$signing_repo"
@@ -295,50 +308,83 @@ mkdir -p "${agent_key%/*}" "${agent_signer%/*}" "$work_dir/other"
 read -r _ pinned _ < <("$ssh_keygen" -l -f "$agent_key")
 cat >"$work_dir/ssh-keygen-stub" <<STUB
 #!/bin/sh
-[ "\$1" != -Y ] || echo "provider=\$SSH_SK_PROVIDER \$*" >>'$signer_log'
+echo "\$1 \${2-} provider=\${SSH_SK_PROVIDER-} agent=\${SSH_AUTH_SOCK-}" >>'$signer_log'
 exec '$ssh_keygen' "\$@"
 STUB
 chmod +x "$work_dir/ssh-keygen-stub"
-{
-  printf '#!/usr/bin/env bash\nset -euo pipefail\n'
-  printf 'fingerprint=%q\nssh_keygen=%q\n' "$pinned" "$work_dir/ssh-keygen-stub"
-  cat "$agent_sign_sh"
-} >"$agent_signer"
-chmod +x "$agent_signer"
+script "$agent_signer" "fingerprint=$(printf %q "$pinned") ssh_keygen=$(printf %q "$work_dir/ssh-keygen-stub")" \
+  "$agent_sign_sh"
+agent_env=(SSH_AUTH_SOCK="$work_dir/agent.sock" SSH_SK_PROVIDER=/caller/provider.dylib)
 agent_commit() { # <message>
   rm -f "$signer_log"
   git_at "$signing_home" "$signing_repo" -c user.name=agent -c user.email=agent@example.invalid \
-    commit -q --allow-empty -m "$1" >/dev/null 2>&1
+    commit -q --allow-empty -m "$1" >/dev/null 2>"$work_dir/commit.err"
 }
-signing_calls() {
-  if [[ -e $signer_log ]]; then grep -c -e '-Y sign' "$signer_log"; else echo 0; fi
+calls() { # <mode>
+  if [[ -e $signer_log ]]; then grep -e "^-Y $1 " "$signer_log" | cut -d' ' -f3- | sort -u; fi
 }
 if agent_commit signed; then
   ok agent-commit-signed
 else
-  fail agent-commit-signed "a commit with the agent environment and the pinned key failed"
+  fail agent-commit-signed "a commit with the pinned key failed: $(tr '\n' ' ' <"$work_dir/commit.err")"
 fi
-is agent-signer-provider provider=/usr/lib/ssh-keychain.dylib "$(cut -d' ' -f1 "$signer_log" 2>&1 | sort -u)"
+is agent-signer-sign-env 'provider=/usr/lib/ssh-keychain.dylib agent=' "$(calls sign)"
 printf 'agent@example.invalid %s\n' "$(cut -d' ' -f1,2 "$agent_key.pub")" >"$work_dir/allowed-signers"
+rm -f "$signer_log"
 if git_at "$signing_home" "$signing_repo" -c gpg.ssh.allowedSignersFile="$work_dir/allowed-signers" \
-  verify-commit HEAD >/dev/null 2>&1; then
+  -c gpg.ssh.revocationFile=/dev/null verify-commit HEAD >/dev/null 2>&1; then
   ok agent-commit-verifies
 else
   fail agent-commit-verifies "verify-commit rejects the agent commit"
 fi
+is agent-signer-verify-env 'provider= agent=' "$({ calls find-principals; calls verify; } | sort -u)"
+# A signer no allowed-signers entry names: git checks the signature alone.
+printf 'other@example.invalid %s\n' "$(cut -d' ' -f1,2 "$work_dir/other/key.pub")" >"$work_dir/other-signers"
+rm -f "$signer_log"
+git_at "$signing_home" "$signing_repo" -c gpg.ssh.allowedSignersFile="$work_dir/other-signers" \
+  verify-commit HEAD >/dev/null 2>&1
+is agent-signer-check-env 'provider= agent=' "$(calls check-novalidate)"
 cp "$work_dir/other/key" "$agent_key"
 if agent_commit other-key; then
   fail agent-signer-refuses-other-key "a commit with an unpinned key at the handle path went through"
 else
-  is agent-signer-refuses-other-key 0 "$(signing_calls)"
+  is agent-signer-refuses-other-key '' "$(calls sign)"
+fi
+if grep -qF -- "$agent_key" "$work_dir/commit.err"; then
+  fail agent-signer-refusal-names-no-path "the refusal names the key's path: $(tr '\n' ' ' <"$work_dir/commit.err")"
+else
+  ok agent-signer-refusal-names-no-path
 fi
 rm -f "$agent_key"
 if agent_commit no-key; then
   fail agent-signer-refuses-missing-key "a commit with no key at the handle path went through"
 else
-  is agent-signer-refuses-missing-key 0 "$(signing_calls)"
+  is agent-signer-refuses-missing-key '' "$(calls sign)"
 fi
+cp "$work_dir/other/key" "$agent_key"
+read -r _ pinned_other _ < <("$ssh_keygen" -l -f "$agent_key")
+script "$agent_signer" "fingerprint=$(printf %q "$pinned_other") ssh_keygen=$(printf %q "$work_dir/ssh-keygen-stub")" \
+  "$agent_sign_sh"
+# Forms git never uses, with the pinned key, must not reach ssh-keygen at all.
+echo payload >"$work_dir/payload"
+refused_form() { # <name> <arg>...
+  local name=$1
+  shift
+  rm -f "$signer_log"
+  if "$agent_signer" "$@" >/dev/null 2>&1 || [[ -s $signer_log ]]; then
+    fail "agent-signer-refuses-$name" "ran: $(tr '\n' ' ' <"$signer_log" 2>/dev/null)"
+  else
+    ok "agent-signer-refuses-$name"
+  fi
+}
+refused_form compact-mode -Ysign -n git -f "$agent_key" "$work_dir/payload"
+refused_form literal-key -Y sign -n git -f "$agent_key" -U "$work_dir/payload"
+refused_form other-namespace -Y sign -n file -f "$agent_key" "$work_dir/payload"
+refused_form extra-option -Y sign -n git -f "$agent_key" -O hashalg=sha256 "$work_dir/payload"
+refused_form other-mode -l -f "$agent_key"
+refused_form verify-without-time -Y verify -n git -f "$work_dir/allowed-signers" -I agent@example.invalid -s x -q
 agent_env=()
+git_run=
 
 # Every repository fetches and pushes over HTTPS with a ghtkn token, through
 # the helper the global config sets for GitHub, and no other host asks ghtkn.

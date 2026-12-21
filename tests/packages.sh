@@ -172,13 +172,10 @@ sleep_want=''
 touch_id_want='pam_reattach=0 pam_tid=0'
 [[ $host == personal-mac ]] && touch_id_want='pam_reattach=1 pam_tid=1'
 # Agents sign with a Secure Enclave key on personal-mac alone (ADR 0005): its
-# agent.gitconfig link, its signer pinned to hosts/personal-mac.nix's key, and
-# the step that gives Codex the agent environment (tests/agents.sh checks
-# Claude Code's).
-agent_signing_want=absent
+# agent.gitconfig link, its signer, and claude and codex run through
+# nix/agent-git-env.sh.
 if [[ $host == personal-mac ]]; then
   linked_files+=(.config/git/agent.gitconfig)
-  agent_signing_want=present
 else
   not_linked+=(.config/git/agent.gitconfig .local/bin/agent-ssh-sign)
 fi
@@ -778,7 +775,11 @@ is gh-is-wrapper "${wrapper:-no wrapper built}/bin/gh" "$(readlink "$profile/bin
 # The claude in the profile is nix/claude.sh: with the work profile's
 # claude-exec-prefix it runs that command line before the real claude, and
 # without one it runs the real claude alone.
-claude_real=$(sed -n 's/^claude=//p' "$(readlink -f "$profile/bin/claude" 2>>"$work_dir/readlink.err")" 2>>"$work_dir/readlink.err")
+# On personal-mac the agent launcher runs it; real= names the wrapper.
+claude_script=$(readlink -f "$profile/bin/claude" 2>>"$work_dir/readlink.err")
+agent_real=$(sed -n 's/^real=//p' "$claude_script" 2>>"$work_dir/readlink.err")
+[[ -n $agent_real ]] && claude_script=$(readlink -f "$agent_real")
+claude_real=$(sed -n 's/^claude=//p' "$claude_script" 2>>"$work_dir/readlink.err")
 claude_home=$work_dir/claude-home
 mkdir -p "$claude_home/.config/dots-work"
 is claude-without-prefix "$("$claude_real" --version 2>&1)" \
@@ -786,6 +787,29 @@ is claude-without-prefix "$("$claude_real" --version 2>&1)" \
 echo 'echo via-prefix' >"$claude_home/.config/dots-work/claude-exec-prefix"
 is claude-runs-prefix "via-prefix $claude_real --version" \
   "$(HOME=$claude_home "$profile/bin/claude" --version 2>&1)"
+# The prefix sees what claude would get from a caller that set two GIT_CONFIG_*
+# entries: on personal-mac both, then agent.gitconfig in the next slot.
+printf '#!/bin/sh\nenv | grep ^GIT_CONFIG_ | sort | tr "\\n" " "\n' >"$claude_home/git-env"
+chmod +x "$claude_home/git-env"
+echo "$claude_home/git-env" >"$claude_home/.config/dots-work/claude-exec-prefix"
+caller_entries='GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_KEY_1=core.abbrev GIT_CONFIG_VALUE_0=caller GIT_CONFIG_VALUE_1=9 '
+agent_entries=$caller_entries
+if [[ $host == personal-mac ]]; then
+  agent_entries='GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_KEY_1=core.abbrev GIT_CONFIG_KEY_2=include.path GIT_CONFIG_VALUE_0=caller GIT_CONFIG_VALUE_1=9 GIT_CONFIG_VALUE_2=~/.config/git/agent.gitconfig '
+fi
+# shellcheck disable=SC2086 # one assignment per word
+is claude-agent-git-env "$agent_entries" "$(env -i HOME="$claude_home" PATH=/usr/bin:/bin $caller_entries \
+  "$profile/bin/claude" 2>&1)"
+# codex runs the same launcher, with codex as real.
+if [[ $host == personal-mac ]]; then
+  codex_script=$(readlink -f "$profile/bin/codex" 2>>"$work_dir/readlink.err")
+  if [[ $(sed -n 's/^real=//p' "$codex_script") == /nix/store/*-codex-*/bin/codex ]] &&
+    diff <(sed '1,/^real=/d' "$codex_script") <(sed '1,/^real=/d' "$(readlink -f "$profile/bin/claude")") >/dev/null; then
+    ok codex-agent-git-env
+  else
+    fail codex-agent-git-env "$profile/bin/codex does not run the agent launcher: $codex_script"
+  fi
+fi
 
 # On personal hosts the switch runs the render step tests/ghtkn.sh checks, on
 # the committed template, into the file ghtkn reads, with the op the host
@@ -833,10 +857,6 @@ else
   fi
 fi
 
-agent_signing_got=$("${nix_bin[@]}" --option eval-cache false eval --raw "path:$repo_dir#$root_attr" \
-  --apply "c: if ($hm_expr).home.activation ? codexEnv then \"present\" else \"absent\"" 2>&1)
-is activation-agent-signing "$agent_signing_want" "$agent_signing_got"
-
 if [[ -n $home_files ]]; then
   if [[ $host == personal-mac ]]; then
     signer=$(readlink "$home_files/.local/bin/agent-ssh-sign" 2>>"$work_dir/readlink.err")
@@ -845,6 +865,19 @@ if [[ -n $home_files ]]; then
       ok agent-signer-pinned
     else
       fail agent-signer-pinned "'$signer' does not pin '$pinned'"
+    fi
+    # Apple's ssh-keygen by absolute path: the provider is built against it.
+    if grep -qxF ssh_keygen=/usr/bin/ssh-keygen "$signer"; then
+      ok agent-signer-apple-keygen
+    else
+      fail agent-signer-apple-keygen "$signer runs $(grep '^ssh_keygen=' "$signer")"
+    fi
+    # The handle stays in ~/.config/git/agent-signing: no store path holds it.
+    held=$("${nix_bin[@]}" path-info -r "$home_files" "$profile" 2>&1 | grep -e id_ecdsa_sk -e agent-signing/)
+    if [[ -z $held ]] && ! grep -qe 'PRIVATE KEY' -e id_ecdsa_sk "$signer"; then
+      ok agent-signer-no-handle-in-store
+    else
+      fail agent-signer-no-handle-in-store "${held:-$signer names the handle}"
     fi
   fi
   for dir in "${real_dirs[@]}"; do

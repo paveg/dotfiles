@@ -113,9 +113,6 @@ let
     + builtins.readFile ./claude-settings.sh;
     meta.description = "Writes ~/.claude/settings.json from the common and profile settings";
   };
-  codex-env = pkgs.writers.writePython3Bin "codex-env" {
-    libraries = [ pkgs.python3Packages.tomlkit ];
-  } (builtins.readFile ./codex-env.py);
 in
 {
   inherit
@@ -124,6 +121,5 @@ in
     check-reply-language
     claude-settings
     claude-statusline
-    codex-env
     ;
 }
