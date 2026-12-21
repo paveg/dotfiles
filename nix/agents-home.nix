@@ -1,4 +1,3 @@
-# ~/.claude wiring (docs/design.md "Agent configuration").
 # managedSettings is the macOS drop-in's path, or null where there is none (wsl).
 # linkHome links a path under home/ from the checkout (nix/home.nix).
 { lib, pkgs, config, host, managedSettings, linkHome, ... }:
@@ -25,6 +24,17 @@ let
       lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir dir))
     );
   skills = lib.genAttrs (skillsOf "common") (_: "common") // lib.genAttrs (skillsOf host.profile) (_: host.profile);
+  claude = lib.mapAttrs (name: profile: ".claude/skills/${profile}/${name}") skills;
+  portableDir = ../home/agents/skills;
+  portable = lib.mapAttrs (name: _: "agents/skills/${name}") (
+    lib.filterAttrs
+      (name: type: type == "directory" && builtins.pathExists (portableDir + "/${name}/SKILL.md"))
+      (builtins.readDir portableDir)
+  );
+  portableClashes = lib.intersectLists (lib.attrNames claude) (lib.attrNames portable);
+  links = root: sources: lib.mapAttrs' (
+    name: rel: lib.nameValuePair "${root}/skills/${name}" { source = linkHome rel; }
+  ) sources;
   clashes = lib.intersectLists (skillsOf "common") (skillsOf host.profile);
   # This host's 1Password CLI by absolute path, which the generator puts in
   # place of a bare `op` in the local file's plugin options. As in
@@ -36,12 +46,12 @@ in
   home.file =
     lib.throwIf (clashes != [ ])
       "home/.claude/skills: ${lib.concatStringsSep ", " clashes} is in both common and ${host.profile}"
-      (
-        lib.listToAttrs (map (entry: lib.nameValuePair ".claude/${entry}" { source = linkHome ".claude/${entry}"; }) entries)
-        // lib.mapAttrs' (
-          name: profile: lib.nameValuePair ".claude/skills/${name}" { source = linkHome ".claude/skills/${profile}/${name}"; }
-        ) skills
-      );
+      (lib.throwIf (portableClashes != [ ])
+        "Portable skills overlap Claude skills: ${lib.concatStringsSep ", " portableClashes}" (
+          lib.listToAttrs (map (entry: lib.nameValuePair ".claude/${entry}" { source = linkHome ".claude/${entry}"; }) entries)
+          // links ".claude" (claude // portable)
+          // links ".agents" portable
+        ));
 
   # The excalidraw-diagram skill's renderer drives the installed Google Chrome,
   # which only the Macs have (docs/design.md "Diagram renderer").
