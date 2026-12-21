@@ -51,6 +51,9 @@ in
           lib.listToAttrs (map (entry: lib.nameValuePair ".claude/${entry}" { source = linkHome ".claude/${entry}"; }) entries)
           // links ".claude" (claude // portable)
           // links ".agents" portable
+          // lib.genAttrs [ ".codex/AGENTS.md" ".gemini/config/AGENTS.md" ] (_: {
+            source = linkHome ".claude/rules/verification.md";
+          })
         ));
 
   # The excalidraw-diagram skill's renderer drives the installed Google Chrome,

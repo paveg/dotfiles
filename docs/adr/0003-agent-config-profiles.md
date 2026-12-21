@@ -12,6 +12,11 @@ Home Manager links each portable skill separately so Orca and the agents
 retain their own entries and runtime directories. Common and profile
 skills stay private to Claude. The Codex auth deny rule still applies.
 
+Only `verification.md` supplies global instructions to Codex at
+`~/.codex/AGENTS.md` and Antigravity at `~/.gemini/config/AGENTS.md`.
+The other Claude rules, settings and hooks stay private to Claude.
+Orca owns its bot instructions.
+
 ## Context
 
 `~/.claude` mixes files we author (instructions, rules, hooks, skills) with runtime state that Claude Code writes (`projects/`, `history.jsonl`, `sessions/`, `plugins/`, `.credentials.json`, and more). Work and personal machines need different skills, plugins, marketplaces, environment variables, and MCP servers, and the work side includes company information that must not be public.

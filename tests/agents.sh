@@ -1280,6 +1280,11 @@ else
   ok portable-reference
 fi
 
+check verification-rules "expected three bullets without imports" awk '
+  !/^- [^[:space:]]/ || /@|\]\(|<[^>]*>|import/ { exit 1 }
+  END { if (NR != 3) exit 1 }
+' "$repo_dir/home/.claude/rules/verification.md"
+
 agent_links() {
   local user attr
   user=$("${nix_bin[@]}" eval --raw --file "$1/hosts/$2.nix" user 2>/dev/null) || return 1
@@ -1300,6 +1305,7 @@ agent_links() {
 
 expected_links() {
   local root=$1 profile=$2 entry dir
+  printf '%s .claude/rules/verification.md\n' .codex/AGENTS.md .gemini/config/AGENTS.md
   for entry in CLAUDE.md agents references rules statusline.sh; do
     if [[ -e $root/.claude/$entry ]]; then
       printf '.claude/%s .claude/%s\n' "$entry" "$entry"
