@@ -288,6 +288,17 @@ for repo in "$personal_repo" "$work_repo"; do
   is "agent-env-keeps-caller-entries-${repo##*/}" 'caller 9' \
     "$(git_at "$home" "$repo" config --get user.name 2>&1) $(git_at "$home" "$repo" config --get core.abbrev 2>&1)"
 done
+# A count with a leading 0, which git reads as octal, gets the next slot too;
+# one git cannot read stops the CLI before it runs.
+agent_env[0]=GIT_CONFIG_COUNT=02
+is agent-env-leading-zero-count "$home/.config/git/agent-signing/id_ecdsa_sk_rk_agent-signing caller 9" \
+  "$(git_at "$home" "$personal_repo" config --type=path --get user.signingkey 2>&1) $(git_at "$home" "$personal_repo" config --get user.name 2>&1) $(git_at "$home" "$personal_repo" config --get core.abbrev 2>&1)"
+agent_env[0]=GIT_CONFIG_COUNT=2x
+if git_at "$home" "$personal_repo" --version >/dev/null 2>&1; then
+  fail agent-env-refuses-bad-count "the launcher ran git with GIT_CONFIG_COUNT=2x"
+else
+  ok agent-env-refuses-bad-count
+fi
 
 # The signer, in a home whose 1Password signer is false so that no commit here
 # reaches a real 1Password. An ed25519 key at the handle's path stands in for
@@ -371,7 +382,7 @@ refused_form() { # <name> <arg>...
   local name=$1
   shift
   rm -f "$signer_log"
-  if "$agent_signer" "$@" >/dev/null 2>&1 || [[ -s $signer_log ]]; then
+  if "$agent_signer" "$@" </dev/null >/dev/null 2>>"$work_dir/refusals.err" || [[ -s $signer_log ]]; then
     fail "agent-signer-refuses-$name" "ran: $(tr '\n' ' ' <"$signer_log" 2>/dev/null)"
   else
     ok "agent-signer-refuses-$name"
@@ -383,6 +394,16 @@ refused_form other-namespace -Y sign -n file -f "$agent_key" "$work_dir/payload"
 refused_form extra-option -Y sign -n git -f "$agent_key" -O hashalg=sha256 "$work_dir/payload"
 refused_form other-mode -l -f "$agent_key"
 refused_form verify-without-time -Y verify -n git -f "$work_dir/allowed-signers" -I agent@example.invalid -s x -q
+# ssh-keygen signs stdin for a payload of "-" or none, and reads a key "-" from it.
+refused_form stdin-payload -Y sign -n git -f "$agent_key" -q
+refused_form dash-payload -Y sign -n git -f "$agent_key" -
+refused_form stdin-key -Y sign -n git -f - "$work_dir/payload"
+refused_form path-as-mode -Y "$work_dir/payload"
+if grep -qF -e "$work_dir" "$work_dir/refusals.err"; then
+  fail agent-signer-refusals-name-no-path "$(sort -u "$work_dir/refusals.err" | tr '\n' ' ')"
+else
+  ok agent-signer-refusals-name-no-path
+fi
 agent_env=()
 git_run=
 

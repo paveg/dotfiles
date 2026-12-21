@@ -501,16 +501,22 @@ if runs per-host; then
     expect_caught agent-signer-pinned 'the signer pins a key other than the host'"'"'s' \
       nix/agent-signing.nix 'fingerprint=${pkgs.lib.escapeShellArg fingerprint}' 'fingerprint=SHA256:x'
 
-    expect_caught codex-agent-git-env 'codex runs without the agent launcher' \
+    expect_caught codex-agent-git-env-2 'codex runs without the agent launcher' \
       nix/packages.nix $'    "codex"\n' ''
 
-    expect_caught 'claude-agent-git-env codex-agent-git-env' 'claude runs without the agent launcher' \
+    expect_caught 'claude-agent-git-env claude-agent-git-env-leading-zero' 'claude runs without the agent launcher' \
       nix/packages.nix $'    "claude-code"\n' ''
 
     expect_caught agent-signer-apple-keygen 'the signer runs whichever ssh-keygen PATH finds' \
       nix/agent-signing.nix 'ssh_keygen=/usr/bin/ssh-keygen' 'ssh_keygen=ssh-keygen'
+
+    expect_caught 'claude-agent-git-env-leading-zero codex-agent-git-env-02' \
+      'the launcher indexes a leading-zero count as written' nix/agent-git-env.sh 'n=$((n))' ':'
+
+    expect_caught agent-signer-no-handle-in-store 'a launcher holds Secure Enclave key material' \
+      nix/agent-signing.nix 'real=${exe}' $'real=${exe}\n# sk-ecdsa-sha2-nistp256@openssh.com'
   elif [[ $host == work-mac ]]; then
-    expect_caught 'claude-agent-git-env not-linked-.config/git/agent.gitconfig not-linked-.local/bin/agent-ssh-sign' \
+    expect_caught 'claude-agent-git-env claude-agent-git-env-leading-zero not-linked-.config/git/agent.gitconfig not-linked-.local/bin/agent-ssh-sign' \
       'work-mac gets the agent signing key too' \
       hosts/work-mac.nix 'profile = "work";' $'profile = "work";\n  agentSigningKey = "SHA256:x";'
 

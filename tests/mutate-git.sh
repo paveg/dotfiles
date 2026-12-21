@@ -208,6 +208,12 @@ expect_caught "$agent_selects $agent_commit" \
 expect_caught 'agent-env-keeps-caller-entries-dotfiles agent-env-keeps-caller-entries-app' \
   'the launcher writes slot 0 over the caller'"'"'s entries' nix/agent-git-env.sh 'n=${GIT_CONFIG_COUNT:-0}' 'n=0'
 
+expect_caught agent-env-leading-zero-count 'the launcher indexes a leading-zero count as written' \
+  nix/agent-git-env.sh 'n=$((n))' ':'
+
+expect_caught agent-env-refuses-bad-count 'the launcher runs the CLI with a count git cannot read' \
+  nix/agent-git-env.sh 'if [[ ! $n =~ ^(0[0-7]*|[1-9][0-9]*)$ ]]; then' 'if false; then'
+
 expect_caught "$agent_selects $agent_commit" 'the launcher fills a slot but does not count it' \
   nix/agent-git-env.sh '"GIT_CONFIG_COUNT=$((n + 1))"' '"GIT_CONFIG_COUNT=$n"'
 
@@ -230,9 +236,21 @@ expect_caught agent-signer-sign-env 'the signer runs ssh-keygen without the Secu
   nix/agent-ssh-sign.sh 'SSH_SK_PROVIDER=/usr/lib/ssh-keychain.dylib exec' 'exec'
 
 expect_caught 'agent-signer-refuses-compact-mode agent-signer-refuses-literal-key agent-signer-refuses-other-namespace
-  agent-signer-refuses-extra-option agent-signer-refuses-other-mode agent-signer-refuses-verify-without-time' \
+  agent-signer-refuses-extra-option agent-signer-refuses-other-mode agent-signer-refuses-verify-without-time
+  agent-signer-refuses-stdin-payload agent-signer-refuses-dash-payload agent-signer-refuses-stdin-key
+  agent-signer-refuses-path-as-mode' \
   'the signer passes any other form to ssh-keygen' \
-  nix/agent-ssh-sign.sh 'refuse "not a form git uses: ${1-} ${2-}"' 'exec "$ssh_keygen" "$@"'
+  nix/agent-ssh-sign.sh 'refuse "not a form git uses"' 'exec "$ssh_keygen" "$@"'
+
+expect_caught 'agent-signer-refuses-stdin-payload agent-signer-refuses-dash-payload' \
+  'the signer signs stdin when the payload is an option or "-"' \
+  nix/agent-ssh-sign.sh ' && $7 != -* ]]' ' ]]'
+
+expect_caught agent-signer-refuses-stdin-key 'the signer reads the key from stdin' \
+  nix/agent-ssh-sign.sh ' && $6 != -* &&' ' &&'
+
+expect_caught agent-signer-refusals-name-no-path 'a refusal echoes the arguments it was given' \
+  nix/agent-ssh-sign.sh 'refuse "not a form git uses"' 'refuse "not a form git uses: $*"'
 
 expect_caught 'agent-signer-sign-env agent-signer-verify-env agent-signer-check-env' \
   'the signer keeps the caller'"'"'s ssh-agent' \

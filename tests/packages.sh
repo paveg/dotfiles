@@ -800,14 +800,25 @@ fi
 # shellcheck disable=SC2086 # one assignment per word
 is claude-agent-git-env "$agent_entries" "$(env -i HOME="$claude_home" PATH=/usr/bin:/bin $caller_entries \
   "$profile/bin/claude" 2>&1)"
-# codex runs the same launcher, with codex as real.
+# A count with a leading 0, which git reads as octal, gets the same next slot.
+zero_entries=${agent_entries/GIT_CONFIG_COUNT=2 /GIT_CONFIG_COUNT=02 }
+# shellcheck disable=SC2086 # one assignment per word
+is claude-agent-git-env-leading-zero "$zero_entries" "$(env -i HOME="$claude_home" PATH=/usr/bin:/bin \
+  ${caller_entries/GIT_CONFIG_COUNT=2 /GIT_CONFIG_COUNT=02 } "$profile/bin/claude" 2>&1)"
+# codex runs the same launcher, with codex as real: a copy whose real is the
+# probe shows what codex would get.
 if [[ $host == personal-mac ]]; then
   codex_script=$(readlink -f "$profile/bin/codex" 2>>"$work_dir/readlink.err")
-  if [[ $(sed -n 's/^real=//p' "$codex_script") == /nix/store/*-codex-*/bin/codex ]] &&
-    diff <(sed '1,/^real=/d' "$codex_script") <(sed '1,/^real=/d' "$(readlink -f "$profile/bin/claude")") >/dev/null; then
-    ok codex-agent-git-env
+  if [[ $(sed -n 's/^real=//p' "$codex_script") == /nix/store/*-codex-*/bin/codex ]]; then
+    sed "s|^real=.*|real=$claude_home/git-env|" "$codex_script" >"$work_dir/codex-probe"
+    chmod +x "$work_dir/codex-probe"
+    for count in 2 02; do
+      # shellcheck disable=SC2086 # one assignment per word
+      is "codex-agent-git-env-$count" "$agent_entries" "$(env -i PATH=/usr/bin:/bin \
+        ${caller_entries/GIT_CONFIG_COUNT=2 /GIT_CONFIG_COUNT=$count } "$work_dir/codex-probe" 2>&1)"
+    done
   else
-    fail codex-agent-git-env "$profile/bin/codex does not run the agent launcher: $codex_script"
+    fail codex-agent-git-env-2 "$profile/bin/codex does not run the agent launcher: $codex_script"
   fi
 fi
 
@@ -872,12 +883,29 @@ if [[ -n $home_files ]]; then
     else
       fail agent-signer-apple-keygen "$signer runs $(grep '^ssh_keygen=' "$signer")"
     fi
-    # The handle stays in ~/.config/git/agent-signing: no store path holds it.
-    held=$("${nix_bin[@]}" path-info -r "$home_files" "$profile" 2>&1 | grep -e id_ecdsa_sk -e agent-signing/)
-    if [[ -z $held ]] && ! grep -qe 'PRIVATE KEY' -e id_ecdsa_sk "$signer"; then
-      ok agent-signer-no-handle-in-store
+    # The handle stays in ~/.config/git/agent-signing: no file the switch
+    # links, nor the launchers, holds key material or names the handle. The
+    # scan must find a synthetic handle first, so a scan that reads nothing
+    # cannot pass.
+    handle_material() { # <path>...
+      grep -rlI -e "BEGIN OPENSSH $(echo PRIVATE) KEY" -e sk-ecdsa-sha2-nistp256@openssh.com \
+        -e id_ecdsa_sk -- "$@" 2>/dev/null
+    }
+    mkdir -p "$work_dir/handle-fixture/agent-signing"
+    printf -- '-----BEGIN OPENSSH %s KEY-----\nsynthetic\n' PRIVATE \
+      >"$work_dir/handle-fixture/agent-signing/handle"
+    if closure=$("${nix_bin[@]}" path-info -r "$home_files" 2>"$work_dir/path-info.err") && [[ -n $closure ]] &&
+      [[ -n $(handle_material "$work_dir/handle-fixture") ]]; then
+      launchers="$(readlink -f "$profile/bin/claude") $(readlink -f "$profile/bin/codex")"
+      # shellcheck disable=SC2086 # one store path per word
+      held=$(handle_material $closure $launchers)
+      if [[ -z $held ]]; then
+        ok agent-signer-no-handle-in-store
+      else
+        fail agent-signer-no-handle-in-store "$(tr '\n' ' ' <<<"$held")"
+      fi
     else
-      fail agent-signer-no-handle-in-store "${held:-$signer names the handle}"
+      fail agent-signer-no-handle-in-store "the scan cannot run: $(tr '\n' ' ' <"$work_dir/path-info.err")"
     fi
   fi
   for dir in "${real_dirs[@]}"; do
