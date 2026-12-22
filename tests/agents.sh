@@ -395,22 +395,39 @@ status_line_cache_lock() { # <settings-file>
 }
 # A render cancelled with SIGTERM while git runs, as Claude Code cancels one
 # when the next starts, still keeps the status it finishes, and leaves no
-# partial file or lock. The 24,000-file repository makes git slow enough to
-# be caught running.
+# partial file or lock. git holds in an fsmonitor hook until the signal is sent,
+# so the test never has to catch it running; the 24,000-file repository makes
+# the status large.
 status_line_cancel() { # <settings-file>
-  local command pid tries=0
+  local command pid tries=0 dir=$work_dir/status-line-big hold=$work_dir/status-line-hold
   command=$(jq -er '.statusLine.command' "$1") || return 1
-  jq -nc --arg dir "$work_dir/status-line-big" '{session_id: "cancel", cwd: $dir, workspace: {current_dir: $dir}}' |
+  mkdir "$hold"
+  # The hook gives up after 30 s, and its failure makes git scan in full.
+  cat >"$hold/hook" <<EOF
+#!/bin/sh
+: >"$hold/started"
+tries=0
+until [ -e "$hold/release" ] || [ "\$tries" -ge 3000 ]; do
+  tries=\$((tries + 1))
+  sleep 0.01
+done
+exit 1
+EOF
+  chmod +x "$hold/hook"
+  sl_git "$dir" config core.fsmonitor "$hold/hook"
+  jq -nc --arg dir "$dir" '{session_id: "cancel", cwd: $dir, workspace: {current_dir: $dir}}' |
     env -i HOME="$work_dir" TMPDIR="$status_line_cache" COLUMNS=200 "$command" >/dev/null 2>&1 &
   pid=$!
-  until [[ -n $(find "$status_line_cache" -name 'claude-statusline-cancel-*.git.*' -type f) ]]; do
+  until [[ -e $hold/started ]] || ((tries >= 1000)); do
     tries=$((tries + 1))
-    ((tries < 500)) || return 1
     sleep 0.01
   done
   kill -TERM "$pid"
+  : >"$hold/release"
   wait "$pid"
-  [[ -n $(find "$status_line_cache" -name 'claude-statusline-cancel-*.git' -type f -size +100k) ]] &&
+  sl_git "$dir" config --unset core.fsmonitor
+  [[ -e $hold/started ]] &&
+    [[ -n $(find "$status_line_cache" -name 'claude-statusline-cancel-*.git' -type f -size +100k) ]] &&
     [[ -z $(find "$status_line_cache" -name 'claude-statusline-cancel-*' ! -name '*.git') ]]
 }
 # A directory with a backslash and a tab in its name.
