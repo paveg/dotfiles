@@ -24,7 +24,7 @@
     # overlay below reads only the two package files; everything they build
     # with comes from nixpkgs above.
     nixpkgs-agents = {
-      url = "github:NixOS/nixpkgs/c8b9dd3d6bc19d4b6f761fe14b3b8e779a31ca7b";
+      url = "github:NixOS/nixpkgs/cc561547d36b903437371b0635a9ba9e8a57ab41";
       flake = false;
     };
   };
