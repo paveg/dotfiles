@@ -153,6 +153,10 @@ jobs:
       - name: Check that the plan, job graph and gate checks fail on a broken copy
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
         run: nix shell --inputs-from . nixpkgs#yq-go --command env MUTATE_OS=linux bash tests/mutate-ci-plan.sh
+      # The mutants themselves run only after the merge.
+      - name: Check that the text each mutant replaces is still there
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#zsh --command tests/mutation-targets.sh
       - name: Audit every workflow
         if: ${{ !cancelled() }}
         run: nix shell --inputs-from . nixpkgs#zizmor --command zizmor --offline .

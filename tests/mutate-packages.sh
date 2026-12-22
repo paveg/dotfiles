@@ -90,7 +90,7 @@ if runs common; then
     nix/packages.nix $'    git\n' ''
 
   expect_caught 'bin-claude zsh-claude package-names' 'Claude Code is dropped from the list' \
-    nix/packages.nix $'    claude-code\n' ''
+    nix/packages.nix $'    (import ./claude.nix { inherit pkgs; })\n' ''
 
   expect_caught 'bin-herdr zsh-herdr package-names' 'herdr is dropped from the list' \
     nix/packages.nix $'    herdr\n' ''
@@ -103,10 +103,10 @@ if runs common; then
     nix/packages.nix $'    atuin\n  ]\n' $'    atuin\n    gh\n  ]\n'
 
   expect_caught gh-is-wrapper 'the real gh is installed in place of the wrapper' \
-    nix/vaults.nix 'home.packages = [ builds.gh ];' 'home.packages = [ pkgs.gh ];'
+    nix/vaults.nix 'home.packages = [ builds.gh ]' 'home.packages = [ pkgs.gh ]'
 
   expect_caught 'bin-gh zsh-gh package-names gh-is-wrapper' 'the gh wrapper is not installed' \
-    nix/vaults.nix $'  home.packages = [ builds.gh ];\n' ''
+    nix/vaults.nix 'home.packages = [ builds.gh ]' 'home.packages = [ ]'
 
   expect_caught completion-gh 'the wrapper brings no zsh completion' \
     nix/ghtkn.nix $'        ln -s ${pkgs.gh}/share/zsh/site-functions/_gh $out/share/zsh/site-functions/_gh\n' ''
@@ -115,24 +115,24 @@ if runs common; then
     nix/packages.nix $'    atuin\n  ]\n' $'    atuin\n    nodejs\n  ]\n'
 
   expect_caught 'unfree-admitted build-profile' 'the unfree allowance no longer names claude-code' \
-    flake.nix '[ "claude-code" "1password-cli" ]' '[ "1password-cli" ]'
+    flake.nix '[ "claude-code"' '['
 
   expect_caught 'unfree-allow-unfree unfree-admitted' 'every unfree package is allowed' \
-    flake.nix 'allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ];' \
-    'allowUnfree = true;'
+    flake.nix 'allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [' \
+    'allowUnfree = true; allowUnfreePredicate = pkg: true || builtins.elem (nixpkgs.lib.getName pkg) ['
 
   expect_caught 'unfree-admitted' 'the unfree allowance no longer names 1password-cli' \
-    flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" ]'
+    flake.nix ' "1password-cli"' ''
 
   expect_caught 'unfree-admitted' 'the unfree predicate admits a second name' \
-    flake.nix '[ "claude-code" "1password-cli" ]' '[ "claude-code" "1password-cli" "unrar" ]'
+    flake.nix '[ "claude-code"' '[ "unrar" "claude-code"'
 
   expect_caught 'unfree-admitted' 'the unfree predicate admits anything it is asked about' \
-    flake.nix 'pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ]' 'pkg: true'
+    flake.nix 'pkg: builtins.elem (nixpkgs.lib.getName pkg) [' 'pkg: true || builtins.elem (nixpkgs.lib.getName pkg) ['
 
   expect_caught 'unfree-admitted' 'the unfree predicate matches a prefix of the name' \
-    flake.nix 'builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" ]' \
-    'builtins.any (name: nixpkgs.lib.hasPrefix name (nixpkgs.lib.getName pkg)) [ "claude-code" "1password-cli" ]'
+    flake.nix 'builtins.elem (nixpkgs.lib.getName pkg) [' \
+    'builtins.any (name: nixpkgs.lib.hasPrefix name (nixpkgs.lib.getName pkg)) ['
 
   expect_caught 'real-dir-.config/zsh real-dir-.config/mise real-dir-.config/atuin' \
     'the zsh directory is linked as a whole' \
@@ -142,10 +142,10 @@ if runs common; then
   expect_caught 'real-dir-.config/mise' 'the mise directory is linked as a whole' \
     nix/home.nix '"mise/config.toml"' '"mise"'
 
-  # The platform file goes too: a link inside a linked directory fails the build.
+  # The platform and agent files go too: a link inside a linked directory fails the build.
   expect_caught 'real-dir-.config/git' 'the git directory is linked as a whole' \
     nix/home.nix \
-    $'      "git/config"\n      "git/ignore"\n      "git/personal.gitconfig"\n    ] (path: {\n      source = link ".config/${path}";\n    })\n    // {\n      # The 1Password signer, and on wsl the ssh command, under the one name the git config includes.\n      "git/platform.gitconfig".source = link ".config/git/${platform}.gitconfig";\n    };\n' \
+    $'      "git/config"\n      "git/ignore"\n      "git/personal.gitconfig"\n    ] (path: {\n      source = link ".config/${path}";\n    })\n    // {\n      # The 1Password signer, and on wsl the ssh command, under the one name the git config includes.\n      "git/platform.gitconfig".source = link ".config/git/${platform}.gitconfig";\n    }\n    // lib.optionalAttrs (host ? agentSigningKey) {\n      "git/agent.gitconfig".source = link ".config/git/agent.gitconfig";\n    };\n' \
     $'      "git"\n    ] (path: {\n      source = link ".config/${path}";\n    });\n'
 
   expect_caught 'link-.config/git/personal.gitconfig' 'the personal identity is not linked' \
