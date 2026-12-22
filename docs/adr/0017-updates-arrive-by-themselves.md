@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-13
+- Amended: 2026-12-22, Claude Code and agy move with the `nixpkgs-agents` input, with no release age and no person, and Renovate runs every six hours ([ADR 0019](0019-agent-clis-from-nixpkgs-master.md))
 
 ## Context
 

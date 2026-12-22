@@ -113,13 +113,31 @@
         "type": "github"
       }
     },
+    "nixpkgs-agents": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797905737,
+        "narHash": "sha256-umbI0pVbiDlCDFU2lrRUBmrIZVmOI/CX81zxWUT6oU0=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78fb3452a814698039a509beb013a682a82c3a01",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "78fb3452a814698039a509beb013a682a82c3a01",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "abx": "abx",
         "home-manager": "home-manager",
         "nix-darwin": "nix-darwin",
         "nix-homebrew": "nix-homebrew",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "nixpkgs-agents": "nixpkgs-agents"
       }
     }
   },

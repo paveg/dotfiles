@@ -19,18 +19,20 @@
   // GitHub's own auto-merge: a pull request merges only once the ruleset's
   // required check, ci-passed, has passed.
   platformAutomerge: true,
-  // No hourly cap: the workflow runs once a day, and its one run inside the
-  // lock maintenance window would otherwise skip that pull request whenever
-  // two other updates came first (measured on a test forge).
+  // No hourly cap: the workflow runs every six hours, and its one run inside
+  // the lock maintenance window would otherwise skip that pull request
+  // whenever two other updates came first (measured on a test forge).
   prHourlyLimit: 0,
-  // The nix manager is off by default. It is on here for flake.lock alone,
-  // through the weekly lock maintenance below.
+  // The nix manager is off by default. It is on here for flake.lock: the
+  // weekly lock maintenance below, and the one input pinned by commit,
+  // nixpkgs-agents (ADR 0019). An input without a commit in flake.nix moves
+  // only with lock maintenance.
   nix: {
     enabled: true,
   },
   // One pull request a week that runs `nix flake update` (design.md P4: the
   // lock is updated explicitly). It never merges by itself: a lock update
-  // rebuilds every host, Claude Code included (ADR 0011).
+  // rebuilds every host. It leaves nixpkgs-agents, pinned in flake.nix, alone.
   lockFileMaintenance: {
     enabled: true,
     schedule: ['before 6am on monday'],
@@ -61,6 +63,17 @@
       // A patch release merges once ci-passed passes. Minor and major
       // releases open a pull request for a person to merge.
       matchUpdateTypes: ['patch'],
+      automerge: true,
+    },
+    {
+      // Claude Code's and agy's package definitions (ADR 0019): the
+      // nixpkgs-agents input, pinned by commit in flake.nix, moves to the head
+      // of nixpkgs master and merges once ci-passed passes. A commit has no
+      // release date, so the release age would hold it back forever; the delay
+      // is nixpkgs' review of each version bump instead.
+      matchManagers: ['nix'],
+      matchDepNames: ['nixpkgs-agents'],
+      minimumReleaseAge: null,
       automerge: true,
     },
     {
