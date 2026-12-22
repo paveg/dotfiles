@@ -21,7 +21,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 case $file in /*) ;; *) file="$PWD/$file" ;; esac
 export npm_config_loglevel=error
 textlint=(npx -y
-	-p textlint@16.1.3
+	-p textlint@16.1.4
 	-p textlint-rule-preset-ja-technical-writing@12.1.0
 	-p @textlint-ja/textlint-rule-preset-ai-writing@1.7.2
 	-p textlint-filter-rule-comments@1.3.0
