@@ -162,7 +162,8 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.shell == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The mutants on a push to main took 15 to over 20 minutes (Dec 2026).
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -272,7 +273,8 @@ jobs:
     name: agents (${{ matrix.shard }})
     needs: [plan]
     if: needs.plan.outputs.agents == 'true'
-    timeout-minutes: 15
+    # The mutants on a push to main took 11 to over 15 minutes (Dec 2026).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -325,7 +327,8 @@ jobs:
     needs: [plan]
     if: needs.plan.outputs.nix == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The mutants on a push to main took up to and over 30 minutes (Dec 2026).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -465,10 +468,9 @@ jobs:
     if: needs.plan.outputs.darwin == 'true'
     runs-on: macos-latest
     # About 4 minutes of install, build and checks; the nightly and manual runs
-    # add the built-system macOS mutants and the hooks and settings checks,
-    # about 25 minutes (the darwin jobs of run 46294553522 and PR #75's agents
-    # shards).
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 60 }}
+    # add the built-system macOS mutants and the hooks and settings checks: 52
+    # to over 60 minutes in all (nightly runs of Dec 2026).
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
