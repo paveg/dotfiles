@@ -59,6 +59,20 @@ run_coverage() { # <dir> <check>... <file> <old> <new> [<old> <new>]...
   mutate_checks_failed "$out" $checks
 }
 
+# tests/mutation-targets.sh on a repository of one runner, tests/mutate-reply-language.sh,
+# with <file> broken by <old> <new>.
+run_targets() { # <dir> <check>... <file> <old> <new>
+  local dir=$1 out
+  mkdir -p "$dir/tests/lib" "$dir/home/.claude/hooks"
+  cp "$repo_dir/tests/lib/mutate.sh" "$dir/tests/lib/"
+  cp "$repo_dir/tests/mutation-targets.sh" "$repo_dir/tests/mutate-reply-language.sh" "$repo_dir/tests/reply-language.sh" "$dir/tests/"
+  cp "$repo_dir/home/.claude/hooks/check-reply-language.sh" "$dir/home/.claude/hooks/"
+  mutate_apply "$dir/$3" "$4" "$5" || return
+  out=$("$dir/tests/mutation-targets.sh" "$dir" 2>&1) || true
+  mutate_has_summary "$out" || return
+  mutate_checks_failed "$out" "$2"
+}
+
 lib=tests/lib/mutate.sh
 
 # The coverage copies link the rest of the checkout, and the fixtures name paths
@@ -200,5 +214,10 @@ mutant 'a shard also takes the mutants of the shards before it' run_coverage \
   'shards-mutate-ssh.sh shards-mutate.sh shards-mutate-hooks.sh' \
   "$lib" '(((mutate_declared - 1) % mutate_shard_count != mutate_shard_index))' \
   '(((mutate_declared - 1) % mutate_shard_count > mutate_shard_index))'
+
+mutant "a change moves the text a mutant replaces" run_targets targets-mutate-reply-language.sh-wsl \
+  home/.claude/hooks/check-reply-language.sh '($j * 3) < $l' '($j * 4) < $l'
+mutant 'a runner stops before its mutants ran' run_targets targets-mutate-reply-language.sh-wsl \
+  tests/mutate-reply-language.sh "mutate_finish" 'exit 0'
 
 mutate_finish
