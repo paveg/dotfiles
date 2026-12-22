@@ -92,5 +92,5 @@ expect_caught the-recipes-are-switch-update-check 'the justfile gains a fourth r
 
 update:'
 clean_mutant 'a recipe comment is reworded' run_passing \
-  '# Move every flake input to its newest commit; the next switch builds it.' '# Update the inputs.'
+  '# Move every flake input' '# Update every input'
 mutate_finish
