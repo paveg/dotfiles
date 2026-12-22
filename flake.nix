@@ -19,16 +19,28 @@
       url = "github:paveg/abx/v0.4.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Claude Code's and agy's package definitions from nixpkgs master, pinned
+    # by commit so that Renovate moves this input on its own (ADR 0019). The
+    # overlay below reads only the two package files; everything they build
+    # with comes from nixpkgs above.
+    nixpkgs-agents = {
+      url = "github:NixOS/nixpkgs/78fb3452a814698039a509beb013a682a82c3a01";
+      flake = false;
+    };
   };
 
   outputs =
-    { nixpkgs, nix-darwin, home-manager, nix-homebrew, abx, ... }:
+    { nixpkgs, nixpkgs-agents, nix-darwin, home-manager, nix-homebrew, abx, ... }:
     let
       # Unfree by name, never wholesale. It lives here rather than in
       # nix/packages.nix because the macOS modules bring unfree packages of
       # their own.
       nixpkgsConfig = {
         allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" "1password-cli" "antigravity-cli" ];
+      };
+      agentClis = final: _: {
+        claude-code = final.callPackage "${nixpkgs-agents}/pkgs/by-name/cl/claude-code/package.nix" { };
+        antigravity-cli = final.callPackage "${nixpkgs-agents}/pkgs/by-name/an/antigravity-cli/package.nix" { };
       };
       darwinHost =
         name:
@@ -38,7 +50,10 @@
         nix-darwin.lib.darwinSystem {
           specialArgs = { inherit host; };
           modules = [
-            { nixpkgs.config = nixpkgsConfig; }
+            {
+              nixpkgs.config = nixpkgsConfig;
+              nixpkgs.overlays = [ agentClis ];
+            }
             ./nix/darwin.nix
             home-manager.darwinModules.home-manager
             { home-manager.sharedModules = [ abx.homeModules.default ]; }
@@ -80,7 +95,11 @@
       homeConfigurations."${wsl.user}@wsl" = home-manager.lib.homeManagerConfiguration {
         # Not legacyPackages: a standalone home-manager takes its nixpkgs
         # configuration from the pkgs it is handed.
-        pkgs = import nixpkgs { system = wsl.system; config = nixpkgsConfig; };
+        pkgs = import nixpkgs {
+          system = wsl.system;
+          config = nixpkgsConfig;
+          overlays = [ agentClis ];
+        };
         # No managed-settings drop-in: on WSL /etc/claude-code is user-writable,
         # so it would not keep the agent out (docs/design.md).
         extraSpecialArgs = {

@@ -3,6 +3,7 @@
 - Status: Accepted. Replaces this ADR's first version (native installer on the `stable` channel), withdrawn the same day, after it was merged (#17) and before any host used it.
 - Date: 2026-11-25
 - Amended: 2026-12-13, the weekly lock-update pull request is Renovate's lock maintenance ([ADR 0017](0017-updates-arrive-by-themselves.md))
+- Amended: 2026-12-22, the package definition comes from nixpkgs master through the `nixpkgs-agents` input, which Renovate moves every six hours and merges by itself ([ADR 0019](0019-agent-clis-from-nixpkgs-master.md))
 
 ## Context
 

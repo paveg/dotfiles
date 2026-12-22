@@ -22,7 +22,7 @@ switch:
         ;;
     esac
 
-# Move every flake input to its newest commit; the next switch builds it.
+# Move every flake input but nixpkgs-agents, pinned in flake.nix (ADR 0019), to its newest commit; the next switch builds it.
 update:
     nix flake update
 

@@ -10,9 +10,12 @@ name: renovate
 # RENOVATE_APP_PRIVATE_KEY of the renovate environment. It stays outside
 # ci.yml, so ci-passed never waits on it.
 on:
-  # Daily at 04:47 JST, off the hour, which GitHub delays and may drop.
+  # Every six hours from 04:47 JST, off the hour, which GitHub delays and may
+  # drop: nixpkgs-agents waits for no release age (ADR 0019), so the run
+  # interval is its delay. The 04:47 run falls in the Monday lock maintenance
+  # window.
   schedule:
-    - cron: '47 19 * * *'
+    - cron: '47 1,7,13,19 * * *'
   workflow_dispatch:
 
 permissions: {}
