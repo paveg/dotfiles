@@ -476,7 +476,7 @@ if runs per-host; then
       hosts/work-mac.nix $'    pkgs.peco\n' ''
 
     expect_caught 'bin-peco zsh-peco package-names' 'the host list is never added to the profile' \
-      nix/packages.nix $'  ]\n  ++ host.packages pkgs;\n' $'  ];\n'
+      nix/packages.nix $'  ]\n  ++ host.packages pkgs);\n' $'  ]);\n'
   else
     expect_caught package-names "$host gets peco too" \
       "hosts/$host.nix" 'packages = pkgs: [' 'packages = pkgs: [ pkgs.peco'
