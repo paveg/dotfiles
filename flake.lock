@@ -116,17 +116,17 @@
     "nixpkgs-agents": {
       "flake": false,
       "locked": {
-        "lastModified": 1798053330,
-        "narHash": "sha256-x3hl8oy3h6+w4VHNUJGeaqGbZoVGxEKEZPCIk1fcRZg=",
+        "lastModified": 1798069512,
+        "narHash": "sha256-BF701r2T3zwAGY1x+slFJaED90SPQHzyBYcTa1xRRxY=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "bb2b9a9f8cc8cb017b61df875766b2366721bebf",
+        "rev": "a2bc81dfa2ad8a28beb277984ff7902f7d24755c",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "bb2b9a9f8cc8cb017b61df875766b2366721bebf",
+        "rev": "a2bc81dfa2ad8a28beb277984ff7902f7d24755c",
         "type": "github"
       }
     },
