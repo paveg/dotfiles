@@ -19,6 +19,11 @@
       url = "github:paveg/abx/v0.4.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # The diagram command and its Claude Code skill (docs/design.md "Diagrams").
+    renmen = {
+      url = "github:paveg/renmen";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Claude Code's and agy's package definitions from nixpkgs master, pinned
     # by commit so that Renovate moves this input on its own (ADR 0019). The
     # overlay below reads only the two package files; everything they build
@@ -30,7 +35,7 @@
   };
 
   outputs =
-    { nixpkgs, nixpkgs-agents, nix-darwin, home-manager, nix-homebrew, abx, ... }:
+    { nixpkgs, nixpkgs-agents, nix-darwin, home-manager, nix-homebrew, abx, renmen, ... }:
     let
       # Unfree by name, never wholesale. It lives here rather than in
       # nix/packages.nix because the macOS modules bring unfree packages of
@@ -52,7 +57,7 @@
           modules = [
             {
               nixpkgs.config = nixpkgsConfig;
-              nixpkgs.overlays = [ agentClis ];
+              nixpkgs.overlays = [ agentClis renmen.overlays.default ];
             }
             ./nix/darwin.nix
             home-manager.darwinModules.home-manager
@@ -74,8 +79,8 @@
     in
     {
       # The agent hook builds, the gh wrapper, the personal render and
-      # restore steps, the print3d skill's tools, and on macOS the diagram
-      # renderer, exposed so that CI can build and test them.
+      # restore steps, and the print3d skill's tools, exposed so that CI can
+      # build and test them.
       packages = nixpkgs.lib.genAttrs [ "aarch64-darwin" "x86_64-linux" ] (
         system:
         let
@@ -85,9 +90,6 @@
         // import ./nix/ghtkn.nix { inherit pkgs; }
         // import ./nix/op-documents.nix { inherit pkgs; }
         // { print3d = import ./nix/print3d.nix { inherit pkgs; }; }
-        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-          excalidraw-render = import ./nix/excalidraw-renderer.nix { inherit pkgs; };
-        }
       );
 
       darwinConfigurations = nixpkgs.lib.genAttrs [ "personal-mac" "work-mac" ] darwinHost;
@@ -98,7 +100,7 @@
         pkgs = import nixpkgs {
           system = wsl.system;
           config = nixpkgsConfig;
-          overlays = [ agentClis ];
+          overlays = [ agentClis renmen.overlays.default ];
         };
         # No managed-settings drop-in: on WSL /etc/claude-code is user-writable,
         # so it would not keep the agent out (docs/design.md).

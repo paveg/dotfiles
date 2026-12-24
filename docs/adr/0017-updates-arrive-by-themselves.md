@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-13
 - Amended: 2026-12-22, Claude Code and agy move with the `nixpkgs-agents` input, with no release age and no person, and Renovate runs every six hours ([ADR 0019](0019-agent-clis-from-nixpkgs-master.md))
+- Amended: 2026-12-24, the diagram renderer is gone, replaced by the `renmen` flake input; with no npm packages left here, Renovate's npm manager is off, and what this ADR says about the renderer is history
 
 ## Context
 

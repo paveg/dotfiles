@@ -4,8 +4,7 @@
 # so a change that moved the text used to show there first. It runs every
 # tests/lib/mutate.sh runner, for each host where the mutants depend on it, on
 # a copy of the repository whose test scripts pass at once, so nothing is
-# built or graded. Not covered: the mutants of the built diagram renderer,
-# and a target only a macOS runner declares.
+# built or graded. Not covered: a target only a macOS runner declares.
 # Usage: tests/mutation-targets.sh [repo-dir]   (needs jq, python3 and zsh)
 set -uo pipefail
 

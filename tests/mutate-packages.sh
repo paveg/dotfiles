@@ -191,6 +191,8 @@ if runs common; then
   expect_caught 'link-.config/herdr/config.toml real-dir-.config/herdr' 'the herdr directory is linked as a whole' \
     nix/home.nix $'      "herdr/config.toml"\n' $'      "herdr"\n'
 
+  expect_caught 'link-.claude/skills/renmen' "the renmen skill's link points at nothing" \
+    nix/agents-home.nix '/skills/renmen"; }' '/skills/gone"; }'
   expect_caught 'link-.config/abx/config.toml' 'the abx config is not linked' \
     nix/home.nix $'    configFile = link ".config/abx/config.toml";\n' ''
 

@@ -48,6 +48,7 @@ in
     elan
     sops
     argocd
+    renmen
     atuin
   ]
   ++ host.packages pkgs);
