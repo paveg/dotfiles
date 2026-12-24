@@ -2,6 +2,8 @@
 
 Copy a template, change the id, coordinates, and colors, and delete nothing else. Fields not listed (angle, version, groupIds, and so on) take Excalidraw's defaults, so omit them. Colors come from `color-palette.md`.
 
+Contents: File wrapper, Conventions, Free-floating text, Text inside a container, Shapes, Line, Small dot, Arrow with bindings, Evidence block.
+
 ## File wrapper
 
 ```json

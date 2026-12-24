@@ -25,7 +25,7 @@ Everything else comes from the state directory, `~/.local/state/pr-review-loop` 
 
 Never write org, repository, internal tool, or chat ID names in this skill. Read them from the state directory.
 
-The pstack skills this one uses, `interrogate` and `unslop`, do not appear in Claude Code's skill list. Read `SKILL.md` in the skill's folder under the pstack plugin in `~/.claude/plugins/cache/` and follow it.
+The pstack skills this one uses, `interrogate` and `unslop`, do not appear in Claude Code's skill list. Read `skills/<name>/SKILL.md` under the `installPath` that `~/.claude/plugins/installed_plugins.json` gives for `pstack@cursor-plugins`, and follow it.
 
 ## One pass
 

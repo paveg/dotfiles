@@ -1,6 +1,6 @@
 ---
 name: local-first-ci
-description: "Use when moving checks between local commands and GitHub Actions, reducing duplicate CI runs, or migrating required checks."
+description: "Decides which checks run locally and which in GitHub Actions, and moves required checks without a gap. Use when moving checks between local commands and GitHub Actions, reducing duplicate CI runs, or migrating required checks."
 ---
 
 # Local-first CI

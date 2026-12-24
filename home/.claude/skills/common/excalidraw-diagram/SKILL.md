@@ -21,7 +21,7 @@ Write a `.excalidraw` file by hand, render it, look at the PNG, and fix it until
    - Comprehensive or technical (architecture, protocol, pipeline): look up the real component names, event and API names, and data formats first (read the code, docs, or config at hand; use docs or web search if the session has them, otherwise stick to facts you know and do not invent specifics you are unsure of), then include concrete evidence: code or JSON snippets on dark blocks, real names, sample data.
 2. **Plan the composition.** Write down the sections, the main flow, and the visual pattern for each concept before any JSON.
 3. **Build the file.** Use `references/element-templates.md` for the JSON and `references/color-palette.md` for every color.
-4. **Render and review.** Mandatory, every time.
+4. **Render and review**, because layout defects show only in the PNG.
 5. **Fix and repeat** until the checklist passes. Expect 2 to 4 rounds.
 
 ## Layout
@@ -76,7 +76,7 @@ Build the file section by section across several edits instead of one giant writ
 - Give each section its own `seed` range.
 - When an arrow crosses sections, set `startBinding` and `endBinding` on the arrow and add the arrow to both shapes' `boundElements`. Check both ends whenever either section changes.
 - Write the diagram as hand-written JSON, not a generator script. A throwaway script that shifts the coordinates of existing elements during the fix loop is fine.
-- Rendering between sections is optional; rendering after the last section is mandatory.
+- Render after the last section; between sections it is optional.
 
 ## Render and review
 
@@ -91,9 +91,9 @@ Fix every warning, render again, then **Read the PNG** and judge it twice:
 1. Does it say what you intended? Is the structure visible, the flow readable, the emphasis on the right thing?
 2. Does it have defects? Look for clipped or overlapping text, text overflowing its shape, arrows that cross shapes or miss their targets, uneven spacing, text too small or too faint to read, and a lopsided composition.
 
-Edit the JSON, render again, and read the new PNG. Never report a diagram as finished from the JSON alone.
+Edit the JSON, render again, and read the new PNG. Report a diagram as finished only after reading the PNG of its final JSON.
 
-`excalidraw-render` sends nothing anywhere. If it exits non-zero listing blocked requests, the diagram references something outside the machine (for example a remote image URL); fix the diagram instead of loosening the renderer. If `excalidraw-render` is not on PATH, write the file and say that it was not rendered.
+If `excalidraw-render` exits non-zero listing blocked requests, the diagram references something outside the machine (for example a remote image URL); fix the diagram instead of loosening the renderer. If `excalidraw-render` is not on PATH, write the file and say that it was not rendered.
 
 ## Final checklist
 
