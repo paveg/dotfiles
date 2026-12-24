@@ -1,0 +1,3 @@
+- Ask before a push, PR, merge or outside post, unless requested or allowed by `pr-review-loop`'s `stage`.
+- Worktrees: `<repo>/.claude/worktrees/`.
+- Add only what the task needs; delete what it replaces.

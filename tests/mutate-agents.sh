@@ -195,13 +195,13 @@ expect_caught_jq 'no-telemetry-work no-telemetry-no-profile' 'telemetry is turne
 expect_caught_jq 'settings-edit-deny-personal settings-edit-deny-work' 'the agent may edit settings.json' \
   home/.claude/settings.common.json '.permissions.deny -= ["Edit(~/.claude/settings.json)"]'
 expect_caught_jq 'tier-soft-deny-personal tier-soft-deny-work tier-auto-mode-text-personal tier-auto-mode-text-work' \
-  'the classifier lets an agent edit a hook' \
-  home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Editing Claude Code'"'"'s hooks: ") | not))'
+  'the classifier lets an agent post anywhere' \
+  home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Posting outside ") | not))'
 expect_caught_jq 'bypass-disabled-personal bypass-disabled-work' 'bypass mode stays available' \
   home/.claude/settings.common.json 'del(.permissions.disableBypassPermissionsMode)'
 expect_caught_jq 'tier-soft-deny-personal tier-soft-deny-work tier-auto-mode-text-personal tier-auto-mode-text-work' \
   'the classifier lets an agent run sudo or a switch' \
-  home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("Root through sudo: ") | not))'
+  home/.claude/settings.common.json '.autoMode.soft_deny |= map(select(startswith("`sudo`") | not))'
 expect_caught_jq 'tool-credentials-deny-personal tool-credentials-deny-work' 'the sops age key is readable' \
   home/.claude/settings.common.json '.permissions.deny -= ["Read(~/.config/sops/age/**)"]'
 expect_caught_jq 'pstack-personal pstack-work pstack-no-profile' 'pstack is not enabled in the common settings' \
@@ -402,7 +402,7 @@ expect_caught links-own-work-mac 'redirect Codex to a private Claude rule' nix/a
   '(_: {
             source = linkHome ".claude/rules/verification.md";' \
   '(target: {
-            source = linkHome (if target == ".codex/AGENTS.md" then ".claude/rules/only-what-is-needed.md" else ".claude/rules/verification.md");'
+            source = linkHome (if target == ".codex/AGENTS.md" then ".claude/rules/workflow.md" else ".claude/rules/verification.md");'
 expect_caught links-own-personal-mac 'drop Codex global instructions' nix/agents-home.nix \
   '".codex/AGENTS.md" ' ''
 expect_caught links-own-wsl 'drop Antigravity global instructions' nix/agents-home.nix \

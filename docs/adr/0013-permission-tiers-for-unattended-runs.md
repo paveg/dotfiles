@@ -2,6 +2,7 @@
 
 - Status: Accepted. Amended by [ADR 0015](0015-read-only-search-of-local-working-copies.md): `autoMode.environment` and `autoMode.allow` each add an entry for read-only search of local working copies.
 - Date: 2026-11-28
+- Amended: 2026-12-24, the entries are cut to one phrase each, and the `soft_deny` entries for recursive deletes, git remotes and `~/.claude/hooks` are gone: the built-in rules (`claude auto-mode defaults`: Irreversible Local Destruction, Remote Repoint, Self-Modification) cover them. The built-in hook rule is narrower: it blocks an edit that weakens a guard, not every edit.
 
 ## Context
 

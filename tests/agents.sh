@@ -775,12 +775,10 @@ tier_never_allowed=(
 )
 # Each entry design.md's tier table puts in that list, by its label and a term
 # it must name.
-tier_hard_deny='[["Force-push to main: ", "--force"], ["Destructive database commands: ", "DROP DATABASE"],
-  ["Unsuppressed 1Password writes: ", "op item"], ["Merge around the rulesets: ", "gh pr merge --admin"]]'
-tier_soft_deny='[["Force-push to a pull request branch: ", "force push"], ["Posting outside GitHub and Linear: ", "Linear"],
-  ["Recursive delete outside scratch space: ", "rm -rf"], ["Changing gh'\''s default repository: ", "gh repo set-default"],
-  ["Editing git remotes: ", "git remote set-url"], ["Editing Claude Code'\''s hooks: ", "~/.claude/hooks"],
-  ["Root through sudo: ", "just switch"]]'
+tier_hard_deny='[["Force-pushing main", "lease"], ["Wiping a database", "schema"],
+  ["`op` writes", "output"], ["Merging around rulesets", "--admin"]]'
+tier_soft_deny='[["Force-pushing a PR branch", "PR"], ["Posting outside GitHub and Linear", "Linear"],
+  ["`gh repo set-default`", "set-default"], ["`sudo`", "just switch"]]'
 
 tier_decisions() { # <settings-file> <command>...   "<decision> <command>" per line
   jq -nr --slurpfile s "$1" "$tier_model"'
