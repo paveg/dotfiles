@@ -1342,8 +1342,13 @@ check_links() {
   user=$("${nix_bin[@]}" eval --raw --file "$repo/hosts/$host.nix" user)
   base=/Users/$user
   [[ $host == wsl ]] && base=/home/$user
-  want=$(expected_links "$repo/home" "$profile" | LC_ALL=C sort |
-    awk -v home="$base/repos/github.com/paveg/dotfiles/home/" '{print $1 "\tln -s " home $2 " $out\tfalse"}')
+  # renmen's skill comes from its flake input, not the checkout, so its link
+  # has no ln command.
+  want=$({
+    expected_links "$repo/home" "$profile" |
+      awk -v home="$base/repos/github.com/paveg/dotfiles/home/" '{print $1 "\tln -s " home $2 " $out\tfalse"}'
+    printf '.claude/skills/renmen\t\tfalse\n'
+  } | LC_ALL=C sort)
   if got=$(agent_links "$repo" "$host") && [[ $got == "$want" ]]; then
     ok "$name"
   else

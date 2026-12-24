@@ -48,7 +48,7 @@ nix_bin=(nix --extra-experimental-features 'nix-command flakes')
 # test. `gh` is the wrapper around ghtkn.
 commands=(
   claude git gh ghq fzf rg fd bat eza zoxide jq nvim just lazygit herdr lefthook gitleaks
-  kubectl k9s stern kubectx kubens aqua ghtkn mise uv rustup elan atuin sops argocd abx
+  kubectl k9s stern kubectx kubens aqua ghtkn mise uv rustup elan atuin sops argocd abx renmen
 )
 # The same set by name, from docs/design.md "Packages", so a package that ships
 # no command of its own is still accounted for. `gh` is the wrapper that
@@ -57,7 +57,7 @@ commands=(
 packages=(
   claude-code git gh ghq fzf ripgrep fd bat eza zoxide zsh-autosuggestions
   zsh-syntax-highlighting powerlevel10k jq neovim just lazygit herdr lefthook gitleaks
-  kubectl k9s stern kubectx aqua ghtkn mise uv rustup elan atuin sops argocd abx
+  kubectl k9s stern kubectx aqua ghtkn mise uv rustup elan atuin sops argocd abx renmen
 )
 # What hosts/<host>.nix adds for that host alone, as command and package.
 if [[ $host == work-mac ]]; then
@@ -67,12 +67,6 @@ fi
 if [[ $host == personal-mac ]]; then
   commands+=(talosctl yq xcodegen colima docker codex agy ffmpeg)
   packages+=(talosctl yq xcodegen colima docker codex antigravity-cli ffmpeg)
-fi
-# What nix/agents-home.nix adds for a Mac, where the common excalidraw-diagram
-# skill is linked (docs/design.md "Diagram renderer").
-if [[ $host == *-mac ]]; then
-  commands+=(excalidraw-render)
-  packages+=(excalidraw-render)
 fi
 if [[ $host != work-mac ]]; then
   commands+=(gh-user openscad print3d-render print3d-check)
@@ -945,6 +939,12 @@ if [[ -n $home_files ]]; then
     target=$(readlink "$store_link" 2>>"$work_dir/readlink.err") || target=$store_link
     is "link-$path" "$home_dir/.config/dots-work/$source" "$target"
   done
+  # The skill comes from renmen's source, so a file it moves breaks the link.
+  if [[ -r $home_files/.claude/skills/renmen/SKILL.md ]]; then
+    ok link-.claude/skills/renmen
+  else
+    fail link-.claude/skills/renmen "no SKILL.md at $(readlink "$home_files/.claude/skills/renmen")"
+  fi
   # The abx plugin that .zshrc sources: the abx module links it from the
   # package, next to the abx it runs, as tests/shell.sh expects.
   abx_plugin=$(realpath "$home_files/.local/share/abx/abx.plugin.zsh" 2>>"$work_dir/readlink.err") || abx_plugin=

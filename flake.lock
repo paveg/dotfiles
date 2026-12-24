@@ -130,6 +130,26 @@
         "type": "github"
       }
     },
+    "renmen": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798106129,
+        "narHash": "sha256-ybx1d2VJpbfOTZRdE6cgLGOdbmXODdLgnWOABTsDxsc=",
+        "owner": "paveg",
+        "repo": "renmen",
+        "rev": "42b8ce1dbb9177b7ef58fbb7ec418c56c931921e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "paveg",
+        "repo": "renmen",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "abx": "abx",
@@ -137,7 +157,8 @@
         "nix-darwin": "nix-darwin",
         "nix-homebrew": "nix-homebrew",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-agents": "nixpkgs-agents"
+        "nixpkgs-agents": "nixpkgs-agents",
+        "renmen": "renmen"
       }
     }
   },

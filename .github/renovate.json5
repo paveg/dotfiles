@@ -4,9 +4,7 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   // No preset: every behaviour is written here, so nothing changes when a
   // preset upstream does.
-  // npm is on for the diagram renderer's packages, and only for security
-  // fixes: see the last package rule.
-  enabledManagers: ['github-actions', 'mise', 'nix', 'npm'],
+  enabledManagers: ['github-actions', 'mise', 'nix'],
   timezone: 'Asia/Tokyo',
   dependencyDashboard: {
     enabled: false,
@@ -94,16 +92,6 @@
       matchManagers: ['github-actions'],
       matchDepNames: ['ghcr.io/renovatebot/renovate'],
       overridePackageName: 'renovate/renovate',
-    },
-    {
-      // The diagram renderer's packages (nix/excalidraw-renderer) get no
-      // version or lock maintenance pull requests, only the security fixes
-      // above, which Dependabot's security updates opened before. Any change
-      // to pnpm-lock.yaml also needs the fetch hash in
-      // nix/excalidraw-renderer.nix, so such a pull request fails CI until a
-      // person updates it.
-      matchManagers: ['npm'],
-      enabled: false,
     },
   ],
 }
