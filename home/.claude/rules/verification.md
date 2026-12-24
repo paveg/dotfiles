@@ -1,3 +1,3 @@
-- Never skip tests, relax assertions, narrow coverage or bypass hooks to get green. For a spec change, explain why and show old and new behavior in the PR.
-- Report the target SHA, commands, results and unrun checks with reasons. Mark missing tools and infrastructure failures unverified. Local reports never satisfy required checks.
-- Reuse successful local checks for the same SHA and unchanged inputs, especially before interactive signing. Rerun when inputs change or are unknown.
+- Never weaken tests or bypass hooks.
+- Report the SHA, commands, results and unrun checks.
+- Reuse passing checks while SHA and inputs are unchanged.

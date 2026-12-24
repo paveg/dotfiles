@@ -2,6 +2,7 @@
 
 - Status: Accepted. Amends [ADR 0013](0013-permission-tiers-for-unattended-runs.md): `autoMode.allow` is no longer left at its defaults, and `autoMode.environment` gets an entry.
 - Date: 2026-12-08
+- Amended: 2026-12-24, the `autoMode.allow` entry is gone and the `environment` entry is one phrase; the built-in Read-Only Operations rule allows the searches once the paths are trusted (**Unverified**).
 
 ## Context
 
