@@ -4,7 +4,7 @@ Defaults for a 0.4 mm nozzle and 0.2 mm layers. The numbers that depend on the p
 
 ## Accuracy
 
-- Holes print small, pins print about right: every hole, slot and pocket comes from the library, by what goes into it (SKILL.md, step 3): `p3d_hole()` when nothing does, `p3d_socket()` for a printed pin, `p3d_hole_for()` for a bought or measured part. Horizontal holes also sag at the top (`p3d_hhole()`, and a BOSL2 `teardrop()` from about 5 mm up, which also prints without support).
+- Holes print small, pins print about right: every hole, slot and pocket comes from the library, by what goes into it (the table under Model in SKILL.md): `p3d_hole()` when nothing does, `p3d_socket()` for a printed pin, `p3d_hole_for()` for a bought or measured part. Horizontal holes also sag at the top (`p3d_hhole()`, and a BOSL2 `teardrop()` from about 5 mm up, which also prints without support).
 - OpenSCAD draws a circle as a polygon with its corners on the circle, so a coarse hole is smaller than drawn. `$fa = p3d_fa; $fs = p3d_fs;` in every model (`print3d.scad` sets 1 degree and 0.2 mm), so circles have hundreds of sides; the library's holes also put the polygon's flats on the diameter (`p3d_cylinder_out()`).
 - Heights land on layers: features that must be exact in Z (a ledge, a slot's floor) sit on multiples of 0.2 mm from the bed.
 - The first layers squash outwards (elephant's foot). Chamfer every edge on the bed that mates with something by `p3d_foot` (0.4 mm), e.g. BOSL2 `cuboid(..., chamfer = p3d_foot, edges = BOT)`.
@@ -33,7 +33,7 @@ Defaults for a 0.4 mm nozzle and 0.2 mm layers. The numbers that depend on the p
 
 See `p3d_screws` in `openscad/print3d.scad` for M2 through M6 dimensions in mm.
 
-Sizes are of the hole or the part; the library adds the compensation, except for insert holes, which are drawn at the size the insert's maker gives (the values above are common ones; ask which inserts the person has). Tapping screws (タッピングビス) into plastic: pilot about 0.8 x the screw's diameter, through `p3d_hole()`.
+Sizes are of the hole or the part; the library adds the compensation, except for insert holes, which are drawn at the size the insert's maker gives (the values in `p3d_screws` are common ones; ask which inserts the person has). Tapping screws (タッピングビス) into plastic: pilot about 0.8 x the screw's diameter, through `p3d_hole()`.
 
 ## Gridfinity (desk storage)
 
