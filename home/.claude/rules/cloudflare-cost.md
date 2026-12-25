@@ -1,8 +1,8 @@
 ---
 paths:
-  - "**/wrangler.{json,jsonc,toml}"
-  - "**/cloudflare.config.ts"
-  - "**/migrations/**/*.sql"
+  - "**/wrangler*.{json,jsonc,toml}"
+  - "**/{cloudflare,void}.config.ts"
+  - "**/{migrations,drizzle}/**/*.sql"
 ---
 
 # Cloudflare cost

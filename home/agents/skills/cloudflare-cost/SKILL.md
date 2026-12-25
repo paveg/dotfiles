@@ -30,8 +30,6 @@ Change nothing yet, and never load-test production.
      for N+1 queries. `COUNT(*)`, `OFFSET` and `LIKE '%…%'` read the rows
      they pass over even with an index. Test `LIKE` with a word that
      matches nothing, since `LIMIT` hides the scan for a common one.
-   - Local counts seem to leave out reads inside FTS5 (a search with no
-     match reports 0). Check full-text search against production usage.
 4. Read 30 days of usage by day, Worker and database from the GraphQL
    Analytics API; D1 keeps 31 days. `d1QueriesAdaptiveGroups` or
    `wrangler d1 insights <db> --sort-by=reads --time-period=7d` gives it
@@ -106,18 +104,22 @@ abuse, not the current bill.
 | Control | Covers | Stops usage | Delay |
 | --- | --- | --- | --- |
 | Budget alert (email) | Whole account | No | Next day |
-| Spending limit | Workers and Durable Objects, one limit each per account | Yes, for every Worker in the account; static assets stay up | Not instant |
+| Workers spending limit | Requests and CPU of every Worker in the account | Yes, cron Workers too; static assets stay up | Not instant |
+| Durable Objects spending limit | Requests, duration and storage operations of every object in the account | Yes, new requests and SQL; stored data is still billed | Not instant |
 | Workers Free plan | Daily limits on Workers, D1 and KV | Yes, until 00:00 UTC | None documented |
 | Daily usage check (below) | What the query reads | No | Next day |
 
 - Suggest a spending limit, but let the user choose the amount: reaching it
-  takes down every Worker until the next billing period or a change.
+  takes down every Worker, or every Durable Object, until the next billing
+  period or a change.
 - An experiment that fits the Free plan can go in a separate account on
   that plan, where queries past the limit fail instead of costing money.
-- One daily usage check per account is enough. A cron Worker reads
-  yesterday's usage, prices it, and posts to chat from a threshold such
-  as $1. Price it before the included amounts, which would hide the first
-  days of a surge. The token needs only Account Analytics Read.
+- One daily usage check per account is enough. It reads yesterday's
+  usage, prices it, and posts to chat from a threshold such as $1. Run it
+  outside that account's Workers, such as in a scheduled CI job: a Workers
+  spending limit stops cron Workers, and with them the report. Price it
+  before the included amounts, which would hide the first days of a
+  surge. The token needs only Account Analytics Read.
 - Treat a non-empty `errors` as a failure even with HTTP 200, and report a
   failed check. Silence must mean low usage.
 
