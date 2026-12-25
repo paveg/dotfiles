@@ -20,8 +20,8 @@ Claude Code では、このリポジトリを marketplace として追加する�
 | パス | 内容 |
 | --- | --- |
 | `skills/japanese-writing/SKILL.md` | 規則と、書く手順・直す手順 |
-| `skills/japanese-writing/references/` | 直訳調の型、AI 臭の型、読み物の緩急、根拠と測定 |
-| `skills/japanese-writing/scripts/jlint.py` | 標準ライブラリだけで動く検査。45規則 |
+| `skills/japanese-writing/references/` | 直訳調の型、AI 臭の型、画面の文言、読み物の緩急、根拠と測定 |
+| `skills/japanese-writing/scripts/jlint.py` | 標準ライブラリだけで動く検査。47規則 |
 | `skills/japanese-writing/scripts/meaning_diff.py` | 直す前と後で、数値・否定・確度の語・識別子の増減を出す |
 | `skills/japanese-writing/scripts/textlint.sh` | Node.js があるとき、版を固定した textlint を npx で動かす |
 | `skills/japanese-writing/scripts/rule_rates.py` | 規則ごとに、文書群ごとの当たりの頻度を数える |

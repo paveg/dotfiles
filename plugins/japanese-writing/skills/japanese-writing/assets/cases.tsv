@@ -18,7 +18,9 @@ kanou	新しい API が差分の取得を可能にする。
 !kanou	このツールで一括変換できます。
 jitsugen	開発体験の向上を実現します。
 jitsugen	処理時間の短縮を実現した。
+jitsugen	快適な体験を実現しました。
 !jitsugen	ビルドが 3 分から 1 分に縮んだ。
+!jitsugen	継承を実現する構文を読む。
 ni-totte	チームにとって不可欠なツールだ。
 !ni-totte	チームにはこのツールが要る。
 anata	あなたのリポジトリに設定を追加します。
@@ -39,8 +41,11 @@ preamble	それでは、順番に見ていきましょう。
 !preamble	Nix は次の手順で入れる。
 closer	いかがでしたでしょうか。
 closer	参考になれば幸いです。
+closer	無料なので、ぜひ試してみてください。
 !closer	次は CI に組み込む。
+!closer	手元で試してみてください。
 push	これが最善の方法と言えるでしょう。
+push	結論から書くと、B 案にした。
 !push	これが最善の方法だろう。
 emphasis	テストを書くことが非常に重要です。
 !emphasis	テストがないと、回帰に気づけない。
@@ -53,6 +58,10 @@ vague-word	方針を設計に落とし込む。
 !vague-word	要件を、画面ごとの入力と出力まで書き出す。
 personify	保存した瞬間、キャッシュが静かに壊れる。
 !personify	保存すると、古いキャッシュが使えなくなる。
+grand-metaphor	強いキャッシュは諸刃の剣だ。
+grand-metaphor	今回の変更の核心は、設定の統合だ。
+!grand-metaphor	キャッシュを強く効かせると、古いデータが残りやすい。
+!grand-metaphor	致命的なエラーで止まった。
 slang	エラー時にログを吐く。
 slang	夜中にワーカーが死んだ。
 !slang	エラー時にログを出力する。
@@ -84,6 +93,11 @@ bold-density	**A** と **B** と **C** と **D** を見る。
 !	テストが通る。キャッシュが効く。お知らせを確認する。
 !	<!-- textlint-disable -->\n本記事では、Nix を紹介します。\n<!-- textlint-enable -->
 preamble	<!-- textlint-disable -->\n例\n<!-- textlint-enable -->\n本記事では、Nix を紹介します。
+ja-space	インクライン ベンチを選ぶ。
+ja-space	今日は休む を選べます。
+!ja-space	インクラインベンチを選ぶ。
+!ja-space	Claude Code を使う。
+!ja-space	第1部 基本文法を読む。
 digit-space	次の 6 点を比べる。
 digit-space	目安は 50〜60 字だ。
 !digit-space	次の6点を比べる。
