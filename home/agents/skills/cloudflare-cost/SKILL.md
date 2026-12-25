@@ -6,7 +6,10 @@ description: "Finds and fixes what could make a Cloudflare bill jump: public rou
 # Cloudflare cost
 
 Prices and limits are in [prices](references/prices.md). If its date is
-more than a month old, check the linked pages first.
+more than a month old, or the work depends on a feature or setting named
+here, check the current docs first: search them with a Cloudflare docs MCP
+tool if one is connected, otherwise fetch the linked pages. If you can
+reach neither, say that the values are as of that date.
 
 ## Audit
 
