@@ -32,7 +32,7 @@ Commits are signed with an SSH key held in 1Password. By default, the 1Password 
   - The hook appends `nix/agent-git-env.sh` to `CLAUDE_ENV_FILE`, which Claude Code runs before each Bash command, so the include still takes the next free slot. Measured on Claude Code 2.1.358 (Linux, `-p`, a stub API): with two entries set by the caller, git in a Bash command read both and then the include, also after a `cd`.
   - Not the settings' `env`: in a terminal it replaced the caller's `GIT_CONFIG_COUNT` and slot 0 (measured), and in the desktop app a variable the app already set wins over it (Claude Code settings reference).
   - git that Claude Code runs outside its Bash tool, and a session with hooks off, get the 1Password key.
-  - Unverified until a switch on `personal-mac`: a commit from the desktop app.
+  - Measured on `personal-mac`, 2026-12-26: a session on the desktop app's own Claude Code (2.1.358), started by Remote Control after the switch, made a plain `git commit` whose signature carries the pinned key's fingerprint. `git verify-commit` was not run to the end: no `allowedSignersFile` is set.
 
 ## Consequences
 
