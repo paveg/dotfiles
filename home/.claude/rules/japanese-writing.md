@@ -1,0 +1,11 @@
+# Japanese writing
+
+For all Japanese text: replies, commits, PRs, docs, comments and UI strings.
+
+- Write what a Japanese writer would say in that situation, not English word for word. Avoid literal use/see/count verbs and stacked 「の」.
+- One point per sentence. Put 「、」 only where a clause ends or a misreading is likely, not at English phrase breaks.
+- Do not repeat a word three times in a passage, or switch the subject mid-sentence.
+- No dashes, bold labels, predicate + colon, stock openings or closings, or metaphors for what happened.
+- No spaces around digits (「3件」).
+- When rewording, keep numbers, conditions, boundaries and certainty.
+- For a document, UI copy, release notes or proofreading, use the `japanese-writing` skill.
