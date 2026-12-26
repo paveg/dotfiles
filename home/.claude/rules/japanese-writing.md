@@ -1,6 +1,6 @@
 # Japanese writing
 
-For Japanese text that end users or the public read: UI strings, release notes, store listings, blog posts and public pages. Not for replies, commits, PRs, code comments or internal docs.
+For Japanese text in UI strings, release notes, store listings, public pages, docs, commits, PRs and code comments. Not for chat replies.
 
 - Write what a Japanese writer would say in that situation, not English word for word. Avoid literal use/see/count verbs and stacked 「の」.
 - One point per sentence. Put 「、」 only where a clause ends or a misreading is likely, not at English phrase breaks.
