@@ -81,6 +81,7 @@ mkdir -p "$stub_dir"
 cat >"$stub_dir/ghtkn" <<STUB
 #!/bin/sh
 printf '%s\n' "\$@" >'$stub_log'
+if [ -n "\${STUB_GHTKN_ERROR-}" ]; then echo "\$STUB_GHTKN_ERROR" >&2; fi
 if [ -n "\${STUB_GHTKN_EXIT-}" ]; then exit "\$STUB_GHTKN_EXIT"; fi
 while [ \$# -gt 0 ] && [ "\$1" != -- ]; do shift; done
 shift
@@ -166,6 +167,15 @@ if grep -qF "ghtkn agent unlock --enable-refresh" "$work_dir/run.err"; then
 else
   fail no-token-unlock-hint "stderr: $(err)"
 fi
+socket_error='dial unix /tmp/agent.sock: connect: operation not permitted'
+run_gh "$home" STUB_GHTKN_EXIT=111 STUB_GHTKN_ERROR="$socket_error" -- pr list
+is socket-denied-status 111 "$(rc)"
+is socket-denied-stderr "$socket_error" "$(head -n 1 "$work_dir/run.err")"
+case $(cat "$work_dir/run.err") in
+*agent.sock*sandbox*"ghtkn agent unlock --enable-refresh"*) ok socket-denied-hint ;;
+*) fail socket-denied-hint "stderr: $(err)" ;;
+esac
+
 run_gh "$home" STUB_GHTKN_EXIT=3 -- pr list
 is other-status-kept "3 ''" "$(rc) '$(err)'"
 
