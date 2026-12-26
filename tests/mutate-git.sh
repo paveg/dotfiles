@@ -203,26 +203,26 @@ expect_caught work-ghtkn-push-app 'no app claims the work org, so pushes get the
 agent_commit='agent-commit-signed agent-signer-sign-env agent-commit-verifies'
 agent_selects='agent-signing-key-dotfiles agent-signing-program-dotfiles agent-signing-key-app agent-signing-program-app'
 expect_caught "$agent_selects $agent_commit" \
-  'the launcher includes no file' nix/agent-git-env.sh '"GIT_CONFIG_KEY_$n=include.path"' '"GIT_CONFIG_KEY_$n=include.pathx"'
+  'the launcher includes no file' nix/agent-git-env.sh '"GIT_CONFIG_KEY_$agent_git_n=include.path"' '"GIT_CONFIG_KEY_$agent_git_n=include.pathx"'
 
 expect_caught 'agent-env-keeps-caller-entries-dotfiles agent-env-keeps-caller-entries-app' \
-  'the launcher writes slot 0 over the caller'"'"'s entries' nix/agent-git-env.sh 'n=${GIT_CONFIG_COUNT:-0}' 'n=0'
+  'the launcher writes slot 0 over the caller'"'"'s entries' nix/agent-git-env.sh 'agent_git_n=${GIT_CONFIG_COUNT:-0}' 'agent_git_n=0'
 
 expect_caught 'agent-env-count-02 agent-env-count-08 agent-env-count-010' \
-  'the launcher indexes the count as written' nix/agent-git-env.sh 'n=$((10#$n))' ':'
+  'the launcher indexes the count as written' nix/agent-git-env.sh 'agent_git_n=$((10#$agent_git_n))' ':'
 
 expect_caught 'agent-env-count-08 agent-env-count-010' 'the launcher reads a leading 0 as octal' \
-  nix/agent-git-env.sh 'n=$((10#$n))' 'n=$((n))'
+  nix/agent-git-env.sh 'agent_git_n=$((10#$agent_git_n))' 'agent_git_n=$((agent_git_n))'
 
 expect_caught agent-env-refuses-count-2147483647 'the launcher appends past the last slot git reads' \
-  nix/agent-git-env.sh ' || ((10#$n >= 2147483647))' ''
+  nix/agent-git-env.sh ' || ((10#$agent_git_n >= 2147483647))' ''
 
 expect_caught 'agent-env-refuses-count-2147483647 agent-env-refuses-count-99999999999' \
   'the launcher runs the CLI with any count' \
-  nix/agent-git-env.sh 'if [[ ! $n =~ ^[0-9]{1,10}$ ]] || ((10#$n >= 2147483647)); then' 'if false; then'
+  nix/agent-git-env.sh 'if [[ ! $agent_git_n =~ ^[0-9]{1,10}$ ]] || ((10#$agent_git_n >= 2147483647)); then' 'if false; then'
 
 expect_caught "$agent_selects $agent_commit" 'the launcher fills a slot but does not count it' \
-  nix/agent-git-env.sh '"GIT_CONFIG_COUNT=$((n + 1))"' '"GIT_CONFIG_COUNT=$n"'
+  nix/agent-git-env.sh '"GIT_CONFIG_COUNT=$((agent_git_n + 1))"' '"GIT_CONFIG_COUNT=$agent_git_n"'
 
 expect_caught "agent-signing-key-dotfiles agent-signing-key-app $agent_commit" \
   'agent.gitconfig names a key that is not the handle' \

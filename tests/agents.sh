@@ -966,6 +966,25 @@ op_run "" op-unset
 check op-unset "the plugin options changed without DOTFILES_OP" \
   jq -e --argjson o "$op_options" '.pluginConfigs["p@m"].options == $o' "$work_dir/op-unset.json"
 
+# With AGENT_GIT_ENV, one SessionStart hook appends nix/agent-git-env.sh to the
+# file Claude Code runs before each Bash command: git there reads the caller's
+# two entries, then agent.gitconfig. Without it, no hook names the script.
+agent_hook='[.hooks.SessionStart[] | select(has("matcher") | not) | .hooks[] | .command | select(test("CLAUDE_ENV_FILE"))]'
+mkdir -p "$work_dir/agent-git"
+AGENT_GIT_ENV=1 "$gen" settings personal "$work_dir/agent-git" >/dev/null 2>"$work_dir/agent-git.err"
+check_settings agent-git "$work_dir/agent-git/.claude/settings.json"
+echo 'export EARLIER_HOOK=kept' >"$work_dir/agent-git/env-file"
+CLAUDE_ENV_FILE=$work_dir/agent-git/env-file \
+  sh -c "$(jq -r "$agent_hook | if length == 1 then .[0] else \"exit 1\" end" "$work_dir/agent-git/.claude/settings.json")"
+agent_got=$(env -i HOME="$work_dir/agent-git" PATH="$PATH" GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=probe.slot \
+  GIT_CONFIG_VALUE_0=0 GIT_CONFIG_KEY_1=probe.slot GIT_CONFIG_VALUE_1=1 \
+  bash -c '. "$1"; echo "$EARLIER_HOOK" $(git config --get-all probe.slot) $(git config --get-all include.path)' \
+  _ "$work_dir/agent-git/env-file" 2>&1)
+check agent-git-hook "git in a Bash command got '$agent_got'" \
+  test "$agent_got" = 'kept 0 1 ~/.config/git/agent.gitconfig'
+check agent-git-hook-unset "a host without the agent key got the hook" \
+  jq -e "$agent_hook == []" "$work_dir/personal/.claude/settings.json"
+
 # Work, before the work profile exists: the common file alone, with a warning.
 mkdir -p "$work_dir/no-profile"
 generate no-profile work "$work_dir/no-profile"
@@ -1235,7 +1254,10 @@ for entry in "${host_profiles[@]}"; do
     attr="darwinConfigurations.$host.config.home-manager.users.\"$user\".home.activation.claudeSettings.data"
     home=/Users/$user
     [[ $profile == personal ]] && op_env='env DOTFILES_OP=/usr/local/bin/op '
-    want="^ *run ${op_env}$gen_re settings $profile $home $dropin_path *\$"
+    # The one host with an agent signing key (ADR 0005).
+    agent_env=
+    [[ $host == personal-mac ]] && agent_env='env AGENT_GIT_ENV=1 '
+    want="^ *run ${op_env}$agent_env$gen_re settings $profile $home $dropin_path *\$"
   fi
   # Quoting aside: escapeShellArg quotes only what needs it.
   text=$("${nix_bin[@]}" eval --raw "path:$repo_dir#$attr" 2>"$work_dir/eval.err" | tr -d "'")

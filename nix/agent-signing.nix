@@ -1,7 +1,7 @@
 # Agent commit signing on a host with agentSigningKey (docs/adr/0005-commit-signing.md):
 # the signer agent.gitconfig names, Apple's ssh-keygen with the Secure Enclave
 # provider for the pinned key alone, and wrap, which runs an agent CLI with
-# agent.gitconfig included.
+# agent.gitconfig included. Claude Code gets it from a hook in settings.json.
 { pkgs, fingerprint }:
 {
   signer = pkgs.writeShellApplication {
@@ -24,7 +24,10 @@
         text = ''
           real=${exe}
         ''
-        + builtins.readFile ./agent-git-env.sh;
+        + builtins.readFile ./agent-git-env.sh
+        + ''
+          exec "$real" "$@"
+        '';
       };
     in
     pkgs.symlinkJoin {

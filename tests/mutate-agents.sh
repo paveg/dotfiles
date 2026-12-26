@@ -271,6 +271,14 @@ expect_caught activation-work-mac 'work-mac activates the personal profile' host
   'profile = "work";' 'profile = "personal";'
 expect_caught 'activation-personal-mac activation-work-mac activation-wsl' 'no activation writes settings.json' nix/agents-home.nix \
   'home.activation.claudeSettings =' 'home.activation.claudeSettingsOff ='
+expect_caught activation-personal-mac 'personal-mac gets no agent signing hook' nix/agents-home.nix \
+  'lib.optionalString (host ? agentSigningKey)' 'lib.optionalString false'
+expect_caught 'activation-work-mac activation-wsl' 'every host gets the agent signing hook' nix/agents-home.nix \
+  'lib.optionalString (host ? agentSigningKey)' 'lib.optionalString true'
+expect_caught agent-git-hook-unset 'the agent signing hook is written unasked' "$generator" \
+  'if [[ -n ${AGENT_GIT_ENV-} ]]; then' 'if true; then'
+expect_caught agent-git-hook 'the agent signing hook drops what earlier hooks wrote' "$generator" \
+  '>>\"\$CLAUDE_ENV_FILE\"' '>\"\$CLAUDE_ENV_FILE\"'
 expect_caught 'order-personal-mac order-work-mac' 'the drop-in is written after home-manager has written settings.json' nix/darwin.nix \
   'system.activationScripts.extraActivation.text = '"''" \
   'system.activationScripts.postActivation.text = pkgs.lib.mkAfter '"''"
