@@ -166,8 +166,8 @@ sleep_want=''
 touch_id_want='pam_reattach=0 pam_tid=0'
 [[ $host == personal-mac ]] && touch_id_want='pam_reattach=1 pam_tid=1'
 # Agents sign with a Secure Enclave key on personal-mac alone (ADR 0005): its
-# agent.gitconfig link, its signer, and claude and codex run through
-# nix/agent-git-env.sh.
+# agent.gitconfig link, its signer, and codex run through
+# nix/agent-git-env.sh. Claude Code runs that from settings.json (agents.sh).
 if [[ $host == personal-mac ]]; then
   linked_files+=(.config/git/agent.gitconfig)
 else
@@ -769,10 +769,7 @@ is gh-is-wrapper "${wrapper:-no wrapper built}/bin/gh" "$(readlink "$profile/bin
 # The claude in the profile is nix/claude.sh: with the work profile's
 # claude-exec-prefix it runs that command line before the real claude, and
 # without one it runs the real claude alone.
-# On personal-mac the agent launcher runs it; real= names the wrapper.
 claude_script=$(readlink -f "$profile/bin/claude" 2>>"$work_dir/readlink.err")
-agent_real=$(sed -n 's/^real=//p' "$claude_script" 2>>"$work_dir/readlink.err")
-[[ -n $agent_real ]] && claude_script=$(readlink -f "$agent_real")
 claude_real=$(sed -n 's/^claude=//p' "$claude_script" 2>>"$work_dir/readlink.err")
 claude_home=$work_dir/claude-home
 mkdir -p "$claude_home/.config/dots-work"
@@ -782,18 +779,16 @@ echo 'echo via-prefix' >"$claude_home/.config/dots-work/claude-exec-prefix"
 is claude-runs-prefix "via-prefix $claude_real --version" \
   "$(HOME=$claude_home "$profile/bin/claude" --version 2>&1)"
 # The prefix runs git as claude would, for a caller that set eleven entries.
-# Through the launcher git reads every entry real git reads at that count,
-# then the include on personal-mac; git reads the count in base 10, leading
-# zeros too. A count the include cannot follow stops the launch.
+# claude leaves them as they are. Through codex's launcher git reads every
+# entry real git reads at that count, then the include; git reads the count in
+# base 10, leading zeros too. A count the include cannot follow stops the launch.
 printf '#!/bin/sh\n%q config --get-all probe.slot | tr "\\n" " "\n%q config --get include.path\n' \
   "$profile/bin/git" "$profile/bin/git" >"$claude_home/git-env"
 chmod +x "$claude_home/git-env"
 echo "$claude_home/git-env" >"$claude_home/.config/dots-work/claude-exec-prefix"
 slots=()
 for i in {0..10}; do slots+=("GIT_CONFIG_KEY_$i=probe.slot" "GIT_CONFIG_VALUE_$i=$i"); done
-include=
-[[ $host == personal-mac ]] && include='~/.config/git/agent.gitconfig'
-probes=(claude "$profile/bin/claude")
+probes=(claude "$profile/bin/claude" '')
 # codex runs the same launcher, with codex as real: a copy whose real is the
 # probe shows what codex would get.
 if [[ $host == personal-mac ]]; then
@@ -801,18 +796,18 @@ if [[ $host == personal-mac ]]; then
   if [[ $(sed -n 's/^real=//p' "$codex_script") == /nix/store/*-codex-*/bin/codex ]]; then
     sed "s|^real=.*|real=$claude_home/git-env|" "$codex_script" >"$work_dir/codex-probe"
     chmod +x "$work_dir/codex-probe"
-    probes+=(codex "$work_dir/codex-probe")
+    probes+=(codex "$work_dir/codex-probe" '~/.config/git/agent.gitconfig')
   else
     fail codex-agent-git-env "$profile/bin/codex does not run the agent launcher: $codex_script"
   fi
 fi
-for ((p = 0; p < ${#probes[@]}; p += 2)); do
+for ((p = 0; p < ${#probes[@]}; p += 3)); do
   for count in 2 02 08 010; do
     caller=(env -i HOME="$claude_home" PATH=/usr/bin:/bin "${slots[@]}" "GIT_CONFIG_COUNT=$count")
-    is "${probes[p]}-agent-git-env-$count" "$("${caller[@]}" "$claude_home/git-env" 2>&1)$include" \
+    is "${probes[p]}-agent-git-env-$count" "$("${caller[@]}" "$claude_home/git-env" 2>&1)${probes[p + 2]}" \
       "$("${caller[@]}" "${probes[p + 1]}" 2>&1)"
   done
-  if [[ $host == personal-mac ]]; then
+  if [[ -n ${probes[p + 2]} ]]; then
     # The probe's own git fails here too, so only the launcher's refusal counts.
     is "${probes[p]}-agent-refuses-full-count" \
       'agent-git-env: GIT_CONFIG_COUNT is not a count the include fits after 1' \
@@ -882,7 +877,7 @@ if [[ -n $home_files ]]; then
       fail agent-signer-apple-keygen "$signer runs $(grep '^ssh_keygen=' "$signer")"
     fi
     # The handle stays in ~/.config/git/agent-signing: no file the switch
-    # links, nor the launchers, holds key material or names the handle. The
+    # links, nor codex's launcher, holds key material or names the handle. The
     # scan must find a synthetic handle first, so a scan that reads nothing
     # cannot pass.
     handle_material() { # <path>...
@@ -894,17 +889,13 @@ if [[ -n $home_files ]]; then
       >"$work_dir/handle-fixture/agent-signing/handle"
     if closure=$("${nix_bin[@]}" path-info -r "$home_files" 2>"$work_dir/path-info.err") && [[ -n $closure ]] &&
       [[ -n $(handle_material "$work_dir/handle-fixture") ]]; then
-      launchers=()
-      for cli in claude codex; do
-        launcher=$(readlink -f "$profile/bin/$cli" 2>>"$work_dir/readlink.err")
-        grep -q '^real=/nix/store/' "$launcher" 2>/dev/null && launchers+=("$launcher")
-      done
+      launcher=$(readlink -f "$profile/bin/codex" 2>>"$work_dir/readlink.err")
       # Only grep's 1 is clean: 2 is a file it could not read.
       # shellcheck disable=SC2086 # one store path per word
-      held=$(handle_material $closure "${launchers[@]}")
+      held=$(handle_material $closure "$launcher")
       status=$?
-      if ((${#launchers[@]} != 2)); then
-        fail agent-signer-no-handle-in-store "found ${#launchers[@]} of the 2 launchers"
+      if ! grep -q '^real=/nix/store/' "$launcher" 2>/dev/null; then
+        fail agent-signer-no-handle-in-store "'$launcher' is not the launcher"
       elif ((status == 1)); then
         ok agent-signer-no-handle-in-store
       else

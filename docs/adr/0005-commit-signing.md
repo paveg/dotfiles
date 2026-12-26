@@ -1,6 +1,6 @@
 # ADR 0005: Commit signing with 1Password, decided by measurement
 
-- Status: Accepted, with a measurement gate; amended 2026-11-30 (commits made while nobody is at the desk) and 2026-12-22 (agents sign with a Secure Enclave key on `personal-mac`)
+- Status: Accepted, with a measurement gate; amended 2026-11-30 (commits made while nobody is at the desk), 2026-12-22 (agents sign with a Secure Enclave key on `personal-mac`) and 2026-12-26 (Claude Code selects it from a hook, so the desktop app does too)
 - Date: 2026-11-25
 
 ## Context
@@ -27,6 +27,12 @@ Commits are signed with an SSH key held in 1Password. By default, the 1Password 
   - The routing is a convention, not a boundary: an agent that drops the environment or passes `-c` gets the 1Password key, which still needs Touch ID. Any process of the owner's can sign with the Secure Enclave key without a prompt, so a Verified commit from it shows that a process on `personal-mac` made it, as a commit from `remote-commit.sh` shows that a ghtkn token holder did; the gate to `main` stays the pull request.
   - GitHub registers the key as a Signing key only, titled `agent-signing personal-mac`, never as an authentication key; GitHub accepts one key in both roles, so `/user/keys` must not list it. GitHub transport stays HTTPS with ghtkn (ADR 0004), and the key is in no `authorized_keys`.
   - Key loss or rotation (a reinstall or a new Mac loses the Secure Enclave key): create a new identity and handle as above, put its fingerprint in `agentSigningKey`, switch, register the new public key as a Signing key, then delete the old one on GitHub. Until then the signer refuses and agents fall back to `remote-commit.sh`.
+
+- Amendment, 2026-12-26: Claude Code includes `agent.gitconfig` from a `SessionStart` hook in `~/.claude/settings.json`, not from a launcher; `codex` keeps its launcher. The desktop app starts its own Claude Code, not the `claude` on `PATH`, so the launcher never reached it.
+  - The hook appends `nix/agent-git-env.sh` to `CLAUDE_ENV_FILE`, which Claude Code runs before each Bash command, so the include still takes the next free slot. Measured on Claude Code 2.1.358 (Linux, `-p`, a stub API): with two entries set by the caller, git in a Bash command read both and then the include, also after a `cd`.
+  - Not the settings' `env`: in a terminal it replaced the caller's `GIT_CONFIG_COUNT` and slot 0 (measured), and in the desktop app a variable the app already set wins over it (Claude Code settings reference).
+  - git that Claude Code runs outside its Bash tool, and a session with hooks off, get the 1Password key.
+  - Unverified until a switch on `personal-mac`: a commit from the desktop app.
 
 ## Consequences
 

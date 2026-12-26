@@ -1,16 +1,12 @@
 { lib, pkgs, host, ... }:
 let
-  # Agent CLIs that sign with the agent key on a host that has one (ADR 0005).
-  agents = [
-    "claude-code"
-    "codex"
-  ];
   agentSigning = import ./agent-signing.nix {
     inherit pkgs;
     fingerprint = host.agentSigningKey;
   };
+  # codex signs with the agent key on a host that has one (ADR 0005).
   forAgents =
-    drv: if host ? agentSigningKey && builtins.elem (lib.getName drv) agents then agentSigning.wrap drv else drv;
+    drv: if host ? agentSigningKey && lib.getName drv == "codex" then agentSigning.wrap drv else drv;
 in
 {
   # The global CLI set and the zsh plugins, from docs/design.md "Packages",

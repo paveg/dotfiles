@@ -504,24 +504,24 @@ if runs per-host; then
       nix/agent-signing.nix 'fingerprint=${pkgs.lib.escapeShellArg fingerprint}' 'fingerprint=SHA256:x'
 
     expect_caught 'codex-agent-git-env agent-signer-no-handle-in-store' 'codex runs without the agent launcher' \
-      nix/packages.nix $'    "codex"\n' ''
+      nix/packages.nix 'lib.getName drv == "codex"' 'false'
 
-    expect_caught 'claude-agent-git-env-2 claude-agent-git-env-02 claude-agent-git-env-08 claude-agent-git-env-010 claude-agent-refuses-full-count agent-signer-no-handle-in-store' 'claude runs without the agent launcher' \
-      nix/packages.nix $'    "claude-code"\n' ''
+    expect_caught 'claude-agent-git-env-2 claude-agent-git-env-02 claude-agent-git-env-08 claude-agent-git-env-010' 'claude runs through the agent launcher too' \
+      nix/packages.nix 'lib.getName drv == "codex"' 'builtins.elem (lib.getName drv) [ "codex" "claude-code" ]'
 
     expect_caught agent-signer-apple-keygen 'the signer runs whichever ssh-keygen PATH finds' \
       nix/agent-signing.nix 'ssh_keygen=/usr/bin/ssh-keygen' 'ssh_keygen=ssh-keygen'
 
-    expect_caught 'claude-agent-git-env-08 claude-agent-git-env-010 codex-agent-git-env-08 codex-agent-git-env-010' \
-      'the launcher reads a leading 0 as octal' nix/agent-git-env.sh 'n=$((10#$n))' 'n=$((n))'
+    expect_caught 'codex-agent-git-env-08 codex-agent-git-env-010' \
+      'the launcher reads a leading 0 as octal' nix/agent-git-env.sh 'agent_git_n=$((10#$agent_git_n))' 'agent_git_n=$((agent_git_n))'
 
-    expect_caught 'claude-agent-refuses-full-count codex-agent-refuses-full-count' \
-      'the launcher appends past the last slot git reads' nix/agent-git-env.sh ' || ((10#$n >= 2147483647))' ''
+    expect_caught codex-agent-refuses-full-count \
+      'the launcher appends past the last slot git reads' nix/agent-git-env.sh ' || ((10#$agent_git_n >= 2147483647))' ''
 
-    expect_caught agent-signer-no-handle-in-store 'a launcher holds Secure Enclave key material' \
+    expect_caught agent-signer-no-handle-in-store 'the launcher holds Secure Enclave key material' \
       nix/agent-signing.nix 'real=${exe}' $'real=${exe}\n# sk-ecdsa-sha2-nistp256@openssh.com'
   elif [[ $host == work-mac ]]; then
-    expect_caught 'claude-agent-git-env-2 claude-agent-git-env-02 claude-agent-git-env-08 claude-agent-git-env-010 not-linked-.config/git/agent.gitconfig not-linked-.local/bin/agent-ssh-sign' \
+    expect_caught 'not-linked-.config/git/agent.gitconfig not-linked-.local/bin/agent-ssh-sign' \
       'work-mac gets the agent signing key too' \
       hosts/work-mac.nix 'profile = "work";' $'profile = "work";\n  agentSigningKey = "SHA256:x";'
 

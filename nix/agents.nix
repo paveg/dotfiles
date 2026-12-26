@@ -109,6 +109,7 @@ let
       # Orca's entries as Orca writes them, kept here rather than carried over
       # from the file being replaced (ADR 0003).
       orca_json=${./orca-hooks.json}
+      agent_git_env=${./agent-git-env.sh}
     ''
     + builtins.readFile ./claude-settings.sh;
     meta.description = "Writes ~/.claude/settings.json from the common and profile settings";

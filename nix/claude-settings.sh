@@ -2,7 +2,8 @@
 # (docs/design.md "Generated settings.json"). nix/agents.nix prepends the store
 # paths this reads: common_json, personal_json, work_base_json, hooks_json (the hooks built
 # here), guard_hooks_json (the guards alone) and orca_json (the copy of Orca's
-# entries); herdr's one entry is built here from the home directory. The file a target already holds is read only to list what changes:
+# entries) and agent_git_env (nix/agent-git-env.sh); herdr's one entry is built
+# here from the home directory. The file a target already holds is read only to list what changes:
 # what it carries, Orca's entries included, never reaches the output.
 # Usage: claude-settings settings <personal|work> <home-dir> [<drop-in>]
 #        claude-settings managed <personal|work> <home-dir> <drop-in>
@@ -166,7 +167,16 @@ fi
 herdr_json=$(jq -n --arg command "bash '$home/.claude/hooks/herdr-agent-state.sh' session" '
   {hooks: {SessionStart: [{matcher: "^(startup|resume|clear|compact|fork)$",
     hooks: [{type: "command", command: $command, timeout: 10}]}]}}')
-settings=$(merge_layers "${layers[@]}" <(printf '%s\n' "$herdr_json") "$hooks_json" "$orca_json")
+# On a host with an agent signing key the activation sets AGENT_GIT_ENV, and
+# each Bash command gets agent.gitconfig (docs/adr/0005-commit-signing.md). A
+# hook, not env entries: env would replace the caller's GIT_CONFIG_COUNT in a
+# terminal, and lose to one the desktop app sets.
+agent_json='{}'
+if [[ -n ${AGENT_GIT_ENV-} ]]; then
+  agent_json=$(jq -n --arg command "cat '$agent_git_env' >>\"\$CLAUDE_ENV_FILE\"" \
+    '{hooks: {SessionStart: [{hooks: [{type: "command", command: $command}]}]}}')
+fi
+settings=$(merge_layers "${layers[@]}" <(printf '%s\n' "$herdr_json") <(printf '%s\n' "$agent_json") "$hooks_json" "$orca_json")
 # Plugin options that run the 1Password CLI name it as a bare `op` in the local
 # file, which every personal host shares. The servers run it without a shell
 # and want an absolute path, which differs per host, so the activation puts

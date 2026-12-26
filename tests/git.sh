@@ -14,7 +14,7 @@
 # Repositories are set up with no global config, so only the queries read the
 # files under test. git ships no switch for this, so the check without a work
 # profile has no mutant: git itself is what ignores the missing include.
-# Agent CLIs on a host with an agent signing key run through
+# On a host with an agent signing key, agents' git runs after
 # nix/agent-git-env.sh, which includes agent.gitconfig in the next free
 # GIT_CONFIG_* slot; that selects the key and the signer nix/agent-ssh-sign.sh,
 # which runs only git's argument forms, refuses any other key, and keeps the
@@ -272,11 +272,11 @@ is ssh-command-wsl ssh.exe "$(config_at "$bare" "$bare/repos/github.com/$work_or
 # Agents: git run through the launcher, with two entries the caller set,
 # selects the agent key and its signer together, in a work repository too, and
 # keeps both entries; without the launcher the 1Password checks above hold.
-script() { # <out> <assignments> <script>
-  { printf '#!/usr/bin/env bash\nset -euo pipefail\n%s\n' "$2"; cat "$3"; } >"$1"
+script() { # <out> <assignments> <script> [<last-line>]
+  { printf '#!/usr/bin/env bash\nset -euo pipefail\n%s\n' "$2"; cat "$3"; printf '%s\n' "${4-}"; } >"$1"
   chmod +x "$1"
 }
-script "$work_dir/agent-git" "real=$(printf %q "$git_bin")" "$agent_git_env_sh"
+script "$work_dir/agent-git" "real=$(printf %q "$git_bin")" "$agent_git_env_sh" 'exec "$real" "$@"'
 git_run=$work_dir/agent-git
 agent_env=(GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=caller
   GIT_CONFIG_KEY_1=core.abbrev GIT_CONFIG_VALUE_1=9)
@@ -288,6 +288,14 @@ for repo in "$personal_repo" "$work_repo"; do
   is "agent-env-keeps-caller-entries-${repo##*/}" 'caller 9' \
     "$(git_at "$home" "$repo" config --get user.name 2>&1) $(git_at "$home" "$repo" config --get core.abbrev 2>&1)"
 done
+# Claude Code runs the same script in the user's shell, which is zsh here.
+agent_env_zsh() {
+  (cd "$personal_repo" && env -i HOME="$home" PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=02 \
+    GIT_CONFIG_KEY_0=probe.slot GIT_CONFIG_VALUE_0=0 GIT_CONFIG_KEY_1=probe.slot GIT_CONFIG_VALUE_1=1 \
+    "$(command -v zsh)" -fc '. "$1"; "$2" config --get-all probe.slot; "$2" config --type=path --get user.signingkey' \
+    zsh "$agent_git_env_sh" "$git_bin" 2>&1)
+}
+is agent-env-zsh $'0\n1\n'"$home/.config/git/agent-signing/id_ecdsa_sk_rk_agent-signing" "$(agent_env_zsh)"
 # git reads the count in base 10, leading zeros too. With eleven probe.slot
 # entries set, git through the launcher reads every entry real git reads at
 # that count, then the include. A count the include cannot follow stops the
