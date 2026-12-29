@@ -47,6 +47,17 @@
         claude-code = final.callPackage "${nixpkgs-agents}/pkgs/by-name/cl/claude-code/package.nix" { };
         antigravity-cli = final.callPackage "${nixpkgs-agents}/pkgs/by-name/an/antigravity-cli/package.nix" { };
       };
+      # powerlevel10k's gitstatus builds a libgit2 fork that nixpkgs' clang 23
+      # rejects on macOS. Delete once NixOS/nixpkgs#608442 is fixed.
+      gitstatusClang23 = _: prev: {
+        gitstatus = prev.gitstatus.override {
+          callPackage =
+            path: args:
+            (prev.callPackage path args).overrideAttrs {
+              env.NIX_CFLAGS_COMPILE = "-Wno-error=incompatible-pointer-types";
+            };
+        };
+      };
       darwinHost =
         name:
         let
@@ -57,7 +68,7 @@
           modules = [
             {
               nixpkgs.config = nixpkgsConfig;
-              nixpkgs.overlays = [ agentClis renmen.overlays.default ];
+              nixpkgs.overlays = [ agentClis gitstatusClang23 renmen.overlays.default ];
             }
             ./nix/darwin.nix
             home-manager.darwinModules.home-manager
