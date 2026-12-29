@@ -218,6 +218,7 @@ fi
 status=0
 ghtkn exec -e "GH_TOKEN:$app" -- "$gh" "$@" || status=$?
 if ((status == 111)); then
-  echo "gh: ghtkn has no token for $app: run 'ghtkn agent unlock --enable-refresh', or 'ghtkn auth $app' if it was never authenticated" >&2
+  echo "gh: If agent.sock reports 'operation not permitted', check sandbox access to that socket for this command first." >&2
+  echo "gh: If the agent is locked, run 'ghtkn agent unlock --enable-refresh', or 'ghtkn auth $app' if it was never authenticated" >&2
 fi
 exit "$status"
