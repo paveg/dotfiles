@@ -355,12 +355,11 @@ for guard in db sensitive; do
       fail "$guard-rule-$id-tier" "the table says $table_tier, the fixtures say $tier"
     fi
     for ((n = 0; n < count; n++)); do
-      input=$(hook_input "$(jq -j --arg g "$guard" --arg id "$id" --argjson n "$n" \
-        ".[\$g].rules[\$id] | $proving | .[\$n]" "$manifest")")
-      expect_decision "$guard-rule-$id-fires-$n" "$hook" "$input" "$tier" "Rule: $id"$'\n'
-      reason=$(field_of .hookSpecificOutput.permissionDecisionReason "$hook_out")
       fixture=$(jq -j --arg g "$guard" --arg id "$id" --argjson n "$n" \
         ".[\$g].rules[\$id] | $proving | .[\$n]" "$manifest")
+      input=$(hook_input "$fixture")
+      expect_decision "$guard-rule-$id-fires-$n" "$hook" "$input" "$tier" "Rule: $id"$'\n'
+      reason=$(field_of .hookSpecificOutput.permissionDecisionReason "$hook_out")
       if [[ $reason != *"Command: $fixture"* ]]; then
         fail "$guard-rule-$id-reason-$n" "the reason does not quote the command"
       elif [[ $reason != *"$advice"* ]]; then
